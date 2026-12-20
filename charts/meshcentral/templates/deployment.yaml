@@ -1,0 +1,116 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "meshcentral.fullname" . }}
+  labels:
+    {{- include "meshcentral.labels" . | nindent 4 }}
+spec:
+  replicas: {{ if .Values.mongoUrl }}{{ .Values.replicaCount }}{{ else }}1{{ end }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: {{ include "meshcentral.name" . }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/name: {{ include "meshcentral.name" . }}
+      annotations:
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: meshcentral
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: HOSTNAME
+              value: {{ .Values.hostname | quote }}
+            - name: PORT
+              value: "443"
+            - name: REDIR_PORT
+              value: "80"
+            - name: ALLOW_NEW_ACCOUNTS
+              value: "false"
+            {{- if .Values.letsEncryptEmail }}
+            - name: LETSENCRYPT_EMAIL
+              value: {{ .Values.letsEncryptEmail | quote }}
+            {{- end }}
+            {{- if .Values.mongoUrl }}
+            - name: USE_MONGODB
+              value: "true"
+            - name: MONGO_URL
+              {{- if .Values.existingSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: MONGO_URL
+              {{- else }}
+              value: {{ .Values.mongoUrl | quote }}
+              {{- end }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - containerPort: 443
+              name: https
+            - containerPort: 80
+              name: redir
+            - containerPort: 4433
+              name: mps
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 443
+              scheme: HTTPS
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 443
+              scheme: HTTPS
+            initialDelaySeconds: 180
+            periodSeconds: 30
+          volumeMounts:
+            - name: data
+              mountPath: /opt/meshcentral/meshcentral-data
+            - name: files
+              mountPath: /opt/meshcentral/meshcentral-files
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: data
+          {{- if .Values.persistence.data.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "meshcentral.fullname" . }}-data
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: files
+          {{- if .Values.persistence.files.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "meshcentral.fullname" . }}-files
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

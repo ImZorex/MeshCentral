@@ -1,0 +1,10 @@
+apiVersion: v2
+name: meshcentral
+description: MeshCentral remote management server (fork, hardened) with optional external MongoDB
+type: application
+version: 0.1.0
+appVersion: "1.3.2"
+keywords:
+  - remote-management
+  - meshcentral
+  - rmm

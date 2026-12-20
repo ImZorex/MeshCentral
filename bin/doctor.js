@@ -16,11 +16,36 @@ var results = [];
 
 function add(status, name, detail) { results.push({ s: status, n: name, d: detail }); }
 
-// Bind-test a TCP port. ok = we could bind (nobody else holding it, permissions fine).
-function testPort(port, cb) {
+// Bind-test a TCP port. When occupied, we probe the main HTTPS port once: if a live MeshCentral answers,
+// an occupied port is simply our running instance (PASS); otherwise another service owns it (FAIL).
+var mcLive = null, mcLiveWaiters = [];
+function probeMeshCentral(webPort, cb) {
+    if (mcLive !== null) return cb(mcLive);
+    mcLiveWaiters.push(cb);
+    if (mcLiveWaiters.length > 1) return; // probe already in flight
+    var https = require('https');
+    var doneCalled = false;
+    var done = function (r) { if (doneCalled) return; doneCalled = true; mcLive = r; var w = mcLiveWaiters; mcLiveWaiters = []; for (var i in w) w[i](r); };
+    var req = https.get({ host: '127.0.0.1', port: webPort, timeout: 5000, rejectUnauthorized: false }, function (res) {
+        var body = '';
+        res.on('data', function (d) { body += d; if (body.indexOf('MeshCentral') >= 0) { req.destroy(); done(true); } });
+        res.on('end', function () { done(body.indexOf('MeshCentral') >= 0); });
+        res.on('error', function () { done(false); });
+    });
+    req.on('error', function (ex) { done(false); });
+    req.on('timeout', function () { req.destroy(); done(false); });
+    req.end();
+}
+
+function testPort(isHttps, webPort, port, cb) {
     var srv = net.createServer();
     srv.once('error', function (ex) {
-        if (ex.code == 'EADDRINUSE') return cb(false, 'already in use');
+        if (ex.code == 'EADDRINUSE') {
+            return probeMeshCentral(webPort, function (live) {
+                if (live) cb(true, 'in use by the running MeshCentral instance');
+                else cb(false, 'port ' + port + ' in use by another process');
+            });
+        }
         if (ex.code == 'EACCES') return cb(false, 'no permission to bind privileged port ' + port + ' (run as root, setcap node, or use a port above 1024)');
         cb(false, ex.code);
     });
@@ -85,17 +110,18 @@ function runDoctor(parent, done) {
     // 4: Ports (only bind-test ports this instance would use)
     var ports = [];
     if (sget('tlsoffload') !== true) {
-        ports.push(['HTTPS (web)', (typeof sget('Port') === 'number') ? sget('Port') : ((typeof parent.args.port === 'number') ? parent.args.port : 443)]);
+        ports.push(['HTTPS (web)', true, (typeof sget('Port') === 'number') ? sget('Port') : ((typeof parent.args.port === 'number') ? parent.args.port : 443)]);
         if (sget('RedirPort') === 0) { add('INFO', 'HTTP redirection', 'disabled'); }
-        else if (typeof sget('RedirPort') === 'number') ports.push(['HTTP (redir)', sget('RedirPort')]);
-        else if (sget('Port') === undefined && parent.args.port === undefined) ports.push(['HTTP (redir)', 80]);
+        else if (typeof sget('RedirPort') === 'number') ports.push(['HTTP (redir)', false, sget('RedirPort')]);
+        else if (sget('Port') === undefined && parent.args.port === undefined) ports.push(['HTTP (redir)', false, 80]);
     }
-    ports.push(['MPS (agents)', (typeof sget('MPSPort') === 'number') ? sget('MPSPort') : 4433]);
+    ports.push(['MPS (agents)', false, (typeof sget('MPSPort') === 'number') ? sget('MPSPort') : 4433]);
+    var webProbePort = (typeof sget('Port') === 'number') ? sget('Port') : ((typeof parent.args.port === 'number') ? parent.args.port : 443);
     (function nextPort(i) {
         if (i >= ports.length) return;
         later(function (cb) {
-            testPort(ports[i][1], function (ok, d) {
-                add(ok ? 'PASS' : 'FAIL', 'Port: ' + ports[i][0] + ' (' + ports[i][1] + ')', d);
+            testPort(ports[i][1], webProbePort, ports[i][2], function (ok, d) {
+                add(ok ? 'PASS' : 'FAIL', 'Port: ' + ports[i][0] + ' (' + ports[i][2] + ')', d);
                 cb();
             });
         });

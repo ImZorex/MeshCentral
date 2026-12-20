@@ -1,0 +1,70 @@
+# Default values for meshcentral.
+
+image:
+  repository: ghcr.io/imzorex/meshcentral
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Public hostname served by this instance (TLS cert + agent callback target).
+hostname: mesh.example.com
+
+replicaCount: 1
+
+# TLS: MeshCentral can self-manage via Let's Encrypt (leave letsEncryptEmail set)
+# or terminate at the ingress (set letsEncryptEmail to "").
+letsEncryptEmail: ""
+
+service:
+  type: ClusterIP
+  httpsPort: 443
+  redirPort: 80
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  tls:
+    enabled: true
+    # Provide a pre-created secret (kubernetes.io/tls) or cert-manager issuer annotations above.
+    secretName: meshcentral-tls
+  hosts:
+    - paths:
+        - path: /
+          pathType: Prefix
+
+# Persistence
+persistence:
+  data:
+    enabled: true
+    size: 2Gi
+    storageClass: ""
+  files:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+
+# Database. Leave mongoUrl empty to use embedded NeDB (NOT recommended beyond a single pod;
+# NeDB does not work with multiple replicas).
+mongoUrl: ""
+
+# Existing secret with key MONGO_URL if mongoUrl contains credentials you don't want in values.
+existingSecret: ""
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 4Gi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+podAnnotations: {}
+
+# Extra env passed to the container (see docker/Dockerfile for supported names).
+extraEnv: []
+#  - name: WEBRTC
+#    value: "true"
