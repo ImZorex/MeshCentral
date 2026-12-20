@@ -316,3 +316,4 @@ docs/env/
 docker-compose.yaml
 meshcentral-data/
 frontend/node_modules/
+frontend/.dev-cert/
