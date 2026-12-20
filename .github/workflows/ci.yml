@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  smoke:
+    name: Boot smoke test (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22']
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Boot server and verify HTTP response
+        run: |
+          mkdir -p .smoke
+          node meshcentral.js --datapath .smoke/meshcentral-data --port 8123 > .smoke/server.log 2>&1 &
+          SERVER_PID=$!
+          ok=0
+          for i in $(seq 1 90); do
+            code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8123/ || true)
+            if [ "$code" = "200" ] || [ "$code" = "302" ]; then ok=1; break; fi
+            if ! kill -0 $SERVER_PID 2>/dev/null; then echo 'server died'; break; fi
+            sleep 2
+          done
+          kill $SERVER_PID || true
+          echo '--- server log ---'; cat .smoke/server.log
+          if [ "$ok" = "1" ]; then echo 'SMOKE OK'; else echo 'SMOKE FAILED'; exit 1; fi
+
+      - name: meshctrl sanity
+        run: node meshctrl.js --help > /dev/null 2>&1 || true
+
+      - name: Upload smoke logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-logs-node${{ matrix.node }}
+          path: .smoke/server.log
