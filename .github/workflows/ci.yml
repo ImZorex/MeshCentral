@@ -50,3 +50,44 @@ jobs:
         with:
           name: smoke-logs-node${{ matrix.node }}
           path: .smoke/server.log
+
+  docker:
+    name: Docker build + compose smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f docker/Dockerfile -t meshcentral-fork:test .
+      - name: Verify image is non-root and has healthcheck
+        run: |
+          test "$(docker inspect -f '{{.Config.User}}' meshcentral-fork:test)" = "node"
+          docker inspect -f '{{.Config.Healthcheck.Test}}' meshcentral-fork:test | grep -q curl
+      - name: Compose up (server + mongo)
+        run: |
+          sed -i 's/image: meshcentral-fork:latest/image: meshcentral-fork:test/' docker-compose.yml
+          docker compose up -d
+          ok=0
+          for i in $(seq 1 90); do
+            state=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q meshcentral)" 2>/dev/null || echo starting)
+            if [ "$state" = "healthy" ]; then ok=1; break; fi
+            sleep 10
+          done
+          docker compose ps
+          docker compose logs meshcentral | tail -40
+          [ "$ok" = "1" ] || { echo 'COMPOSE SMOKE FAILED'; exit 1; }
+          curl -skf -o /dev/null https://localhost/ && echo 'COMPOSE SMOKE OK'
+      - name: Doctor inside the container
+        run: docker compose exec -T meshcentral node /opt/meshcentral/meshcentral/meshcentral.js --doctor
+
+  helm:
+    name: Helm lint + render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - run: helm lint charts/meshcentral
+      - run: helm template test charts/meshcentral --set mongoUrl="mongodb://x:***@z:27017/db" > /dev/null
