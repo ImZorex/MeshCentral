@@ -315,3 +315,4 @@ docs/__pycache__/
 docs/env/
 docker-compose.yaml
 meshcentral-data/
+frontend/node_modules/
