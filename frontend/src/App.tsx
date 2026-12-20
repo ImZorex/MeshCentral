@@ -1,43 +1,62 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Search, Moon, Sun,
-  Rows3, Rows4, Power, Terminal, Files, ChevronRight, Activity, Shield
+  Rows3, Rows4, Power, Terminal, Files, ChevronRight, Activity, Shield, LogIn, Wifi, WifiOff
 } from 'lucide-preact'
+import { McClient, normalizeDevices, type McDevice } from './mcclient'
 
-type DevState = 'online' | 'idle' | 'offline'
-interface Device { name: string; icon: any; group: string; os: string; state: DevState; ip: string }
-
-// Spike fixture data — replaced by control.ashx wiring in the next step.
-const DEVICES: Device[] = [
-  { name: 'DEV-WORKSTATION-01', icon: Monitor,  group: 'Engineering', os: 'Windows 11 Pro',    state: 'online',  ip: '192.168.0.101' },
-  { name: 'LAW-LAPTOP',         icon: Laptop,   group: 'Executive',   os: 'Ubuntu 24.04',      state: 'online',  ip: '192.168.0.44'  },
-  { name: 'PVE04',              icon: Server,   group: 'Infrastructure', os: 'Debian (Proxmox)', state: 'online', ip: '192.168.0.8'  },
-  { name: 'NUC-GPU-40',         icon: Server,   group: 'Infrastructure', os: 'Ubuntu 24.04',   state: 'idle',    ip: '192.168.0.40'  },
-  { name: 'PIXEL-9-LAW',        icon: Smartphone, group: 'Mobile',    os: 'Android 15',        state: 'online',  ip: '100.115.1.12'  },
-  { name: 'OLD-TRAINER',        icon: Monitor,  group: 'Lounge',      os: 'Windows 10',        state: 'offline', ip: '192.168.0.77'  },
-]
-
-const dot: Record<DevState, string> = { online: 'bg-ok', idle: 'bg-warn', offline: 'bg-bad' }
-
-function usePref<T extends string>(key: string, initial: T, apply: (v: T) => void) {
-  const [v, setV] = useState<T>((localStorage.getItem(key) as T | null) ?? initial)
-  return [v, (n: T) => { localStorage.setItem(key, n); setV(n); apply(n) }] as const
-}
+const iconFor = (d: McDevice) =>
+  d.agentId === 17 ? Smartphone : (d.icon === 1 ? Server : d.icon === 2 ? Laptop : Monitor)
 
 export function App() {
-  const [theme, setTheme] = usePref<'dark' | 'light'>('mc.theme', 'dark', (t) => { document.documentElement.dataset.theme = t })
-  const [density, setDensity] = usePref<'comfortable' | 'compact'>('mc.density', 'comfortable', (t) => { document.documentElement.dataset.density = t })
-  const [q, setQ] = useState('')
-  const [selected, setSelected] = useState<Device | null>(null)
+  const [theme, setTheme] = useState<'dark' | 'light'>((localStorage.getItem('mc.theme') as 'dark' | 'light') ?? 'dark')
+  const [density, setDensity] = useState<'comfortable' | 'compact'>((localStorage.getItem('mc.density') as any) ?? 'comfortable')
+  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem('mc.theme', theme) }, [theme])
+  useEffect(() => { document.documentElement.dataset.density = density; localStorage.setItem('mc.density', density) }, [density])
 
+  const [connected, setConnected] = useState(false)
+  const [devices, setDevices] = useState<McDevice[]>([])
+  const [serverName, setServerName] = useState('')
+  const clientRef = useRef<McClient | null>(null)
+  const gotData = useRef(false)
+
+  // Live wiring: cookie session -> control.ashx (server pushes serverinfo/userinfo on open)
+  useEffect(() => {
+    const c = new McClient()
+    clientRef.current = c
+    let meshes: any[] = []
+    let poll: any = 0
+    c.on('serverinfo', (m) => setServerName(m.serverinfo?.name ?? ''))
+    c.on('meshes', (m) => { meshes = m.meshes ?? []; c.request('nodes') })
+    c.on('nodes', (m) => { gotData.current = true; setDevices(normalizeDevices(m.nodes ?? {}, meshes)); setConnected(true) })
+    ;(async () => {
+      const ok = await c.connect()
+      if (!ok) { setConnected(false); return }
+      c.request('serverinfo'); c.request('meshes')
+      setTimeout(() => { if (!gotData.current) setConnected(false) }, 4000) // session cookie missing/expired -> show login
+      poll = setInterval(() => { if (gotData.current) c.request('meshes') }, 15000) // light refresh; push events come later
+    })()
+    return () => { clearInterval(poll); c.close() }
+  }, [])
+
+  async function doLogin(user: string, pass: string) {
+    const ok = await clientRef.current!.login(user, pass)
+    if (ok) location.reload()
+    return ok
+  }
+
+  const [q, setQ] = useState('')
+  const [selected, setSelected] = useState<McDevice | null>(null)
   const rows = useMemo(() =>
-    DEVICES.filter(d => !q || (d.name + d.group + d.os).toLowerCase().includes(q.toLowerCase())), [q])
+    devices.filter(d => !q || (d.name + d.group + d.os).toLowerCase().includes(q.toLowerCase())), [q, devices])
+  const groups = useMemo(() => [...new Set(devices.map(d => d.group))], [devices])
 
   return (
     <div class="min-h-screen bg-canvas text-ink">
       <header class="h-14 border-b border-line bg-surface flex items-center gap-3 px-4 sticky top-0 z-10">
         <span class="flex items-center gap-2 font-semibold text-[15px]">
           <Boxes size={20} class="text-accent-hi" /> MeshCentral
+          {serverName && <span class="text-[11px] font-normal text-ink-dim ml-1">@ {serverName}</span>}
         </span>
         <div class="flex-1 max-w-md ml-4 relative">
           <Search size={15} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-dim" />
@@ -48,6 +67,9 @@ export function App() {
                    placeholder:text-ink-dim focus:outline-none focus:border-accent" />
         </div>
         <div class="ml-auto flex items-center gap-1.5 text-ink-dim">
+          <span title={connected ? 'Connected' : 'Not connected'} class={`p-1.5 ${connected ? 'text-ok' : 'text-bad'}`}>
+            {connected ? <Wifi size={16} /> : <WifiOff size={16} />}
+          </span>
           <button title="Density" onClick={() => setDensity(density === 'comfortable' ? 'compact' : 'comfortable')}
             class="p-1.5 rounded-md hover:bg-hover hover:text-ink transition-colors">
             {density === 'comfortable' ? <Rows4 size={16} /> : <Rows3 size={16} />}
@@ -59,12 +81,20 @@ export function App() {
         </div>
       </header>
 
+      {!connected && (
+        <div class="max-w-sm mx-auto mt-24 p-6 rounded-card border border-line bg-surface grid gap-3">
+          <h2 class="text-[15px] font-semibold flex items-center gap-2"><LogIn size={16} class="text-accent-hi" /> Sign in</h2>
+          <LoginForm onLogin={doLogin} />
+        </div>
+      )}
+
+      {connected && (
       <main class="p-[var(--pad-card)] grid gap-[var(--gap)] lg:grid-cols-[1fr_20rem] items-start">
         <div class="grid gap-[var(--gap)]">
           <div class="grid grid-cols-3 gap-[var(--gap)]">
-            <Stat icon={Activity} label="Online" value={DEVICES.filter(d => d.state === 'online').length} tone="text-ok" />
-            <Stat icon={Shield} label="Groups" value={new Set(DEVICES.map(d => d.group)).size} tone="text-accent-hi" />
-            <Stat icon={Boxes} label="Total devices" value={DEVICES.length} tone="text-ink" />
+            <Stat icon={Activity} label="Online" value={devices.filter(d => d.online).length} tone="text-ok" />
+            <Stat icon={Shield} label="Groups" value={groups.length} tone="text-accent-hi" />
+            <Stat icon={Boxes} label="Total devices" value={devices.length} tone="text-ink" />
           </div>
 
           <div class="rounded-card border border-line bg-surface overflow-hidden">
@@ -79,15 +109,17 @@ export function App() {
                 </tr>
               </thead>
               <tbody>
+                {rows.length === 0 && (
+                  <tr><td colspan={5} class="px-3 text-center text-ink-dim py-8">No devices yet — install an agent to get started.</td></tr>
+                )}
                 {rows.map(d => (
-                  <tr key={d.name}
-                    onClick={() => setSelected(d)}
+                  <tr key={d.id} onClick={() => setSelected(d)}
                     class={`h-[var(--row-h)] border-b border-line/50 last:border-0 cursor-pointer
-                            ${selected?.name === d.name ? 'bg-hover' : 'hover:bg-hover'} transition-colors`}>
+                            ${selected?.id === d.id ? 'bg-hover' : 'hover:bg-hover'} transition-colors`}>
                     <td class="px-3">
                       <span class="flex items-center gap-2.5">
-                        <span class={`w-2 h-2 rounded-full shrink-0 ${dot[d.state]}`} />
-                        <d.icon size={16} class="text-ink-dim shrink-0" />
+                        <span class={`w-2 h-2 rounded-full shrink-0 ${d.online ? 'bg-ok' : 'bg-bad'}`} />
+                        <DeviceIcon d={d} />
                         <span class="font-medium">{d.name}</span>
                       </span>
                     </td>
@@ -113,19 +145,40 @@ export function App() {
           <h2 class="text-[13px] font-semibold mb-2">{selected ? selected.name : 'No device selected'}</h2>
           {selected && (
             <dl class="text-[13px] grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-ink-dim">
-              <dt>State</dt><dd class="text-ink capitalize">{selected.state}</dd>
+              <dt>State</dt><dd class="text-ink">{selected.online ? 'Online' : 'Offline'}</dd>
               <dt>Group</dt><dd class="text-ink">{selected.group}</dd>
               <dt>OS</dt><dd class="text-ink">{selected.os}</dd>
               <dt>Address</dt><dd class="text-ink font-mono">{selected.ip}</dd>
+              <dt>Power</dt><dd class="text-ink">{selected.power}</dd>
             </dl>
           )}
           <p class="mt-3 text-[12px] text-ink-dim leading-relaxed">
-            Theme + density are CSS-token driven and persisted — components never hard-code colors.
-            Real device data arrives via <code class="font-mono">control.ashx</code> wiring next.
+            Live via <code class="font-mono">control.ashx</code> — meshes/nodes polled every 15 s
+            (push events wired in the next iteration).
           </p>
         </aside>
       </main>
+      )}
     </div>
+  )
+}
+
+function DeviceIcon(props: { d: McDevice }) {
+  const I = iconFor(props.d)
+  return <I size={16} class="text-ink-dim shrink-0" />
+}
+
+function LoginForm(props: { onLogin: (u: string, p: string) => Promise<boolean> }) {
+  const [u, setU] = useState('admin'); const [p, setP] = useState(''); const [err, setErr] = useState(false)
+  return (
+    <form class="grid gap-2 text-[13px]" onSubmit={async (e) => { e.preventDefault(); if (!await props.onLogin(u, p)) setErr(true) }}>
+      <input value={u} onInput={(ev) => setU((ev.target as HTMLInputElement).value)} autocomplete="username"
+        class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" placeholder="username" />
+      <input type="password" value={p} onInput={(ev) => setP((ev.target as HTMLInputElement).value)} autocomplete="current-password"
+        class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" placeholder="password" />
+      {err && <div class="text-bad text-[12px]">Login failed.</div>}
+      <button class="h-[var(--input-h)] rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors">Sign in</button>
+    </form>
   )
 }
 
