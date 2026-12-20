@@ -1,0 +1,3 @@
+/* All theming lives in tokens.css (semantic CSS variables, dark-first).
+   Scaffold defaults intentionally removed. */
+body { margin: 0; }

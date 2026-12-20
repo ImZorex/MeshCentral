@@ -169,7 +169,7 @@ function CreateMeshCentralServer(config, args) {
             'setuptelegram', 'resetaccount', 'pass', 'removesubdomain', 'adminaccount',
             'domain', 'email', 'configfile', 'maintenancemode', 'nedbtodb',
             'removetestagents', 'agentupdatetest', 'hashpassword', 'hashpass',
-            'indexmcrec', 'mpsdebug', 'dumpcores', 'dev', 'mysql', 'mariadb', 'trustedproxy', 'migratevolumeinfo'
+            'indexmcrec', 'mpsdebug', 'dumpcores', 'dev', 'mysql', 'mariadb', 'trustedproxy', 'migratevolumeinfo', 'doctor', 'setup'
         ];
         for (var arg in obj.args) { obj.args[arg.toLocaleLowerCase()] = obj.args[arg]; if (validArguments.indexOf(arg.toLocaleLowerCase()) == -1) { console.log('Invalid argument "' + arg + '", use --help.'); return; } }
         const ENVVAR_PREFIX = "meshcentral_"
@@ -207,6 +207,8 @@ function CreateMeshCentralServer(config, args) {
             console.log('   --noagentupdate\t\t\t\t\tServer will not update mesh agent native binaries.');
             console.log('   --nedbtodb\t\t\t\t\t\tTransfer all NeDB records into current database.');
             console.log('   --listuserids\t\t\t\t\tShow a list of a user identifiers in the database.');
+            console.log('   --setup\t\t\t\t\t\tInteractive first-run setup wizard, generates config.json.');
+            console.log('   --doctor\t\t\t\t\t\tRun a server self-diagnostic, exit non-zero on failure.');
             console.log('   --cert [name], (country), (org)\t\t\tCreate a web server certificate with [name] server name.');
             console.log('\t\t\t\t\t\t\tcountry and organization can optionally be set.');
             console.log('\r\nRun stateless, config files (config.json and certificates) are stored encrypted with [password] in the database.');
@@ -222,6 +224,9 @@ function CreateMeshCentralServer(config, args) {
             console.log('   --adminaccount [userid]\t\t\t\tPromote account to site administrator.');
             return;
         }
+
+        // Interactive first-run setup wizard
+        if (obj.args.setup) { require('./bin/setup-wizard.js').runWizard(obj.datapath).then(function () { process.exit(); }, function (ex) { console.log('Setup wizard error: ' + ex); process.exit(1); }); return; }
 
         // Fix a NeDB database
         if (obj.args.dbfix) {
@@ -689,6 +694,8 @@ function CreateMeshCentralServer(config, args) {
                 });
             } else {
                 if (error != null) {
+                    // One-shot maintenance commands (--doctor, --setup) must not restart-loop; propagate child exit code.
+                    if (startArgs.includes('--doctor') || startArgs.includes('--setup')) { process.exit(typeof error.code == 'number' ? error.code : 1); }
                     // This is an un-expected restart
                     console.log(error);
                     const restartOnServerError = (obj.config.settings.restartonservererror !== false);
@@ -1116,6 +1123,7 @@ function CreateMeshCentralServer(config, args) {
                         });
                         return;
                     }
+                    if (obj.args.doctor) { require('./bin/doctor.js').runDoctor(obj, function (code) { process.exit(code); }); return; }
                     if (obj.args.dbstats) { obj.db.getDbStats(function (stats) { console.log(stats); process.exit(); }); return; }
                     if (obj.args.migratevolumeinfo) { require('./migrate-volume-info.js').migrateVolumeInfo(obj.db, function (err, r) { if (err != null) { console.log('Volume info migration error: ' + err); } else { console.log('Volume info migration complete. Scanned ' + r.scanned + ' sysinfo document(s), migrated ' + r.migrated + ', moved ' + r.keysMoved + ' key(s).'); } process.exit(); }); return; }
                     if (obj.args.createaccount) { // Create a new user account
@@ -4337,7 +4345,7 @@ function getConfig(createSampleConfig) {
     } else {
         datapath = path.join(__dirname, '../meshcentral-data');
     }
-    if (args.datapath) { datapath = args.datapath; }
+    if (args.datapath) { datapath = path.resolve(args.datapath); } // Must be absolute: configFilePath may be passed to require(), which treats relative paths as module lookups.
     try { fs.mkdirSync(datapath); } catch (ex) { }
 
     // Read configuration file if present and change arguments.

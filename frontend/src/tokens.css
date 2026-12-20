@@ -1,0 +1,70 @@
+/* MeshCentral fork design tokens - themes are swappable modules (see DESIGN.md).
+   Components consume ONLY semantic variables below. */
+
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  /* primitives */
+  --slate-950: #0b0f14; --slate-900: #11161d; --slate-850: #161c25; --slate-800: #1e2631;
+  --slate-700: #2b3542; --slate-400: #8b98a9; --slate-200: #cbd5e1; --white: #fff;
+  --intel-blue: #0068b5; --intel-blue-bright: #1f8ad1;
+  --emerald: #10b981; --amber: #f59e0b; --rose: #f43f5e;
+  /* semantics */
+  --bg-canvas: var(--slate-950);
+  --bg-surface: var(--slate-900);
+  --bg-raised: var(--slate-850);
+  --bg-hover: var(--slate-800);
+  --border: var(--slate-700);
+  --text-primary: var(--slate-200);
+  --text-secondary: var(--slate-400);
+  --accent: var(--intel-blue);
+  --accent-hover: var(--intel-blue-bright);
+  --success: var(--emerald); --warning: var(--amber); --danger: var(--rose);
+  /* density */
+  --row-h: 2.75rem; --pad-card: 1.25rem; --gap: 0.75rem; --input-h: 2.25rem;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --slate-950: #f8fafc; --slate-900: #ffffff; --slate-850: #f1f5f9; --slate-800: #e7ecf2;
+  --slate-700: #d4dbe4; --slate-400: #5b6a7d; --slate-200: #1c2733;
+  --bg-canvas: var(--slate-950);
+  --bg-surface: var(--slate-900);
+  --bg-raised: var(--slate-850);
+  --bg-hover: var(--slate-800);
+  --border: var(--slate-700);
+  --text-primary: var(--slate-200);
+  --text-secondary: var(--slate-400);
+  --accent: var(--intel-blue);
+  --accent-hover: #00548f;
+}
+
+[data-density="compact"] {
+  --row-h: 2rem; --pad-card: 0.75rem; --gap: 0.5rem; --input-h: 1.75rem;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-raised: var(--bg-raised);
+  --color-hover: var(--bg-hover);
+  --color-line: var(--border);
+  --color-ink: var(--text-primary);
+  --color-ink-dim: var(--text-secondary);
+  --color-accent: var(--accent);
+  --color-accent-hi: var(--accent-hover);
+  --color-ok: var(--success);
+  --color-warn: var(--warning);
+  --color-bad: var(--danger);
+  --radius-card: 0.5rem;
+}
+
+body { background: var(--bg-canvas); color: var(--text-primary);
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: "tnum" 0; }
+table { font-variant-numeric: tabular-nums; }

@@ -1,0 +1,6 @@
+MeshCentral installed.
+  Web UI:   https://{{ .Values.hostname }}
+  Agents:   point MeshAgents at {{ .Values.hostname }}:4433 (MPS service).
+  Doctor:   kubectl exec deploy/{{ include "meshcentral.fullname" . }} -- node meshcentral.js --doctor
+  First admin account:
+    kubectl exec deploy/{{ include "meshcentral.fullname" . }} -- node meshcentral.js --createaccount admin --pass "***"

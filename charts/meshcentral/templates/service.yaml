@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "meshcentral.fullname" . }}
+  labels:
+    {{- include "meshcentral.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: https
+      port: {{ .Values.service.httpsPort }}
+      targetPort: 443
+    - name: redir
+      port: {{ .Values.service.redirPort }}
+      targetPort: 80
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/name: {{ include "meshcentral.name" . }}
+---
+# Agent MPS channel (MQTT-over-TLS). Agents must reach this port; expose via
+# LoadBalancer type or an ingress-tcp ConfigMap for 4433.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "meshcentral.fullname" . }}-mps
+  labels:
+    {{- include "meshcentral.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: mps
+      port: 4433
+      targetPort: 4433
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/name: {{ include "meshcentral.name" . }}
