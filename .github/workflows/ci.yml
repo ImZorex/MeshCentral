@@ -78,7 +78,7 @@ jobs:
           [ "$ok" = "1" ] || { echo 'COMPOSE SMOKE FAILED'; exit 1; }
           curl -skf -o /dev/null https://localhost/ && echo 'COMPOSE SMOKE OK'
       - name: Doctor inside the container
-        run: docker compose exec -T meshcentral node meshcentral.js --doctor
+        run: docker compose exec -T meshcentral node /opt/meshcentral/meshcentral/meshcentral.js --doctor
 
   helm:
     name: Helm lint + render
