@@ -29,12 +29,24 @@ export function App() {
     c.on('serverinfo', (m) => setServerName(m.serverinfo?.name ?? ''))
     c.on('meshes', (m) => { meshes = m.meshes ?? []; c.request('nodes') })
     c.on('nodes', (m) => { gotData.current = true; setDevices(normalizeDevices(m.nodes ?? {}, meshes)); setConnected(true) })
+    // Real-time pushes from the server (verified against live wire capture)
+    c.on('event', (m) => {
+      const e = m.event
+      if (!e || !e.nodeid) return
+      if (e.action === 'connected' || e.action === 'disconnected') {
+        setDevices(ds => ds.map(d => d.id === e.nodeid ? { ...d, online: e.action === 'connected', power: (e.pwr != null) ? e.pwr : d.power } : d))
+      } else if (e.action === 'agentpower' || (e.action === 'power' && e.pwr != null)) {
+        setDevices(ds => ds.map(d => d.id === e.nodeid ? { ...d, power: e.pwr } : d))
+      } else if (e.action === 'addchange' || e.action === 'deleted' || e.action === 'meshchange') {
+        c.request('meshes') // group/device roster changed -> reconcile
+      }
+    })
     ;(async () => {
       const ok = await c.connect()
       if (!ok) { setConnected(false); return }
       c.request('serverinfo'); c.request('meshes')
       setTimeout(() => { if (!gotData.current) setConnected(false) }, 4000) // session cookie missing/expired -> show login
-      poll = setInterval(() => { if (gotData.current) c.request('meshes') }, 15000) // light refresh; push events come later
+      poll = setInterval(() => { if (gotData.current) c.request('meshes') }, 60000) // 60s safety-net reconcile; state changes arrive via push events
     })()
     return () => { clearInterval(poll); c.close() }
   }, [])
@@ -153,8 +165,8 @@ export function App() {
             </dl>
           )}
           <p class="mt-3 text-[12px] text-ink-dim leading-relaxed">
-            Live via <code class="font-mono">control.ashx</code> — meshes/nodes polled every 15 s
-            (push events wired in the next iteration).
+            Live via <code class="font-mono">control.ashx</code> — push events for state changes,
+            60 s roster reconcile.
           </p>
         </aside>
       </main>
