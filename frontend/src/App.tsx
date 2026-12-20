@@ -65,6 +65,17 @@ export function App() {
     setPendingPower(null)
   }
 
+  // Keyboard: Cmd/Ctrl-K focuses search, Esc closes overlays
+  const searchRef = useRef<HTMLInputElement | null>(null)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select() }
+      if (e.key === 'Escape') { setPowerMenuFor(null); setPendingPower(null) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   async function doLogin(user: string, pass: string) {
     const ok = await clientRef.current!.login(user, pass)
     if (ok) location.reload()
@@ -112,6 +123,7 @@ export function App() {
         <div class="flex-1 max-w-md ml-4 relative">
           <Search size={15} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-dim" />
           <input
+            ref={searchRef}
             value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)}
             placeholder="Search devices, groups, OS…  (⌘K)"
             class="w-full h-[var(--input-h)] pl-8 pr-3 rounded-md bg-raised border border-line text-[13px]
