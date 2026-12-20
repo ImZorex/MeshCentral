@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Search, Moon, Sun,
-  Rows3, Rows4, Power, Terminal, Files, ChevronRight, Activity, Shield, LogIn, Wifi, WifiOff
+  Rows3, Rows4, Power, Terminal, Files, ChevronRight, Activity, Shield, LogIn, Wifi, WifiOff,
+  RotateCcw, MoonStar, OctagonX
 } from 'lucide-preact'
 import { McClient, normalizeDevices, type McDevice } from './mcclient'
 
@@ -50,6 +51,19 @@ export function App() {
     })()
     return () => { clearInterval(poll); c.close() }
   }, [])
+
+  const [powerMenuFor, setPowerMenuFor] = useState<McDevice | null>(null)
+  const powerMenuPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
+  const [pendingPower, setPendingPower] = useState<{ dev: McDevice, type: number, label: string } | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+
+  function sendPower(dev: McDevice, actiontype: number) {
+    const c = clientRef.current
+    if (!c) return
+    const off = c.on('poweraction', (m) => { if (m.responseid === 'power') { setToast(m.result === 'ok' ? 'Power command delivered to ' + dev.name : 'Power command failed: ' + (m.result ?? 'error')); setTimeout(() => setToast(null), 4000); off() } })
+    c.send({ action: 'poweraction', nodeids: [dev.id], actiontype, responseid: 'power' })
+    setPendingPower(null)
+  }
 
   async function doLogin(user: string, pass: string) {
     const ok = await clientRef.current!.login(user, pass)
@@ -165,7 +179,10 @@ export function App() {
                     <td class="px-3 text-ink-dim font-mono text-[12px]">{d.ip}</td>
                     <td class="px-3">
                       <span class="flex justify-end gap-1 text-ink-dim">
-                        <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Power"><Power size={15} /></button>
+                        <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Power"
+                          onClick={(ev) => { ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect()
+                            powerMenuPosRef.current = { x: Math.min(r.right - 176, window.innerWidth - 200), y: r.bottom + 6 }
+                            setPowerMenuFor(d) }}><Power size={15} /></button>
                         <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Terminal"><Terminal size={15} /></button>
                         <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Files"><Files size={15} /></button>
                         <ChevronRight size={15} />
@@ -186,7 +203,59 @@ export function App() {
         </aside>
       </main>
       )}
+
+      {powerMenuFor && (
+        <div class="fixed inset-0 z-20" onClick={() => setPowerMenuFor(null)}>
+          <div ref={(el: any) => { if (el) { el.style.left = powerMenuPosRef.current.x + 'px'; el.style.top = powerMenuPosRef.current.y + 'px' } }}
+            class="absolute rounded-card border border-line bg-surface shadow-lg py-1 text-[13px] min-w-[11rem]"
+            onClick={(ev) => ev.stopPropagation()}>
+            <div class="px-3 py-1.5 text-[11px] uppercase tracking-wide text-ink-dim">{powerMenuFor.name}</div>
+            <PowerItem label="Sleep" icon={MoonStar} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 4, label: 'Sleep' }); setPowerMenuFor(null) }} />
+            <PowerItem label="Restart" icon={RotateCcw} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 8, label: 'Restart' }); setPowerMenuFor(null) }} />
+            <PowerItem label="Reset (hard)" icon={Power} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 3, label: 'Reset (hard)' }); setPowerMenuFor(null) }} />
+            <PowerItem label="Power off" icon={OctagonX} danger onClick={() => { setPendingPower({ dev: powerMenuFor, type: 2, label: 'Power off' }); setPowerMenuFor(null) }} />
+          </div>
+        </div>
+      )}
+
+      {pendingPower && (
+        <div class="fixed inset-0 z-30 bg-black/40 flex items-center justify-center" onClick={() => setPendingPower(null)}>
+          <div class="rounded-card border border-line bg-surface p-5 max-w-sm grid gap-3" onClick={(ev) => ev.stopPropagation()}>
+            <div class="flex items-center gap-2 font-semibold text-[14px]">
+              {pendingPower.dev.online
+                ? <><Power size={16} class="text-warn" /> Confirm {pendingPower.label}</>
+                : <><Power size={16} class="text-ink-dim" /> Device is offline</>}
+            </div>
+            <p class="text-[13px] text-ink-dim leading-relaxed">
+              Send <b class="text-ink">{pendingPower.label}</b> to <b class="text-ink">{pendingPower.dev.name}</b>?
+              {!pendingPower.dev.online && ' This device is not connected — the command will be dropped.'}
+            </p>
+            <div class="flex justify-end gap-2">
+              <button onClick={() => setPendingPower(null)}
+                class="h-[var(--input-h)] px-3 rounded-md border border-line text-[13px] hover:bg-hover">Cancel</button>
+              <button onClick={() => sendPower(pendingPower.dev, pendingPower.type)}
+                class={`h-[var(--input-h)] px-3 rounded-md text-[13px] font-medium text-white ${pendingPower.type === 2 ? 'bg-bad hover:opacity-90' : 'bg-accent hover:bg-accent-hi'}`}>
+                {pendingPower.label}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 rounded-md border border-line bg-raised px-4 py-2 text-[13px] shadow-lg">{toast}</div>
+      )}
     </div>
+  )
+}
+
+function PowerItem(props: { label: string; icon: any; danger?: boolean; onClick: () => void }) {
+  const I = props.icon
+  return (
+    <button onClick={props.onClick}
+      class={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left hover:bg-hover transition-colors ${props.danger ? 'text-bad' : ''}`}>
+      <I size={14} /> {props.label}
+    </button>
   )
 }
 
