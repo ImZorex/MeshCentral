@@ -59,6 +59,31 @@ export function App() {
 
   const [q, setQ] = useState('')
   const [selected, setSelected] = useState<McDevice | null>(null)
+  const [details, setDetails] = useState<Record<string, any>>({})
+
+  // per-device detail requests (getsysinfo/getnetworkinfo/lastconnect/events verified live against the wire)
+  useEffect(() => {
+    const c = clientRef.current
+    if (!selected || !c) return
+    c.request('getsysinfo', { nodeid: selected.id })
+    c.request('getnetworkinfo', { nodeid: selected.id })
+    c.request('lastconnect', { nodeid: selected.id })
+    c.request('events', { nodeid: selected.id })
+  }, [selected?.id])
+
+  useEffect(() => {
+    const c = clientRef.current
+    if (!c) return
+    const merge = (nodeid: string, patchObj: any) =>
+      setDetails(ds => ({ ...ds, [nodeid]: { ...(ds[nodeid] || {}), ...patchObj } }))
+    const offs = [
+      c.on('getsysinfo', (m) => { if (m.nodeid) { merge(m.nodeid, { sys: m.sysinfo ?? (m.hardware || m.os ? m : null) }) } }),
+      c.on('getnetworkinfo', (m) => { if (m.nodeid) { merge(m.nodeid, { net: m.netif2 ?? null }) } }),
+      c.on('lastconnect', (m) => { if (m.nodeid) { merge(m.nodeid, { last: { time: m.time, addr: m.addr } }) } }),
+      c.on('events', (m) => { if (m.nodeid) { merge(m.nodeid, { events: (m.events ?? []).slice(0, 8) }) } }),
+    ]
+    return () => { offs.forEach(off => off()) }
+  }, [connected])
   const rows = useMemo(() =>
     devices.filter(d => !q || (d.name + d.group + d.os).toLowerCase().includes(q.toLowerCase())), [q, devices])
   const groups = useMemo(() => [...new Set(devices.map(d => d.group))], [devices])
@@ -153,21 +178,11 @@ export function App() {
           </div>
         </div>
 
-        <aside class="rounded-card border border-line bg-surface p-[var(--pad-card)] self-start">
-          <h2 class="text-[13px] font-semibold mb-2">{selected ? selected.name : 'No device selected'}</h2>
-          {selected && (
-            <dl class="text-[13px] grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-ink-dim">
-              <dt>State</dt><dd class="text-ink">{selected.online ? 'Online' : 'Offline'}</dd>
-              <dt>Group</dt><dd class="text-ink">{selected.group}</dd>
-              <dt>OS</dt><dd class="text-ink">{selected.os}</dd>
-              <dt>Address</dt><dd class="text-ink font-mono">{selected.ip}</dd>
-              <dt>Power</dt><dd class="text-ink">{selected.power}</dd>
-            </dl>
-          )}
-          <p class="mt-3 text-[12px] text-ink-dim leading-relaxed">
-            Live via <code class="font-mono">control.ashx</code> — push events for state changes,
-            60 s roster reconcile.
-          </p>
+        <aside class="rounded-card border border-line bg-surface p-[var(--pad-card)] self-start sticky top-[4.5rem]">
+          {selected
+            ? <DetailPane dev={selected} detail={details[selected.id]} />
+            : <div class="text-[13px] text-ink-dim">Select a device to see details.<p class="mt-3 text-[12px] leading-relaxed">
+                Live via <code class="font-mono">control.ashx</code> — push events for state changes, 60 s roster reconcile.</p></div>}
         </aside>
       </main>
       )}
@@ -204,5 +219,83 @@ function Stat(props: { icon: any; label: string; value: number; tone: string }) 
         <div class="text-[17px] font-semibold leading-tight">{props.value}</div>
       </div>
     </div>
+  )
+}
+
+function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
+
+function DetailPane(props: { dev: McDevice; detail?: any }) {
+  const { dev, detail } = props
+  const sys = detail?.sys
+  const ids = sys?.hardware?.identifiers
+  const os = sys?.os
+  const mem = sys?.hardware?.memory
+  const net = detail?.net
+  return (
+    <div class="grid gap-3 text-[13px]">
+      <div class="flex items-center gap-2">
+        <span class={`w-2 h-2 rounded-full ${dev.online ? 'bg-ok' : 'bg-bad'}`} />
+        <h2 class="font-semibold text-[14px]">{dev.name}</h2>
+      </div>
+
+      <Section title="Summary">
+        <KV k="Group" v={dev.group} />
+        <KV k="OS" v={dev.os} />
+        <KV k="IP" v={dev.ip} mono />
+        <KV k="State" v={dev.online ? 'Online' : 'Offline'} />
+        {detail?.last && <KV k="Last seen" v={fmtTime(detail.last.time)} />}
+        {detail?.last?.addr && <KV k="Endpoint" v={detail.last.addr} mono />}
+      </Section>
+
+      {ids && (
+        <Section title="Hardware">
+          {ids.cpu_name && <KV k="CPU" v={ids.cpu_name} />}
+          {mem?.total_physical && <KV k="Memory" v={(mem.total_physical / 1048576).toFixed(1) + ' GB'} />}
+          {ids.product_name && <KV k="Model" v={ids.product_name} />}
+          {ids.bios_vendor && <KV k="BIOS" v={ids.bios_vendor + ' ' + (ids.bios_version ?? '')} />}
+          {os?.release && <KV k="Kernel" v={os.platform + ' ' + os.release} />}
+        </Section>
+      )}
+
+      {net && (
+        <Section title="Network">
+          {Object.entries(net).slice(0, 4).map(([name, addrs]: [string, any]) => {
+            const a = Array.isArray(addrs) ? addrs.find((x: any) => x.family === 'IPv4' && x.address !== '127.0.0.1') ?? (Array.isArray(addrs) ? addrs[0] : null) : null
+            return <KV key={name} k={name} v={a ? `${a.address}${a.mac ? ' · ' + a.mac : ''}` : '—'} mono />
+          })}
+        </Section>
+      )}
+
+      {detail?.events?.length > 0 && (
+        <Section title="Recent events">
+          {detail.events.map((e: any, i: number) => (
+            <div key={i} class="flex gap-2 py-0.5 text-[12px]">
+              <span class={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${e.action === 'disconnected' || e.action === 'failedaccess' ? 'bg-bad' : e.action === 'connected' ? 'bg-ok' : 'bg-ink-dim'}`} />
+              <span class="text-ink-dim leading-snug">{(e.msg ?? e.action ?? '').slice(0, 90)}</span>
+            </div>
+          ))}
+        </Section>
+      )}
+
+      {dev.agentId >= 0 && <div class="text-[11px] text-ink-dim">Agent #{dev.agentId}{!sys && ' — fetching system info…'}</div>}
+    </div>
+  )
+}
+
+function Section(props: { title: string; children: any }) {
+  return (
+    <div class="grid gap-1">
+      <div class="text-[11px] uppercase tracking-wide text-ink-dim font-medium">{props.title}</div>
+      <dl class="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1">{props.children}</dl>
+    </div>
+  )
+}
+
+function KV(props: { k: string; v: any; mono?: boolean }) {
+  return (
+    <>
+      <dt class="text-ink-dim">{props.k}</dt>
+      <dd class={`truncate text-ink ${props.mono ? 'font-mono text-[12px]' : ''}`} title={String(props.v)}>{props.v}</dd>
+    </>
   )
 }
