@@ -313,4 +313,5 @@ __pycache__/
 # When running mkdocs locally as dev
 docs/__pycache__/
 docs/env/
-docker-compose.yamlmeshcentral-data/
+docker-compose.yaml
+meshcentral-data/
