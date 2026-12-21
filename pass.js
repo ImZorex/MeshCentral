@@ -1,54 +1,61 @@
-// check out https://github.com/tj/node-pwd
+/**
+ * @file
+ * @description Password hashing (scrypt, memory-hard); optional server-side pepper applied
+ * as HMAC-SHA256 over the derived key (never over the raw password).
+ * Hash format is self-describing: $scrypt$N$r$p$salt_b64$hash_b64
+ * Legacy formats (pbkdf2 / iishash digests) are intentionally NOT accepted for stored
+ * MeshCentral passwords: environments upgrading from older installs must reset account
+ * passwords (see meshcentral --resetaccount).
+ */
+'use strict';
 
-/*jslint node: true */
-/*jshint node: true */
-/*jshint strict:false */
-/*jshint -W097 */
-/*jshint esversion: 6 */
-"use strict";
-
-// Module dependencies.
 const crypto = require('crypto');
 
-// Bytesize.
-const len = 128;
+// scrypt parameters: N=2^17, r=8, p=1 (OWASP minimum, ~128 MiB memory cost, ~100-250ms)
+const SCRYPT_N = 131072, SCRYPT_R = 8, SCRYPT_P = 1, SCRYPT_LEN = 32, SCRYPT_MAXMEM = 256 * 1024 * 1024;
+const SALT_BYTES = 16;
+let pepper = null;
 
-// Iterations. ~300ms
-const iterations = 12000;
+// Set the hash pepper: a secret that lives in the server CONFIG file, never in the database.
+// With a pepper set, a stolen database dump alone cannot be brute-forced offline without
+// also reading the config file.
+exports.setPepper = function (value) {
+    pepper = null;
+    if (typeof value == 'string' && value.length > 0) { const b = Buffer.from(value, 'base64'); if (b.length > 0) pepper = b; }
+};
+exports.hasPepper = function () { return pepper != null; };
 
-/**
- * Hashes a password with optional `salt`, otherwise
- * generate a salt for `pass` and invoke `fn(err, salt, hash)`.
- *
- * @param {String} password to hash
- * @param {String} optional salt
- * @param {Function} callback
- * @api public
- */
-exports.hash = function (pwd, salt, fn, tag) {
-    if (4 == arguments.length) {
-        try {
-            crypto.pbkdf2(pwd, salt, iterations, len, 'sha384', function (err, hash) { fn(err, hash.toString('base64'), tag); });
-        } catch (e) {
-            // If this previous call fails, it's probably because older pbkdf2 did not specify the hashing function, just use the default.
-            crypto.pbkdf2(pwd, salt, iterations, len, function (err, hash) { fn(err, hash.toString('base64'), tag); });
-        }
-    } else {
-        tag = fn;
-        fn = salt;
-        crypto.randomBytes(len, function (err, salt) {
-            if (err) return fn(err);
-            salt = salt.toString('base64');
-            try {
-                crypto.pbkdf2(pwd, salt, iterations, len, 'sha384', function (err, hash) { if (err) { return fn(err); } fn(null, salt, hash.toString('base64'), tag); });
-            } catch (e) {
-                // If this previous call fails, it's probably because older pbkdf2 did not specify the hashing function, just use the default.
-                crypto.pbkdf2(pwd, salt, iterations, len, function (err, hash) { if (err) { return fn(err); } fn(null, salt, hash.toString('base64'), tag); });
-            }
+function pepperDigest(dk) { // Fold the pepper into the DERIVED KEY (HMAC after the KDF), never the password itself.
+    if (pepper == null) return dk;
+    const mac = crypto.createHmac('sha256', pepper); mac.update(dk); return mac.digest();
+}
+
+// exports.hash(pwd, fn(err, hash))  — generates a fresh random salt internally
+exports.hash = function (pwd, fn) {
+    crypto.randomBytes(SALT_BYTES, function (err, salt) {
+        if (err) return fn(err);
+        crypto.scrypt(String(pwd), salt, SCRYPT_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: SCRYPT_MAXMEM }, function (err2, dk) {
+            if (err2) return fn(err2);
+            fn(null, '$scrypt$' + SCRYPT_N + '$' + SCRYPT_R + '$' + SCRYPT_P + '$' + salt.toString('base64') + '$' + pepperDigest(dk).toString('base64'));
         });
-    }
+    });
 };
 
+// exports.verify(pwd, storedHash, fn(err, ok)) — constant-time comparison
+exports.verify = function (pwd, stored, fn) {
+    if (typeof stored != 'string' || stored.indexOf('$scrypt$') != 0) return fn(new Error('Unsupported password hash format, reset the password for this account.'));
+    const parts = stored.split('$');    // ['', 'scrypt', N, r, p, salt, hash]
+    if (parts.length != 7) return fn(new Error('Malformed password hash.'));
+    let salt, want;
+    try { salt = Buffer.from(parts[5], 'base64'); want = Buffer.from(parts[6], 'base64'); } catch (ex) { return fn(ex); }
+    crypto.scrypt(String(pwd), salt, want.length, { N: parseInt(parts[2]), r: parseInt(parts[3]), p: parseInt(parts[4]), maxmem: SCRYPT_MAXMEM }, function (err, dk) {
+        if (err) return fn(err);
+        const got = pepperDigest(dk);
+        fn(null, want.length == got.length && crypto.timingSafeEqual(want, got));
+    });
+};
+
+// kept for SSO/SSPI integration accounts (passtype) only — not used for stored MeshCentral passwords
 exports.iishash = function (type, pwd, salt, fn) {
     if (type == 0) {
         fn(null, pwd);

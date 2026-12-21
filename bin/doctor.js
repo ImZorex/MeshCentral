@@ -190,6 +190,23 @@ function runDoctor(parent, done) {
         } catch (ex) { add('FAIL', 'Database', ex.message); cb(); }
     });
 
+    // 8b: Storage security (hash pepper + DB record encryption)
+    later(function (cb) {
+        try {
+            add(sget('hashpepper') != null ? 'PASS' : 'WARN', 'Security: hash pepper', sget('hashpepper') != null ? 'password hashes are peppered (Settings.HashPepper set)' : 'Settings.HashPepper missing — passwords hash weaker against stolen-DB offline attacks; run --setup or set a base64 secret');
+            add(sget('dbrecordsencryptkey') != null ? 'PASS' : 'WARN', 'Security: DB record encryption', sget('dbrecordsencryptkey') != null ? 'sensitive fields encrypted at rest' : 'Settings.DBRecordsEncryptKey missing — password hashes, 2FA secrets and stored SSH/RDP/AMT logins are NOT encrypted at rest');
+        } catch (ex) { add('FAIL', 'Security: storage', ex.message); }
+        try {
+            obj.db.GetAll(function (err, docs) {
+                if (err == null && docs != null) {
+                    const legacy = docs.filter(function (x) { return x != null && x.type == 'user' && x.passtype == null && (!(typeof x.hash == 'string') || x.hash.indexOf('$scrypt$') !== 0); }).length;
+                    if (legacy > 0) add('WARN', 'Security: hash format', legacy + ' account(s) use a legacy password hash format — reset them with: meshcentral --resetaccount [user] --pass [newpass]');
+                }
+                cb();
+            });
+        } catch (ex) { cb(); }
+    });
+
     // 9: Registered devices (informational)
     later(function (cb) {
         try {

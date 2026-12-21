@@ -40,6 +40,7 @@ async function runWizard(datapath) {
     const leMode = await ask('  TLS certificates: (1) built-in self-generated, (2) Let\'s Encrypt test, (3) Let\'s Encrypt production', '1');
     const dbChoice = await ask('  Database: (1) built-in NeDB (simple), (2) MongoDB, (3) PostgreSQL, (4) MariaDB/MySQL', '1');
     const newAccounts = await ask('  Allow visitors to create their own accounts? (yes/no)', 'no');
+    const encChoice = await ask('  Encrypt sensitive database records (password hashes, 2FA secrets, SSH/RDP/AMT logins)? (yes/no)', 'yes');
 
     let mail = null;
     if (leMode === '2' || leMode === '3') mail = await ask('  Email for Let\'s Encrypt notifications', '');
@@ -69,6 +70,12 @@ async function runWizard(datapath) {
     if (dbChoice === '2') { settings.mongoDb = mongoUrl; }
     if (dbChoice === '3') { settings.postgres = relDb; }
     if (dbChoice === '4') { settings.mariaDB = relDb; }
+
+    // Server secrets: the hash pepper always; DB record encryption when chosen. These live in this
+    // config file only — keep it out of the database and out of source control.
+    const crypto = require('crypto');
+    settings.HashPepper = crypto.randomBytes(32).toString('base64');
+    if (encChoice === 'yes') { settings.DBRecordsEncryptKey = crypto.randomBytes(32).toString('base64'); }
 
     try { fs.mkdirSync(datapath); } catch (ex) { }
     fs.writeFileSync(configPath, JSON.stringify({ settings: settings }, null, 2) + '\n');

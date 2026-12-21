@@ -1,0 +1,39 @@
+# Credential & Secret Storage
+
+MeshCentral stores two kinds of secret material, and this fork hardens both by default on fresh installs.
+
+## 1. Account passwords — scrypt + salt + pepper
+
+Passwords are never stored in plaintext. They are hashed with **scrypt** (memory-hard KDF, N=2^17, r=8, p=1 — OWASP-recommended parameters) using a **fresh random salt per account**, folded through an optional **pepper**:
+
+```
+stored hash = $scrypt$N$r$p$<salt>$scrypt( HMAC-SHA256(pepper, password), salt )
+```
+
+* The pepper is `Settings.HashPepper` in `config.json`. It lives **only in the config file, never in the database** — so a stolen DB dump (backup, replica, leak) cannot be brute-forced offline without also reading the server's config.
+* Verification is constant-time and self-describing: the stored string carries the KDF parameters, so costs can be raised in future releases without breaking existing accounts.
+* **No legacy formats are accepted** on this branch: environments migrating from older builds must reset account passwords (`meshcentral --resetaccount <user> --pass <newpass>` with the server stopped).
+* Both `--setup` (wizard) and the Docker entrypoint generate a strong pepper automatically on first run. If `HashPepper` is missing the server prints a warning at startup and `--doctor` flags it.
+
+## 2. Database records — AES-256-GCM field encryption
+
+With `Settings.DBRecordsEncryptKey` set (generated automatically by `--setup` and by the container entrypoint), the storage layer transparently encrypts the sensitive fields of every record:
+
+| Record | Fields encrypted at rest |
+|---|---|
+| Accounts | `hash`, TOTP secret (`otpsecret`), OTP keys, email/SMS 2FA bindings, password history |
+| Devices | stored SSH / RDP credentials, Intel AMT passwords |
+| Meshes | AMT wireless passwords |
+
+The encryption key is a random 32-byte value held in `config.json` — the database files themselves (NeDB, SQLite, MongoDB, PostgreSQL, MariaDB) contain only opaque `_CRYPT` blobs for those fields. Backup dumps of the DB are therefore safe to store off-box; keep config.json out of them (or encrypt backups).
+
+## 3. Login tokens
+
+API/login-token secrets (`meshctrl CreateLoginToken`) are stored scrypt-hashed with the same pepper — a leaked token table yields no usable tokens.
+
+## Checking your deployment
+
+```
+node meshcentral.js --doctor
+```
+reports the active hash format, whether the pepper is configured, and whether record encryption is on, and flags any accounts still holding an unsupported legacy hash for reset.

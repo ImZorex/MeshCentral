@@ -414,6 +414,23 @@ if [[ ${INSTALL_STYLISHUI,,} =~ ^(true|yes)$ ]]; then
     echo "-------------------------------------------------------------"
 fi
 
+# Ensure server secrets exist (password hash pepper + sensitive-record encryption key).
+# They live only in config.json — never in the database — so a stolen DB dump is useless on its own.
+if command -v jq >/dev/null 2>&1 && [ -f "${CONFIG_FILE}" ]; then
+    if [ "$(jq -r '.settings.HashPepper // empty' "${CONFIG_FILE}")" = "" ]; then
+        PEPPER=$(/usr/local/bin/node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")
+        jq --arg pepper "$PEPPER" '.settings.HashPepper = $pepper' "${CONFIG_FILE}" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
+        chown "${MC_USER:-node}" "${CONFIG_FILE}" 2>/dev/null || true
+        echo "Generated Settings.HashPepper in config."
+    fi
+    if [ "$(jq -r '.settings.DBRecordsEncryptKey // empty' "${CONFIG_FILE}")" = "" ]; then
+        RECKEY=$(/usr/local/bin/node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")
+        jq --arg reckey "$RECKEY" '.settings.DBRecordsEncryptKey = $reckey' "${CONFIG_FILE}" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
+        chown "${MC_USER:-node}" "${CONFIG_FILE}" 2>/dev/null || true
+        echo "Generated Settings.DBRecordsEncryptKey in config (sensitive DB records now encrypted at rest)."
+    fi
+fi
+
 # Actually start MeshCentral.
 node /opt/meshcentral/meshcentral/meshcentral --configfile "${CONFIG_FILE}" "${ARGS}" &
 meshcentral_pid=$!

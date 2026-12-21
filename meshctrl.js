@@ -1508,6 +1508,11 @@ function serverConnect() {
                 if (typeof args.phone == 'string') { op.phone = args.phone; }
                 if (typeof args.realname == 'string') { op.realname = args.realname; }
                 if (args.realname === true) { op.realname = ''; }
+                if (args.newpass != null) {   // Upstream silently ignored --newpass; route it to changeuserpass
+                    if (Object.keys(op).length > 4) { var op2 = Object.assign({}, op); delete op2.responseid; ws.send(JSON.stringify(op2)); }
+                    op = { action: 'changeuserpass', userid: userid, pass: args.newpass, removeMultiFactor: (args.removemultifactor === true), responseid: 'meshctrl' };
+                    if (args.resetpass) { op.resetNextLogin = true; }
+                }
                 ws.send(JSON.stringify(op));
                 break;
             }
