@@ -41,6 +41,8 @@ async function runWizard(datapath) {
     const dbChoice = await ask('  Database: (1) built-in NeDB (simple), (2) MongoDB, (3) PostgreSQL, (4) MariaDB/MySQL', '1');
     const newAccounts = await ask('  Allow visitors to create their own accounts? (yes/no)', 'no');
     const encChoice = await ask('  Encrypt sensitive database records (password hashes, 2FA secrets, SSH/RDP/AMT logins)? (yes/no)', 'yes');
+    const rlMax = await ask('  Login lockout: max failed attempts before temporary lockout (0 = no limit)', '10');
+    const rlCool = await ask('  Login lockout duration in minutes', '30');
 
     let mail = null;
     if (leMode === '2' || leMode === '3') mail = await ask('  Email for Let\'s Encrypt notifications', '');
@@ -74,6 +76,12 @@ async function runWizard(datapath) {
     // Server secrets: the hash pepper always; DB record encryption when chosen. These live in this
     // config file only — keep it out of the database and out of source control.
     const crypto = require('crypto');
+    const rlCount = parseInt(rlMax);
+    if (rlCount > 0) {
+        settings.MaxInvalidLogin = { Count: rlCount, Time: 10, CooloffTime: parseInt(rlCool) || 30 };
+    } else {
+        settings.MaxInvalidLogin = false;
+    }
     settings.HashPepper = crypto.randomBytes(32).toString('base64');
     if (encChoice === 'yes') { settings.DBRecordsEncryptKey = crypto.randomBytes(32).toString('base64'); }
 

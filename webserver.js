@@ -1388,6 +1388,29 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         res.redirect(domain.rootredirect + getQueryPortion(req));
     }
 
+    // Returns the login rate-limit policy for login pages. All values come from the server config
+    // (Settings.MaxInvalidLogin) — nothing is hard-coded client side. Contains only public policy
+    // numbers and the caller's own attempt state, safe to serve before authentication.
+    function handleLoginPolicyRequest(req, res) {
+        var rl = parent.config.settings.maxinvalidlogin;
+        if ((rl == null) || (rl === false) || (typeof rl != 'object')) { res.json({ enabled: false }); return; }
+        var now = Date.now();
+        var r = { enabled: true, count: rl.count, windowMinutes: rl.time, lockMinutes: (typeof rl.coolofftime == 'number' ? rl.coolofftime : null), locked: false, retryAfterSeconds: 0, attemptsRemaining: rl.count };
+        var key = getBadLoginKey(req, null);
+        if (key != null) {
+            var entry = obj.badLoginTable[key];
+            if (typeof entry === 'number') {
+                if (entry >= now) { r.locked = true; r.retryAfterSeconds = Math.ceil((entry - now) / 1000); r.attemptsRemaining = 0; }
+            } else if (Array.isArray(entry)) {
+                var cutoff = now - (rl.time * 60000);
+                var inWindow = entry.filter(function (t) { return t >= cutoff; });
+                r.attemptsRemaining = Math.max(0, rl.count - inWindow.length);
+                if (r.attemptsRemaining == 0) { r.locked = true; if (inWindow.length > 0) { r.retryAfterSeconds = Math.ceil((inWindow[0] + (rl.time * 60000) - now) / 1000); } }
+            }
+        }
+        res.json(r);
+    }
+
     function handleLoginRequest(req, res, direct) {
         const domain = checkUserIpAddress(req, res);
         if (domain == null) { return; }
@@ -7667,6 +7690,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.get(url + 'xterm', handleXTermRequest);
                 obj.app.get(url + 'login', handleRootRequest);
                 obj.app.post(url + 'login', obj.bodyParser.urlencoded({ extended: false }), handleRootPostRequest);
+                obj.app.get(url + 'loginpolicy', handleLoginPolicyRequest);
                 obj.app.post(url + 'tokenlogin', obj.bodyParser.urlencoded({ extended: false }), handleLoginRequest);
                 obj.app.get(url + 'logout', handleLogoutRequest);
                 obj.app.get(url + 'MeshServerRootCert.cer', handleRootCertRequest);
