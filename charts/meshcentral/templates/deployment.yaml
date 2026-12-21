@@ -5,7 +5,7 @@ metadata:
   labels:
     {{- include "meshcentral.labels" . | nindent 4 }}
 spec:
-  replicas: {{ if .Values.mongoUrl }}{{ .Values.replicaCount }}{{ else }}1{{ end }}
+  replicas: {{ if or .Values.mongoUrl (has (.Values.database.type | default "") (list "mongodb" "postgres" "mariadb")) }}{{ .Values.replicaCount }}{{ else }}1{{ end }}
   strategy:
     type: Recreate
   selector:
@@ -55,6 +55,34 @@ spec:
               {{- else }}
               value: {{ .Values.mongoUrl | quote }}
               {{- end }}
+            {{- end }}
+            {{- if eq (.Values.database.type | default "") "postgres" }}
+            - name: USE_POSTGRESQL
+              value: "true"
+            - name: PSQL_HOST
+              value: {{ .Values.database.host | quote }}
+            - name: PSQL_PORT
+              value: {{ (.Values.database.port | default "5432") | quote }}
+            - name: PSQL_USER
+              value: {{ .Values.database.user | quote }}
+            - name: PSQL_PASS
+              value: {{ .Values.database.password | quote }}
+            - name: PSQL_DATABASE
+              value: {{ .Values.database.name | quote }}
+            {{- end }}
+            {{- if eq (.Values.database.type | default "") "mariadb" }}
+            - name: USE_MARIADB
+              value: "true"
+            - name: MARIADB_HOST
+              value: {{ .Values.database.host | quote }}
+            - name: MARIADB_PORT
+              value: {{ (.Values.database.port | default "3306") | quote }}
+            - name: MARIADB_USER
+              value: {{ .Values.database.user | quote }}
+            - name: MARIADB_PASS
+              value: {{ .Values.database.password | quote }}
+            - name: MARIADB_DATABASE
+              value: {{ .Values.database.name | quote }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
