@@ -3478,7 +3478,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (domain.myserver.trace !== true) { serverFeatures -= 32; } // Disallow server tracing
                     if (domain.myserver.config !== true) { serverFeatures -= 128; } // Disallow server configuration
                 }
-                if (obj.db.databaseType != 1) { // If not using NeDB, we can't backup using the simple system.
+                {
+                    // Simple stream restore was NeDB-only and has been removed with it
                     // backup function changed to support all types, only NeDB can be restored through the webinterface
                     // if ((serverFeatures & 1) != 0) { serverFeatures -= 1; } // Disallow server backups
                     if ((serverFeatures & 2) != 0) { serverFeatures -= 2; } // Disallow simple server restore
@@ -11103,7 +11104,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         obj.throttlePersistTimers[docId] = setTimeout(function () {
             obj.throttlePersistTimers[docId] = null;
             try { parent.db.Set({ _id: docId, type: 'ratelimit', table: table, time: Date.now() }); } catch (ex) { }
-        }, 500); // Short coalescing: durable quickly, even against abrupt shutdown (NeDB file flush is itself async).
+        }, 500); // Short coalescing: durable quickly, even against abrupt shutdown (legacy file engines flush asynchronously).
     };
     obj.restoreThrottle = function (docId, table, windowMinutes) { // Load persisted throttle state on boot, dropping expired entries
         try {

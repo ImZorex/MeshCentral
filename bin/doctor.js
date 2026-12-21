@@ -182,8 +182,9 @@ function runDoctor(parent, done) {
                     if (!eng && (sget('mongoDb') || sget('MongoDb') || sget('mongodb'))) eng = 'mongodb';
                     if (!eng && (sget('postgres') || sget('PostgresDb') || sget('postgresDb'))) eng = 'postgres';
                     if (!eng && (sget('mariaDB') || sget('mariadb') || sget('mysql') || sget('MySqlDb'))) eng = 'mariadb/mysql';
+                    if (!eng && (sget('sqlite3') || sget('SQLite3'))) eng = 'sqlite';
                     docs = docs || [];
-                    add('PASS', 'Database', docs.filter(function (d) { return d._id && d._id.indexOf('user//') === 0; }).length + ' account(s), ' + docs.filter(function (d) { return d._id && d._id.indexOf('node//') === 0; }).length + ' device(s), type=' + (eng ? String(eng).toLowerCase() : 'nedb'));
+                    add('PASS', 'Database', docs.filter(function (d) { return d._id && d._id.indexOf('user//') === 0; }).length + ' account(s), ' + docs.filter(function (d) { return d._id && d._id.indexOf('node//') === 0; }).length + ' device(s), type=' + (eng ? String(eng).toLowerCase() : 'sqlite (default)'));
                 }
                 cb();
             });

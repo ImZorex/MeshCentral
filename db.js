@@ -17,8 +17,8 @@
 //
 // Construct Meshcentral database object
 //
-// The default database is NeDB
-// https://github.com/louischatriot/nedb
+// Databases supported: SQLite (embedded default), MongoDB, PostgreSQL, MariaDB/MySQL.
+// NeDB, AceBase and MongoJS have been removed from this fork.
 //
 // Alternativety, MongoDB can be used
 // https://www.mongodb.com/
@@ -34,8 +34,8 @@ module.exports.CreateDB = function (parent, func) {
     const common = require('./common.js');
     const path = require('path');
     const fs = require('fs');
-    const DB_NEDB = 1, DB_MONGOJS = 2, DB_MONGODB = 3,DB_MARIADB = 4, DB_MYSQL = 5, DB_POSTGRESQL = 6, DB_ACEBASE = 7, DB_SQLITE = 8;
-    const DB_LIST = ['None', 'NeDB', 'MongoJS', 'MongoDB', 'MariaDB', 'MySQL', 'PostgreSQL', 'AceBase', 'SQLite'];  //for the info command
+    const DB_MONGODB = 3, DB_MARIADB = 4, DB_MYSQL = 5, DB_POSTGRESQL = 6, DB_SQLITE = 8;
+    const DB_LIST = ['None', 'Removed', 'Removed', 'MongoDB', 'MariaDB', 'MySQL', 'PostgreSQL', 'Removed', 'SQLite'];  //for the info command
     let databaseName = 'meshcentral';
     let datapathParentPath = path.dirname(parent.datapath);
     let datapathFoldername = path.basename(parent.datapath);
@@ -131,11 +131,7 @@ module.exports.CreateDB = function (parent, func) {
     // Perform database maintenance
     obj.maintenance = function () {
         parent.debug('db', 'Entering database maintenance');
-        if (obj.databaseType == DB_NEDB) { // NeDB will not remove expired records unless we try to access them. This will force the removal.
-            obj.eventsfile.remove({ time: { '$lt': new Date(Date.now() - (expireEventsSeconds * 1000)) } }, { multi: true }); // Force delete older events
-            obj.powerfile.remove({ time: { '$lt': new Date(Date.now() - (expirePowerEventsSeconds * 1000)) } }, { multi: true }); // Force delete older events
-            obj.serverstatsfile.remove({ time: { '$lt': new Date(Date.now() - (expireServerStatsSeconds * 1000)) } }, { multi: true }); // Force delete older events
-        } else if ((obj.databaseType == DB_MARIADB) || (obj.databaseType == DB_MYSQL)) { // MariaDB or MySQL
+        if ((obj.databaseType == DB_MARIADB) || (obj.databaseType == DB_MYSQL)) { // MariaDB or MySQL
             sqlDbQuery('DELETE FROM events WHERE time < ?', [new Date(Date.now() - (expireEventsSeconds * 1000))], function (doc, err) { }); // Delete events older than expireEventsSeconds
             sqlDbQuery('DELETE FROM power WHERE time < ?', [new Date(Date.now() - (expirePowerEventsSeconds * 1000))], function (doc, err) { }); // Delete events older than expirePowerSeconds
             sqlDbQuery('DELETE FROM serverstats WHERE expire < ?', [new Date()], function (doc, err) { }); // Delete events where expiration date is in the past
@@ -145,15 +141,6 @@ module.exports.CreateDB = function (parent, func) {
             sqlDbQuery('DELETE FROM power WHERE time < $1', [new Date(Date.now() - (expirePowerEventsSeconds * 1000))], function (doc, err) { }); // Delete events older than expirePowerSeconds
             sqlDbQuery('DELETE FROM serverstats WHERE time < $1', [new Date(Date.now() - (expireServerStatsSeconds * 1000))], function (doc, err) { }); // Delete server stats older than expireServerStatsSeconds
             sqlDbQuery('DELETE FROM smbios WHERE expire < $1', [new Date()], function (doc, err) { }); // Delete SMBIOS records where expiration date is in the past
-        } else if (obj.databaseType == DB_ACEBASE) { // AceBase
-            //console.log('Performing AceBase maintenance');
-            obj.file.query('events').filter('time', '<', new Date(Date.now() - (expireEventsSeconds * 1000))).remove().then(function () {
-                obj.file.query('stats').filter('time', '<', new Date(Date.now() - (expireServerStatsSeconds * 1000))).remove().then(function () {
-                    obj.file.query('power').filter('time', '<', new Date(Date.now() - (expirePowerEventsSeconds * 1000))).remove().then(function () {
-                        //console.log('AceBase maintenance done');
-                    });
-                });
-            });
         } else if (obj.databaseType == DB_SQLITE) { // SQLite3
             //sqlite does not return rows affected for INSERT, UPDATE or DELETE statements, see https://www.sqlite.org/pragma.html#pragma_count_changes
             obj.file.serialize(function () {
@@ -304,13 +291,7 @@ module.exports.CreateDB = function (parent, func) {
     obj.removeDomain = function (domainName, func) {
         var pendingCalls;
         // Remove all events, power events and SMBIOS data from the main collection. They are all in seperate collections now.
-        if (obj.databaseType == DB_ACEBASE) {
-            // AceBase
-            pendingCalls = 3;
-            obj.file.query('meshcentral').filter('domain', '==', domainName).remove().then(function () { if (--pendingCalls == 0) { func(); } });
-            obj.file.query('events').filter('domain', '==', domainName).remove().then(function () { if (--pendingCalls == 0) { func(); } });
-            obj.file.query('power').filter('domain', '==', domainName).remove().then(function () { if (--pendingCalls == 0) { func(); } });
-        } else if ((obj.databaseType == DB_MARIADB) || (obj.databaseType == DB_MYSQL) || (obj.databaseType == DB_POSTGRESQL)) {
+        if ((obj.databaseType == DB_MARIADB) || (obj.databaseType == DB_MYSQL) || (obj.databaseType == DB_POSTGRESQL)) {
             // MariaDB, MySQL or PostgreSQL
             pendingCalls = 2;
             sqlDbQuery('DELETE FROM main WHERE domain = $1', [domainName], function () { if (--pendingCalls == 0) { func(); } });
@@ -321,12 +302,6 @@ module.exports.CreateDB = function (parent, func) {
             obj.file.deleteMany({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
             obj.eventsfile.deleteMany({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
             obj.powerfile.deleteMany({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
-        } else {
-            // NeDB or MongoJS
-            pendingCalls = 3;
-            obj.file.remove({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
-            obj.eventsfile.remove({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
-            obj.powerfile.remove({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
         }
     }
 
@@ -345,11 +320,6 @@ module.exports.CreateDB = function (parent, func) {
             obj.file.deleteMany({ type: 'event' }, { multi: true });
             obj.file.deleteMany({ type: 'power' }, { multi: true });
             obj.file.deleteMany({ type: 'smbios' }, { multi: true });
-        } else if ((obj.databaseType == DB_NEDB) || (obj.databaseType == DB_MONGOJS)) {
-            // NeDB or MongoJS
-            obj.file.remove({ type: 'event' }, { multi: true });
-            obj.file.remove({ type: 'power' }, { multi: true });
-            obj.file.remove({ type: 'smbios' }, { multi: true });
         }
 
         // List of valid identifiers
@@ -449,9 +419,6 @@ module.exports.CreateDB = function (parent, func) {
                         if (obj.databaseType == DB_SQLITE) {
                             // SQLite
 
-                        } else if (obj.databaseType == DB_ACEBASE) {
-                            // AceBase
-
                         } else if (obj.databaseType == DB_POSTGRESQL) {
                             // Postgres
                             sqlDbQuery('DELETE FROM main WHERE extra LIKE \'mesh/%\' AND extra <> ALL ($1)', [meshlist], function (err, response) { });
@@ -461,9 +428,6 @@ module.exports.CreateDB = function (parent, func) {
                         } else if (obj.databaseType == DB_MONGODB) {
                             // MongoDB
                             obj.file.deleteMany({ meshid: { $exists: true, $nin: meshlist } }, { multi: true });
-                        } else {
-                            // NeDB or MongoJS
-                            obj.file.remove({ meshid: { $exists: true, $nin: meshlist } }, { multi: true });
                         }
 
                         // We are done
@@ -560,13 +524,10 @@ module.exports.CreateDB = function (parent, func) {
         } catch (ex) { return null; }
     }
 
-    // Get the number of records in the database for various types, this is the slow NeDB way.
+    // Get the number of records in the database for various types, legacy helper.
     // WARNING: This is a terrible query for database performance. Only do this when needed. This query will look at almost every document in the database.
     obj.getStats = function (func) {
-        if (obj.databaseType == DB_ACEBASE) {
-            // AceBase
-            // TODO
-        } else if (obj.databaseType == DB_POSTGRESQL) {
+        if (obj.databaseType == DB_POSTGRESQL) {
             // PostgreSQL
             // TODO
         } else if (obj.databaseType == DB_MYSQL) {
@@ -581,36 +542,6 @@ module.exports.CreateDB = function (parent, func) {
                 var counters = {}, totalCount = 0;
                 if (err == null) { for (var i in docs) { if (docs[i]._id != null) { counters[docs[i]._id] = docs[i].count; totalCount += docs[i].count; } } }
                 func(counters);
-            });
-        } else if (obj.databaseType == DB_MONGOJS) {
-            // MongoJS
-            obj.file.aggregate([{ "$group": { _id: "$type", count: { $sum: 1 } } }], function (err, docs) {
-                var counters = {}, totalCount = 0;
-                if (err == null) { for (var i in docs) { if (docs[i]._id != null) { counters[docs[i]._id] = docs[i].count; totalCount += docs[i].count; } } }
-                func(counters);
-            });
-        } else if (obj.databaseType == DB_NEDB) {
-            // NeDB version
-            obj.file.count({ type: 'node' }, function (err, nodeCount) {
-                obj.file.count({ type: 'mesh' }, function (err, meshCount) {
-                    obj.file.count({ type: 'user' }, function (err, userCount) {
-                        obj.file.count({ type: 'sysinfo' }, function (err, sysinfoCount) {
-                            obj.file.count({ type: 'note' }, function (err, noteCount) {
-                                obj.file.count({ type: 'iploc' }, function (err, iplocCount) {
-                                    obj.file.count({ type: 'ifinfo' }, function (err, ifinfoCount) {
-                                        obj.file.count({ type: 'cfile' }, function (err, cfileCount) {
-                                            obj.file.count({ type: 'lastconnect' }, function (err, lastconnectCount) {
-                                                obj.file.count({}, function (err, totalCount) {
-                                                    func({ node: nodeCount, mesh: meshCount, user: userCount, sysinfo: sysinfoCount, iploc: iplocCount, note: noteCount, ifinfo: ifinfoCount, cfile: cfileCount, lastconnect: lastconnectCount, total: totalCount });
-                                                });
-                                            });
-                                        });
-                                    });
-                                });
-                            });
-                        });
-                    });
-                });
             });
         }
     }
@@ -631,9 +562,6 @@ module.exports.CreateDB = function (parent, func) {
                 }
             }
             // The CLI exits on completion, so the final writes and compaction must finish first.
-            if (obj.databaseType == DB_NEDB) {
-                await new Promise(function (resolve, reject) { obj.file.compactDatafile(function (err) { if (err) { reject(err); } else { resolve(); } }); });
-            }
         })().then(function () { func(count); }, function (err) { func(count, err); });
     }
 
@@ -777,6 +705,11 @@ module.exports.CreateDB = function (parent, func) {
         });
     }
 
+
+    // This fork removed NeDB/AceBase/MongoJS: with no database configured, use embedded SQLite.
+    if (!(parent.args.sqlite3 || parent.args.mariadb || parent.args.mysql || parent.args.postgres || parent.args.mongodb || parent.args.xmongodb)) {
+        parent.args.sqlite3 = ((typeof parent.config.settings.sqlite3 == 'object') || (typeof parent.config.settings.sqlite3 == 'string')) ? parent.config.settings.sqlite3 : {};
+    }
     if (parent.args.sqlite3) {
         // SQLite3 database setup
         obj.databaseType = DB_SQLITE;
@@ -847,30 +780,6 @@ module.exports.CreateDB = function (parent, func) {
                 if (err) { console.log("SQLite Error creating pluginpermissions table or eventids index: " + err); }
                 sqliteSetOptions(function () { setupFunctions(func); });
             });
-        });
-    } else if (parent.args.acebase) {
-        // AceBase database setup
-        obj.databaseType = DB_ACEBASE;
-        const { AceBase } = require('acebase');
-        // For information on AceBase sponsor: https://github.com/appy-one/acebase/discussions/100
-        obj.file = new AceBase('meshcentral', { sponsor: ((typeof parent.args.acebase == 'object') && (parent.args.acebase.sponsor)), logLevel: 'error', storage: { path: parent.datapath, removeVoidProperties: true } }); // AceBase refuses undefined values, the other databases drop them
-        // Get all the databases ready
-        obj.file.ready(function () {
-            // Create AceBase indexes
-            obj.file.indexes.create('meshcentral', 'type', { include: ['domain', 'meshid'] });
-            obj.file.indexes.create('meshcentral', 'email');
-            obj.file.indexes.create('meshcentral', 'meshid');
-            obj.file.indexes.create('meshcentral', 'intelamt.uuid');
-            obj.file.indexes.create('events', 'userid', { include: ['action'] });
-            obj.file.indexes.create('events', 'domain', { include: ['nodeid', 'time'] });
-            obj.file.indexes.create('events', 'ids', { include: ['time'] });
-            obj.file.indexes.create('events', 'time');
-            obj.file.indexes.create('power', 'nodeid', { include: ['time'] });
-            obj.file.indexes.create('power', 'time');
-            obj.file.indexes.create('stats', 'time');
-            obj.file.indexes.create('stats', 'expire');
-            // Completed setup of AceBase
-            setupFunctions(func);
         });
     } else if (parent.args.mariadb || parent.args.mysql) {
         var connectinArgs = (parent.args.mariadb) ? parent.args.mariadb : parent.args.mysql;
@@ -1232,221 +1141,6 @@ module.exports.CreateDB = function (parent, func) {
 
             setupFunctions(func); // Completed setup of MongoDB
         });
-    } else if (parent.args.xmongodb) {
-        // Use MongoJS, this is the old system.
-        obj.databaseType = DB_MONGOJS;
-        Datastore = require('mongojs');
-        var db = Datastore(parent.args.xmongodb);
-        var dbcollection = 'meshcentral';
-        if (parent.args.mongodbcol) { dbcollection = parent.args.mongodbcol; }
-
-        // Setup MongoDB main collection and indexes
-        obj.file = db.collection(dbcollection);
-        obj.file.getIndexes(function (err, indexes) {
-            var indexesByName = {};
-            for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-
-            // Ensure standard indexes exist
-            if (indexesByName['TypeDomainMesh1'] == null) {
-                obj.file.createIndex({ type: 1, domain: 1, meshid: 1 }, { sparse: 1, name: 'TypeDomainMesh1' });       // Speeds up GetAllTypeNoTypeField() and GetAllTypeNoTypeFieldMeshFiltered()
-            }
-            if (indexesByName['Email1'] == null) {
-                obj.file.createIndex({ email: 1 }, { sparse: 1, name: 'Email1' });                                     // Speeds up GetUserWithEmail() and GetUserWithVerifiedEmail()
-            }
-            if (indexesByName['Mesh1'] == null) {
-                obj.file.createIndex({ meshid: 1 }, { sparse: 1, name: 'Mesh1' });                                     // Speeds up RemoveMesh()
-            }
-            if (indexesByName['AmtUuid1'] == null) {
-                obj.file.createIndex({ 'intelamt.uuid': 1 }, { sparse: 1, name: 'AmtUuid1' });                         // Speeds up getAmtUuidMeshNode()
-            }
-
-            // Indexes to prevent COLLSCAN and in-memory sort in device list with collation
-            if (indexesByName['TypeDomainMeshNameCollation1'] == null && indexesByName['type_1_domain_1_meshid_1_name_1'] == null) {
-                obj.file.createIndex({ type: 1, domain: 1, meshid: 1, name: 1 }, { collation: { locale: 'en', strength: 2 }, name: 'TypeDomainMeshNameCollation1' });
-            }
-            if (indexesByName['TypeDomainIdNameCollation1'] == null && indexesByName['type_1_domain_1__id_1_name_1'] == null) {
-                obj.file.createIndex({ type: 1, domain: 1, _id: 1, name: 1 }, { collation: { locale: 'en', strength: 2 }, name: 'TypeDomainIdNameCollation1' });
-            }
-
-            // Additional indexes to prevent COLLSCAN in Domain and Node/Token operations
-            if (indexesByName['Domain1'] == null && indexesByName['domain_1'] == null) {
-                obj.file.createIndex({ domain: 1 }, { sparse: 1, name: 'Domain1' });                                   // Speeds up DeleteDomain() and removeDomain()
-            }
-            if (indexesByName['TypeDomainNode1'] == null && indexesByName['type_1_domain_1_nodeid_1'] == null) {
-                obj.file.createIndex({ type: 1, domain: 1, nodeid: 1 }, { sparse: 1, name: 'TypeDomainNode1' });       // Speeds up GetAllTypeNodeFiltered()
-            }
-        });
-
-        // Setup MongoDB events collection and indexes
-        obj.eventsfile = db.collection('events');                               // Collection containing all events
-        obj.eventsfile.getIndexes(function (err, indexes) {
-            var indexesByName = {};
-            for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-
-            // Ensure standard event indexes exist
-            if (indexesByName['UseridAction1'] == null) {
-                obj.eventsfile.createIndex({ userid: 1, action: 1 }, { sparse: 1, name: 'UseridAction1' });
-            }
-            if (indexesByName['DomainNodeTime1'] == null) {
-                obj.eventsfile.createIndex({ domain: 1, nodeid: 1, time: -1 }, { sparse: 1, name: 'DomainNodeTime1' });
-            }
-            if (indexesByName['IdsAndTime1'] == null) {
-                obj.eventsfile.createIndex({ ids: 1, time: -1 }, { sparse: 1, name: 'IdsAndTime1' });
-            }
-            if (indexesByName['ExpireTime1'] == null) {
-                obj.eventsfile.createIndex({ time: 1 }, { expireAfterSeconds: expireEventsSeconds, name: 'ExpireTime1' });
-            } else if (indexesByName['ExpireTime1'].expireAfterSeconds != expireEventsSeconds) {
-                // Reset the timeout index if expiration setting changed
-                obj.eventsfile.dropIndex('ExpireTime1', function (err) {
-                    obj.eventsfile.createIndex({ time: 1 }, { expireAfterSeconds: expireEventsSeconds, name: 'ExpireTime1' });
-                });
-            }
-
-            // Indexes to prevent COLLSCAN and in-memory sort in event log queries
-            if (indexesByName['DomainIdsTime1'] == null && indexesByName['domain_1_ids_1_time_-1'] == null) {
-                obj.eventsfile.createIndex({ domain: 1, ids: 1, time: -1 }, { name: 'DomainIdsTime1' });               // Speeds up GetEvents() and GetEventsWithLimit()
-            }
-            if (indexesByName['DomainUserTime1'] == null && indexesByName['domain_1_userid_1_time_-1'] == null) {
-                obj.eventsfile.createIndex({ domain: 1, userid: 1, time: -1 }, { sparse: 1, name: 'DomainUserTime1' }); // Speeds up GetUserEvents()
-            }
-            if (indexesByName['DomainUserActionTime1'] == null && indexesByName['domain_1_userid_1_action_1_time_-1'] == null) {
-                obj.eventsfile.createIndex({ domain: 1, userid: 1, action: 1, time: -1 }, { name: 'DomainUserActionTime1' }); // Speeds up GetUserLoginEvents() and GetFailedLoginCount()
-            }
-        });
-
-        // Setup MongoDB power events collection and indexes
-        obj.powerfile = db.collection('power');                                 // Collection containing all power events
-        obj.powerfile.getIndexes(function (err, indexes) {
-            var indexesByName = {};
-            for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-
-            if (indexesByName['NodeIdAndTime1'] == null) {
-                obj.powerfile.createIndex({ nodeid: 1, time: 1 }, { sparse: 1, name: 'NodeIdAndTime1' });
-            }
-            if (indexesByName['Domain1'] == null && indexesByName['domain_1'] == null) {
-                obj.powerfile.createIndex({ domain: 1 }, { sparse: 1, name: 'Domain1' });                               // Avoids COLLSCAN on removeDomain()
-            }
-            if (indexesByName['ExpireTime1'] == null) {
-                obj.powerfile.createIndex({ 'time': 1 }, { expireAfterSeconds: expirePowerEventsSeconds, name: 'ExpireTime1' });
-            } else if (indexesByName['ExpireTime1'].expireAfterSeconds != expirePowerEventsSeconds) {
-                // Reset the timeout index
-                obj.powerfile.dropIndex('ExpireTime1', function (err) {
-                    // Reset the expire power events index
-                    obj.powerfile.createIndex({ 'time': 1 }, { expireAfterSeconds: expirePowerEventsSeconds, name: 'ExpireTime1' });
-                });
-            }
-        });
-
-        // Setup MongoDB smbios collection, no indexes needed
-        obj.smbiosfile = db.collection('smbios');                               // Collection containing all smbios information
-
-        // Setup MongoDB server stats collection
-        obj.serverstatsfile = db.collection('serverstats');                     // Collection of server stats
-        obj.serverstatsfile.getIndexes(function (err, indexes) {
-            var indexesByName = {};
-            for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-
-            if (indexesByName['ExpireTime1'] == null) {
-                obj.serverstatsfile.createIndex({ 'time': 1 }, { expireAfterSeconds: expireServerStatsSeconds, name: 'ExpireTime1' });
-            } else if (indexesByName['ExpireTime1'].expireAfterSeconds != expireServerStatsSeconds) {
-                // Reset the timeout index
-                obj.serverstatsfile.dropIndex('ExpireTime1', function (err) {
-                    // Reset the expire server stats index
-                    obj.serverstatsfile.createIndex({ 'time': 1 }, { expireAfterSeconds: expireServerStatsSeconds, name: 'ExpireTime1' });
-                });
-            }
-            if (indexesByName['ExpireTime2'] == null) {
-                obj.serverstatsfile.createIndex({ 'expire': 1 }, { expireAfterSeconds: 0, name: 'ExpireTime2' });  // Auto-expire events
-            }
-        });
-
-        // Setup plugin info collection
-        if (obj.pluginsActive) {
-            obj.pluginsfile = db.collection('plugins');
-            obj.pluginsfile.getIndexes(function (err, indexes) {
-                var indexesByName = {};
-                for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-                if (indexesByName['TypeAndName1'] == null && indexesByName['type_1_name_1'] == null) {
-                    obj.pluginsfile.createIndex({ type: 1, name: 1 }, { name: 'TypeAndName1' });
-                }
-            });
-        }
-
-        setupFunctions(func); // Completed setup of MongoJS
-    } else {
-        // Use NeDB (The default)
-        obj.databaseType = DB_NEDB;
-        try { Datastore = require('@seald-io/nedb'); } catch (ex) { } // This is the NeDB with Node 23 support.
-        if (Datastore == null) {
-            try { Datastore = require('@yetzt/nedb'); } catch (ex) { } // This is the NeDB with fixed security dependencies.
-            if (Datastore == null) { Datastore = require('nedb'); } // So not to break any existing installations, if the old NeDB is present, use it.
-        }
-        var datastoreOptions = { filename: parent.getConfigFilePath('meshcentral.db'), autoload: true };
-
-        // If a DB encryption key is provided, perform database encryption
-        if ((typeof parent.args.dbencryptkey == 'string') && (parent.args.dbencryptkey.length != 0)) {
-            // Hash the database password into a AES256 key and setup encryption and decryption.
-            obj.dbKey = parent.crypto.createHash('sha384').update(parent.args.dbencryptkey).digest('raw').slice(0, 32);
-            datastoreOptions.afterSerialization = function (plaintext) {
-                const iv = parent.crypto.randomBytes(16);
-                const aes = parent.crypto.createCipheriv('aes-256-cbc', obj.dbKey, iv);
-                var ciphertext = aes.update(plaintext);
-                ciphertext = Buffer.concat([iv, ciphertext, aes.final()]);
-                return ciphertext.toString('base64');
-            }
-            datastoreOptions.beforeDeserialization = function (ciphertext) {
-                const ciphertextBytes = Buffer.from(ciphertext, 'base64');
-                const iv = ciphertextBytes.slice(0, 16);
-                const data = ciphertextBytes.slice(16);
-                const aes = parent.crypto.createDecipheriv('aes-256-cbc', obj.dbKey, iv);
-                var plaintextBytes = Buffer.from(aes.update(data));
-                plaintextBytes = Buffer.concat([plaintextBytes, aes.final()]);
-                return plaintextBytes.toString();
-            }
-        }
-
-        // Start NeDB main collection and setup indexes
-        obj.file = new Datastore(datastoreOptions);
-        obj.file.setAutocompactionInterval(86400000); // Compact once a day
-        obj.file.ensureIndex({ fieldName: 'type' });
-        obj.file.ensureIndex({ fieldName: 'domain' });
-        obj.file.ensureIndex({ fieldName: 'meshid', sparse: true });
-        obj.file.ensureIndex({ fieldName: 'nodeid', sparse: true });
-        obj.file.ensureIndex({ fieldName: 'email', sparse: true });
-
-        // Setup the events collection and setup indexes
-        obj.eventsfile = new Datastore({ filename: parent.getConfigFilePath('meshcentral-events.db'), autoload: true, corruptAlertThreshold: 1 });
-        obj.eventsfile.setAutocompactionInterval(86400000); // Compact once a day
-        obj.eventsfile.ensureIndex({ fieldName: 'ids' }); // TODO: Not sure if this is a good index, this is a array field.
-        obj.eventsfile.ensureIndex({ fieldName: 'nodeid', sparse: true });
-        obj.eventsfile.ensureIndex({ fieldName: 'time', expireAfterSeconds: expireEventsSeconds });
-        obj.eventsfile.remove({ time: { '$lt': new Date(Date.now() - (expireEventsSeconds * 1000)) } }, { multi: true }); // Force delete older events
-
-        // Setup the power collection and setup indexes
-        obj.powerfile = new Datastore({ filename: parent.getConfigFilePath('meshcentral-power.db'), autoload: true, corruptAlertThreshold: 1 });
-        obj.powerfile.setAutocompactionInterval(86400000); // Compact once a day
-        obj.powerfile.ensureIndex({ fieldName: 'nodeid' });
-        obj.powerfile.ensureIndex({ fieldName: 'time', expireAfterSeconds: expirePowerEventsSeconds });
-        obj.powerfile.remove({ time: { '$lt': new Date(Date.now() - (expirePowerEventsSeconds * 1000)) } }, { multi: true }); // Force delete older events
-
-        // Setup the SMBIOS collection, for NeDB we don't setup SMBIOS since NeDB will corrupt the database. Remove any existing ones.
-        //obj.smbiosfile = new Datastore({ filename: parent.getConfigFilePath('meshcentral-smbios.db'), autoload: true, corruptAlertThreshold: 1 });
-        fs.unlink(parent.getConfigFilePath('meshcentral-smbios.db'), function () { });
-
-        // Setup the server stats collection and setup indexes
-        obj.serverstatsfile = new Datastore({ filename: parent.getConfigFilePath('meshcentral-stats.db'), autoload: true, corruptAlertThreshold: 1 });
-        obj.serverstatsfile.setAutocompactionInterval(86400000); // Compact once a day
-        obj.serverstatsfile.ensureIndex({ fieldName: 'time', expireAfterSeconds: expireServerStatsSeconds });
-        obj.serverstatsfile.ensureIndex({ fieldName: 'expire', expireAfterSeconds: 0 }); // Auto-expire events
-        obj.serverstatsfile.remove({ time: { '$lt': new Date(Date.now() - (expireServerStatsSeconds * 1000)) } }, { multi: true }); // Force delete older events
-
-        // Setup plugin info collection
-        if (obj.pluginsActive) {
-            obj.pluginsfile = new Datastore({ filename: parent.getConfigFilePath('meshcentral-plugins.db'), autoload: true });
-            obj.pluginsfile.setAutocompactionInterval(86400000); // Compact once a day
-        }
-
-        setupFunctions(func); // Completed setup of NeDB
     }
 
     function sqliteSetOptions(func) {
@@ -1986,322 +1680,6 @@ module.exports.CreateDB = function (parent, func) {
                 obj.updatePlugin = function (id, args, func) { delete args._id; sqlDbQuery('UPDATE plugin SET doc=json_patch(doc,$1) WHERE id=$2', [JSON.stringify(args),id], func); };
                 obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0]]); } else { func(null, []); } }); };
                 obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('INSERT INTO pluginpermissions VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET doc = $2', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
-            }
-        } else if (obj.databaseType == DB_ACEBASE) {
-            // Database actions on the main collection. AceBase: https://github.com/appy-one/acebase
-            obj.Set = function (data, func) {
-                data = common.escapeLinksFieldNameEx(data);
-                var xdata = performTypedRecordEncrypt(data);
-                obj.dbCounters.fileSet++;
-                obj.file.ref('meshcentral').child(encodeURIComponent(xdata._id)).set(common.aceEscapeFieldNames(xdata)).then(function (ref) { if (func) { func(); } }, function (err) { if (func) { func(err); } else { parent.debug('db', 'Set: ' + err); } });
-            };
-            obj.Get = function (id, func) {
-                obj.file.ref('meshcentral').child(encodeURIComponent(id)).get(function (snapshot) {
-                    if (snapshot.exists()) { func(null, performTypedRecordDecrypt([common.aceUnEscapeFieldNames(snapshot.val())])); } else { func(null, []); }
-                });
-            };
-            obj.GetAll = function (func) {
-                obj.file.ref('meshcentral').get(function(snapshot) {
-                    const val = snapshot.val();
-                    const docs = Object.keys(val).map(function(key) { return val[key]; });
-                    func(null, common.aceUnEscapeAllFieldNames(docs));
-                });
-            };
-            obj.GetHash = function (id, func) {
-                obj.file.ref('meshcentral').child(encodeURIComponent(id)).get({ include: ['hash'] }, function (snapshot) {
-                    if (snapshot.exists()) { func(null, snapshot.val()); } else { func(null, null); }
-                });
-            };
-            obj.GetAllTypeNoTypeField = function (type, domain, func) {
-                obj.file.query('meshcentral').filter('type', '==', type).filter('domain', '==', domain).get({ exclude: ['type'] }, function (snapshots) {
-                    const docs = [];
-                    for (var i in snapshots) { const x = snapshots[i].val(); docs.push(x); }
-                    func(null, common.aceUnEscapeAllFieldNames(docs));
-                });
-            }
-            obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
-                if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
-                if (meshes.length == 0) { func(null, []); return; }
-                const nameFilter = dbNameFilter(filter), matchRealName = dbMatchRealName(domain);
-                var query = obj.file.query('meshcentral').sort('name', true).filter('type', '==', type).filter('domain', '==', domain);
-                if (id) { query = query.filter('_id', '==', id); }
-                if ((extrasids == null) && ((nameFilter == null) || !matchRealName)) {
-                    query = query.skip(skip).take(limit).filter('meshid', 'in', meshes);
-                    if (nameFilter != null) { query = query.filter('name', 'like', '*' + nameFilter + '*'); }
-                    query.get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); });
-                } else {
-                    if (extrasids == null) { query = query.filter('meshid', 'in', meshes); }
-                    // TODO: This is a slow query as we did not find a filter-or-filter, so we query everything and filter manualy.
-                    query.get(function (snapshots) {
-                        const docs = [];
-                        for (var i in snapshots) {
-                            const x = snapshots[i].val();
-                            if ((extrasids != null) && (extrasids.indexOf(x._id) < 0) && (meshes.indexOf(x.meshid) < 0)) { continue; }
-                            if (nameFilter != null) {
-                                const n = (typeof x.name == 'string') ? x.name.toLowerCase() : '';
-                                const rn = (matchRealName && (typeof x.rname == 'string')) ? x.rname.toLowerCase() : '';
-                                if ((n.indexOf(nameFilter) < 0) && (!matchRealName || (rn.indexOf(nameFilter) < 0))) { continue; }
-                            }
-                            docs.push(x);
-                        }
-                        const paged = (limit > 0) ? docs.slice(skip, skip + limit) : docs.slice(skip);
-                        func(null, performTypedRecordDecrypt(paged));
-                    });
-                }
-            };
-            obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
-                var query = obj.file.query('meshcentral').filter('type', '==', type).filter('domain', '==', domain).filter('nodeid', 'in', nodes);
-                if (id) { query = query.filter('_id', '==', id); }
-                query.get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); });
-            };
-            obj.GetAllType = function (type, func) {
-                obj.file.query('meshcentral').filter('type', '==', type).get().then(function (snapshots) {
-                    const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); }
-                    return common.aceUnEscapeAllFieldNames(performTypedRecordDecrypt(docs));
-                }).then(function (docs) { func(null, docs); }, func);
-            };
-            obj.GetAllIdsOfType = function (ids, domain, type, func) { obj.file.query('meshcentral').filter('_id', 'in', ids).filter('domain', '==', domain).filter('type', '==', type).get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
-            obj.GetUserWithEmail = function (domain, email, func) { obj.file.query('meshcentral').filter('type', '==', 'user').filter('domain', '==', domain).filter('email', '==', email).get({ exclude: ['type'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
-            obj.GetUserWithVerifiedEmail = function (domain, email, func) { obj.file.query('meshcentral').filter('type', '==', 'user').filter('domain', '==', domain).filter('email', '==', email).filter('emailVerified', '==', true).get({ exclude: ['type'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
-            obj.Remove = function (id, func) { obj.file.ref('meshcentral').child(encodeURIComponent(id)).remove().then(function () { if (func) { func(); } }); };
-            obj.RemoveAll = function (func) { obj.file.query('meshcentral').remove().then(function () { if (func) { func(); } }); };
-            obj.RemoveAllOfType = function (type, func) { obj.file.query('meshcentral').filter('type', '==', type).remove().then(function () { if (func) { func(); } }); };
-            obj.InsertMany = function (data, func) { var r = {}; for (var i in data) { const ref = obj.file.ref('meshcentral').child(encodeURIComponent(data[i]._id)); r[ref.key] = common.aceEscapeFieldNames(data[i]); } obj.file.ref('meshcentral').set(r).then(function (ref) { func(); }); }; // Insert records directly, no link escaping
-            obj.RemoveMeshDocuments = function (id) { obj.file.query('meshcentral').filter('meshid', '==', id).remove(); obj.file.ref('meshcentral').child(encodeURIComponent('nt' + id)).remove(); };
-            obj.MakeSiteAdmin = function (username, domain) { obj.Get('user/' + domain + '/' + username, function (err, docs) { if ((err == null) && (docs.length == 1)) { docs[0].siteadmin = 0xFFFFFFFF; obj.Set(docs[0]); } }); };
-            obj.DeleteDomain = function (domain, func) { obj.file.query('meshcentral').filter('domain', '==', domain).remove().then(function () { if (func) { func(); } }); };
-            obj.SetUser = function (user) { if (user == null) return; if (user.subscriptions != null) { var u = Clone(user); if (u.subscriptions) { delete u.subscriptions; } obj.Set(u); } else { obj.Set(user); } };
-            obj.dispose = function () { for (var x in obj) { if (obj[x].close) { obj[x].close(); } delete obj[x]; } };
-            obj.getLocalAmtNodes = function (func) { obj.file.query('meshcentral').filter('type', '==', 'node').filter('host', 'exists').filter('host', '!=', null).filter('intelamt', 'exists').get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
-            obj.getAmtUuidMeshNode = function (domainid, mtype, uuid, func) { obj.file.query('meshcentral').filter('type', '==', 'node').filter('domain', '==', domainid).filter('mtype', '!=', mtype).filter('intelamt.uuid', '==', uuid).get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
-            obj.isMaxType = function (max, type, domainid, func) { if (max == null) { func(false); } else { obj.file.query('meshcentral').filter('type', '==', type).filter('domain', '==', domainid).get({ snapshots: false }, function (snapshots) { func((snapshots.length > max), snapshots.length); }); } }
-
-            // Database actions on the events collection
-            obj.GetAllEvents = function (func) { 
-                obj.file.ref('events').get(function (snapshot) { 
-                    const val = snapshot.val() || {};
-                    const docs = Object.keys(val).map(function(key) { return common.aceUnEscapeKeys(val[key]); });
-                    func(null, docs);
-                })
-            };
-            obj.StoreEvent = function (event, func) {
-                obj.dbCounters.eventsSet++;
-                obj.file.ref('events').push(common.aceEscapeKeys(event)).then(function (userRef) { if (func) { func(); } }, function (err) { if (func) { func(err); } else { parent.debug('db', 'StoreEvent: ' + err); } });
-            };
-            obj.GetEvents = function (ids, domain, filter, func) {
-                // This request is slow since we have not found a .filter() that will take two arrays and match a single item.
-                if (filter != null) {
-                    obj.file.query('events').filter('domain', '==', domain).filter('action', '==', filter).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
-                        const docs = [];
-                        for (var i in snapshots) {
-                            const doc = common.aceUnEscapeKeys(snapshots[i].val());
-                            if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
-                            var found = false;
-                            for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; docs.push(doc); }
-                        }
-                        func(null, docs);
-                    });
-                } else {
-                    obj.file.query('events').filter('domain', '==', domain).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
-                        const docs = [];
-                        for (var i in snapshots) {
-                            const doc = common.aceUnEscapeKeys(snapshots[i].val());
-                            if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
-                            var found = false;
-                            for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; docs.push(doc); }
-                        }
-                        func(null, docs);
-                    });
-                }
-            };
-            obj.GetEventsWithLimit = function (ids, domain, limit, filter, func) {
-                // This request is slow since we have not found a .filter() that will take two arrays and match a single item.
-                // TODO: Request a new AceBase feature for a 'array:contains-one-of' filter:
-                // obj.file.indexes.create('events', 'ids', { type: 'array' });
-                // db.query('events').filter('ids', 'array:contains-one-of', ids)
-                if (filter != null) {
-                    obj.file.query('events').filter('domain', '==', domain).filter('action', '==', filter).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
-                        const docs = [];
-                        for (var i in snapshots) {
-                            const doc = common.aceUnEscapeKeys(snapshots[i].val());
-                            if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
-                            var found = false;
-                            for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; docs.push(doc); if (docs.length == limit) break; } // Take the limit after the ids match, most events in the domain can belong to others
-                        }
-                        func(null, docs);
-                    });
-                } else {
-                    obj.file.query('events').filter('domain', '==', domain).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
-                        const docs = [];
-                        for (var i in snapshots) {
-                            const doc = common.aceUnEscapeKeys(snapshots[i].val());
-                            if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
-                            var found = false;
-                            for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; docs.push(doc); if (docs.length == limit) break; }
-                        }
-                        func(null, docs);
-                    });
-                }
-            };
-            // Same match as NeDB and MongoDB, events that list one of the ids or that the user did. AceBase can't "or" two fields in a query.
-            function getUserEvents(ids, domain, userid, limit, filter, func) {
-                var query = obj.file.query('events').filter('domain', '==', domain);
-                if (filter != null) { query = query.filter('action', '==', filter); }
-                query.sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
-                    const docs = [];
-                    for (var i in snapshots) {
-                        const doc = common.aceUnEscapeKeys(snapshots[i].val());
-                        var found = (doc.userid == userid);
-                        if (Array.isArray(doc.ids)) { for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } }
-                        if (found) { delete doc.ids; docs.push(doc); if (docs.length == limit) break; }
-                    }
-                    func(null, docs);
-                });
-            }
-            obj.GetUserEvents = function (ids, domain, userid, filter, func) { getUserEvents(ids, domain, userid, null, filter, func); };
-            obj.GetUserEventsWithLimit = function (ids, domain, userid, limit, filter, func) { getUserEvents(ids, domain, userid, limit, filter, func); };
-            // AceBase ignores or drops some filters when several are combined on events (nodeid next to the domain index
-            // that includes it, userid next to nodeid, the time range next to domain), so these use one filter and check the rest here.
-            // User and node ids carry their domain.
-            obj.GetEventsTimeRange = function (ids, domain, msgids, start, end, func) {
-                obj.file.query('events').filter('time', 'between', [start, end]).sort('time').get({ exclude: ['type', '_id', 'node'] }, function (snapshots) {
-                    const docs = [];
-                    for (var i in snapshots) {
-                        const doc = snapshots[i].val();
-                        if ((doc.domain != domain) || (msgids.indexOf(doc.msgid) < 0) || (!Array.isArray(doc.ids)) || (!doc.ids.some(function (id) { return ids.indexOf(id) >= 0; }))) continue;
-                        delete doc.domain; docs.push(common.aceUnEscapeKeys(doc));
-                    }
-                    func(null, docs);
-                });
-            };
-            obj.GetUserLoginEvents = function (domain, userid, func) {
-                obj.file.query('events').filter('userid', '==', userid).sort('time', false).get({ include: ['action', 'time', 'msgid', 'msgArgs', 'tokenName'] }, function (snapshots) {
-                    const docs = [];
-                    for (var i in snapshots) { const doc = snapshots[i].val(); if (((doc.action == 'authfail') || (doc.action == 'login')) && (doc.msgArgs != null)) { docs.push(doc); } }
-                    func(null, docs);
-                });
-            };
-            function getNodeEvents(nodeid, userid, limit, filter, func) {
-                obj.file.query('events').filter('nodeid', '==', nodeid).sort('time', false).get({ exclude: ['type', 'etype', '_id', 'domain', 'ids', 'node', 'nodeid'] }, function (snapshots) {
-                    const docs = [];
-                    for (var i in snapshots) {
-                        const doc = snapshots[i].val();
-                        if (((userid != null) && (doc.userid != userid)) || ((filter != null) && (doc.action != filter))) continue;
-                        docs.push(common.aceUnEscapeKeys(doc)); if (docs.length == limit) break;
-                    }
-                    func(null, docs);
-                });
-            }
-            obj.GetNodeEventsWithLimit = function (nodeid, domain, limit, filter, func) { getNodeEvents(nodeid, null, limit, filter, func); };
-            obj.GetNodeEventsSelfWithLimit = function (nodeid, domain, userid, limit, filter, func) { getNodeEvents(nodeid, userid, limit, filter, func); };
-            obj.RemoveAllEvents = function (domain) {
-                obj.file.query('events').filter('domain', '==', domain).remove();
-            };
-            obj.RemoveAllNodeEvents = function (domain, nodeid) {
-                if ((domain == null) || (nodeid == null)) return;
-                obj.file.query('events').filter('nodeid', '==', nodeid).remove();
-            };
-            obj.RemoveAllUserEvents = function (domain, userid) {
-                if ((domain == null) || (userid == null)) return;
-                obj.file.query('events').filter('domain', '==', domain).filter('userid', '==', userid).remove();
-            };
-            obj.GetFailedLoginCount = function (userid, domainid, lastlogin, func) {
-                obj.file.query('events').filter('domain', '==', domainid).filter('userid', '==', userid).filter('time', '>', lastlogin).sort('time', false).get({ snapshots: false }, function (snapshots) { func(null, snapshots.length); });
-            }
-
-            // Database actions on the power collection
-            obj.getAllPower = function (func) {
-                obj.file.ref('power').get(function (snapshot) {
-                    const val = snapshot.val(); 
-                    const docs = Object.keys(val).map(function(key) { return val[key]; }); 
-                    func(null, docs); 
-                });
-            };
-            obj.storePowerEvent = function (event, multiServer, func) {
-                if (multiServer != null) { event.server = multiServer.serverid; }
-                obj.file.ref('power').push(event).then(function (userRef) { if (func) { func(); } });
-            };
-            obj.getPowerTimeline = function (nodeid, func) {
-                obj.file.query('power').filter('nodeid', 'in', ['*', nodeid]).sort('time').get({ exclude: ['_id', 'nodeid', 's'] }, function (snapshots) {
-                    const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs);
-                });
-            };
-            obj.removeAllPowerEvents = function (func) {
-                obj.file.ref('power').remove().then(function () { if (func) { func(); } });
-            };
-            obj.removeAllPowerEventsForNode = function (nodeid) {
-                if (nodeid == null) return;
-                obj.file.query('power').filter('nodeid', '==', nodeid).remove();
-            };
-
-            // Database actions on the SMBIOS collection
-            if (obj.smbiosfile != null) {
-                obj.GetAllSMBIOS = function (func) {
-                    obj.file.ref('smbios').get(function (snapshot) { 
-                        const val = snapshot.val(); 
-                        const docs = Object.keys(val).map(function(key) { return val[key]; }); 
-                        func(null, docs); 
-                    });
-                };
-                obj.SetSMBIOS = function (smbios, func) {
-                    obj.file.ref('meshcentral/' + encodeURIComponent(smbios._id)).set(smbios).then(function (ref) { if (func) { func(); } })
-                };
-                obj.RemoveSMBIOS = function (id) {
-                    obj.file.query('smbios').filter('_id', '==', id).remove().then(function () { if (func) { func(); } });
-                };
-                obj.GetSMBIOS = function (id, func) {
-                    obj.file.query('smbios').filter('_id', '==', id).get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-                };
-            }
-
-            // Database actions on the Server Stats collection
-            obj.SetServerStats = function (data, func) {
-                obj.file.ref('stats').push(data).then(function (userRef) { if (func) { func(); } });
-            };
-            obj.GetServerStats = function (hours, func) {
-                var t = new Date();
-                t.setTime(t.getTime() - (60 * 60 * 1000 * hours));
-                obj.file.query('stats').filter('time', '>', t).get({ exclude: ['_id', 'cpu'] }, function (snapshots) {
-                    const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs);
-                });
-            };
-
-            // Read a configuration file from the database
-            obj.getConfigFile = function (path, func) { obj.Get('cfile/' + path, func); }
-
-            // Write a configuration file to the database
-            obj.setConfigFile = function (path, data, func) { obj.Set({ _id: 'cfile/' + path, type: 'cfile', data: data.toString('base64') }, func); }
-
-            // Get database information
-            obj.getDbStats = function (func) {
-                obj.stats = { c: 5 };
-                obj.file.ref('meshcentral').count().then(function (count) { obj.stats.meshcentral = count; if (--obj.stats.c == 0) { delete obj.stats.c; func(obj.stats); } });
-                obj.file.ref('events').count().then(function (count) { obj.stats.events = count; if (--obj.stats.c == 0) { delete obj.stats.c; func(obj.stats); } });
-                obj.file.ref('power').count().then(function (count) { obj.stats.power = count; if (--obj.stats.c == 0) { delete obj.stats.c; func(obj.stats); } });
-                obj.file.ref('smbios').count().then(function (count) { obj.stats.smbios = count; if (--obj.stats.c == 0) { delete obj.stats.c; func(obj.stats); } });
-                obj.file.ref('stats').count().then(function (count) { obj.stats.serverstats = count; if (--obj.stats.c == 0) { delete obj.stats.c; func(obj.stats); } });
-            }
-
-            // Plugin operations
-            if (obj.pluginsActive) {
-                obj.addPlugin = function (plugin, func) { plugin.type = 'plugin'; plugin._id = require('crypto').randomBytes(16).toString('hex'); obj.file.ref('plugin').child(encodeURIComponent(plugin._id)).set(JSON.parse(JSON.stringify(plugin))).then(function (ref) { if (func) { func(); } }) }; // Add a plugin, AceBase refuses undefined values such as a missing versionHistoryUrl
-                obj.getPlugins = function (func) { 
-                    obj.file.ref('plugin').get({ exclude: ['type'] }, function (snapshot) {
-                        const val = snapshot.val() || {};
-                        const docs = Object.keys(val).map(function(key) { return val[key]; }).sort(function(a, b) { return a.name < b.name ? -1 : 1 }); 
-                        func(null, docs); 
-                    });
-                }; // Get all plugins
-                obj.getPlugin = function (id, func) { obj.file.query('plugin').filter('_id', '==', id).get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); }); }; // Get plugin
-                obj.deletePlugin = function (id, func) { obj.file.ref('plugin').child(encodeURIComponent(id)).remove().then(function () { if (func) { func(); } }); }; // Delete plugin
-                obj.setPluginStatus = function (id, status, func) { obj.file.ref('plugin').child(encodeURIComponent(id)).update({ status: status }).then(function (ref) { if (func) { func(); } }) };
-                obj.updatePlugin = function (id, args, func) { delete args._id; obj.file.ref('plugin').child(encodeURIComponent(id)).update(args).then(function (ref) { if (func) { func(); } }) };
-                obj.getPluginPermissions = function (pluginName, func) { obj.file.ref('pluginpermissions').child(encodeURIComponent('pluginpermission//' + pluginName)).get(function(snapshot) { if (snapshot.exists()) { func(null, [JSON.parse(snapshot.val().doc)]); } else { func(null, []); } }); };
-                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; obj.file.ref('pluginpermissions').child(encodeURIComponent('pluginpermission//' + pluginName)).set({ doc: JSON.stringify(data) }, func); }; // Kept as JSON, the override keys are device group and device ids and AceBase keys can't contain '/'
             }
         } else if (obj.databaseType == DB_POSTGRESQL) {
             // Database actions on the main collection (Postgres)
@@ -3129,214 +2507,6 @@ module.exports.CreateDB = function (parent, func) {
                 obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; obj.pluginpermissionsfile.updateOne({ _id: 'pluginpermission//' + pluginName }, { $set: data }, { upsert: true }, func); };
             }
 
-        } else {
-            // Database actions on the main collection (NeDB and MongoJS)
-            obj.Set = function (data, func) {
-                obj.dbCounters.fileSet++;
-                data = common.escapeLinksFieldNameEx(data);
-                var xdata = performTypedRecordEncrypt(data); obj.file.update({ _id: xdata._id }, xdata, { upsert: true }, func);
-            };
-            obj.Get = function (id, func) {
-                if (arguments.length > 2) {
-                    var parms = [func];
-                    for (var parmx = 2; parmx < arguments.length; ++parmx) { parms.push(arguments[parmx]); }
-                    var func2 = function _func2(arg1, arg2) {
-                        var userCallback = _func2.userArgs.shift();
-                        _func2.userArgs.unshift(arg2);
-                        _func2.userArgs.unshift(arg1);
-                        userCallback.apply(obj, _func2.userArgs);
-                    };
-                    func2.userArgs = parms;
-                    obj.file.find({ _id: id }, function (err, docs) {
-                        if ((docs != null) && (docs.length > 0) && (docs[0].links != null)) { docs[0] = common.unEscapeLinksFieldName(docs[0]); }
-                        func2(err, performTypedRecordDecrypt(docs));
-                    });
-                } else {
-                    obj.file.find({ _id: id }, function (err, docs) {
-                        if ((docs != null) && (docs.length > 0) && (docs[0].links != null)) { docs[0] = common.unEscapeLinksFieldName(docs[0]); }
-                        func(err, performTypedRecordDecrypt(docs));
-                    });
-                }
-            };
-            obj.GetAll = function (func) { obj.file.find({}, function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); };
-            obj.GetHash = function (id, func) { obj.file.find({ _id: id }, { _id: 0, hash: 1 }, func); };
-            obj.GetAllTypeNoTypeField = function (type, domain, func) { obj.file.find({ type: type, domain: domain }, { type: 0 }, function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); };
-            //obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, domain, type, id, skip, limit, func) {
-                //var x = { type: type, domain: domain, meshid: { $in: meshes } };
-                //if (id) { x._id = id; }
-                //obj.file.find(x, { type: 0 }, function (err, docs) { func(err, performTypedRecordDecrypt(docs)); });
-            //};
-            obj.CountAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, filter, func) {
-                if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
-                const nameFilter = dbNameFilter(filter);
-                const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [{ meshid: { $in: meshes } }, { _id: { $in: extrasids } }] };
-                if (id) { x._id = id; }
-                dbApplyNameFilter(x, nameFilter, domain);
-                obj.file.count(x, function (err, count) { func(err, count); });
-            };
-            obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
-                if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
-                const nameFilter = dbNameFilter(filter);
-                const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [{ meshid: { $in: meshes } }, { _id: { $in: extrasids } }] };
-                if (id) { x._id = id; }
-                dbApplyNameFilter(x, nameFilter, domain);
-                obj.file.find(x).sort({ name: 1 }).skip(skip).limit(limit).exec(function (err, docs) { func(err, performTypedRecordDecrypt(docs)); });
-            };
-            obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
-                var x = { type: type, domain: domain, nodeid: { $in: nodes } };
-                if (id) { x._id = id; }
-                obj.file.find(x, function (err, docs) { func(err, performTypedRecordDecrypt(docs)); });
-            };
-            obj.GetAllType = function (type, func) { obj.file.find({ type: type }, function (err, docs) { func(err, common.unEscapeAllLinksFieldName(performTypedRecordDecrypt(docs))); }); };
-            obj.GetAllIdsOfType = function (ids, domain, type, func) { obj.file.find({ type: type, domain: domain, _id: { $in: ids } }, function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); };
-            obj.GetUserWithEmail = function (domain, email, func) { obj.file.find({ type: 'user', domain: domain, email: email }, { type: 0 }, function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); };
-            obj.GetUserWithVerifiedEmail = function (domain, email, func) { obj.file.find({ type: 'user', domain: domain, email: email, emailVerified: true }, function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); };
-            obj.Remove = function (id, func) { obj.file.remove({ _id: id }, func); };
-            obj.RemoveAll = function (func) { obj.file.remove({}, { multi: true }, func); };
-            obj.RemoveAllOfType = function (type, func) { obj.file.remove({ type: type }, { multi: true }, func); };
-            obj.InsertMany = function (data, func) { obj.file.insert(data, func); }; // Insert records directly, no link escaping
-            obj.RemoveMeshDocuments = function (id) { obj.file.remove({ meshid: id }, { multi: true }); obj.file.remove({ _id: 'nt' + id }); };
-            obj.MakeSiteAdmin = function (username, domain) { obj.Get('user/' + domain + '/' + username, function (err, docs) { if ((err == null) && (docs.length == 1)) { docs[0].siteadmin = 0xFFFFFFFF; obj.Set(docs[0]); } }); };
-            obj.DeleteDomain = function (domain, func) { obj.file.remove({ domain: domain }, { multi: true }, func); };
-            obj.SetUser = function (user) { if (user == null) return; if (user.subscriptions != null) { var u = Clone(user); if (u.subscriptions) { delete u.subscriptions; } obj.Set(u); } else { obj.Set(user); } };
-            obj.dispose = function () { for (var x in obj) { if (obj[x].close) { obj[x].close(); } delete obj[x]; } };
-            obj.getLocalAmtNodes = function (func) { obj.file.find({ type: 'node', host: { $exists: true, $ne: null }, intelamt: { $exists: true } }, func); };
-            obj.getAmtUuidMeshNode = function (domainid, mtype, uuid, func) { obj.file.find({ type: 'node', domain: domainid, mtype: mtype, 'intelamt.uuid': uuid }, func); };
-            obj.isMaxType = function (max, type, domainid, func) { if (max == null) { func(false); } else { obj.file.count({ type: type, domain: domainid }, function (err, count) { func((err != null) || (count > max), count); }); } }
-
-            // Database actions on the events collection
-            obj.GetAllEvents = function (func) { obj.eventsfile.find({}, func); };
-            obj.StoreEvent = function (event, func) { obj.eventsfile.insert(event, func); };
-            obj.GetEvents = function (ids, domain, filter, func) {
-                var finddata = { domain: domain, ids: { $in: ids } };
-                if (filter != null) finddata.action = filter; 
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }, func);
-                }
-            };
-            obj.GetEventsWithLimit = function (ids, domain, limit, filter, func) {
-                var finddata = { domain: domain, ids: { $in: ids } };
-                if (filter != null) finddata.action = filter; 
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit, func);
-                }
-            };
-            obj.GetUserEvents = function (ids, domain, userid, filter, func) {
-                var finddata = { domain: domain, $or: [{ ids: { $in: ids } }, { userid: userid }] };
-                if (filter != null) finddata.action = filter; 
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }, func);
-                }
-            };
-            obj.GetUserEventsWithLimit = function (ids, domain, userid, limit, filter, func) {
-                var finddata = { domain: domain, $or: [{ ids: { $in: ids } }, { userid: userid }] };
-                if (filter != null) finddata.action = filter; 
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit, func);
-                }
-            };
-            obj.GetEventsTimeRange = function (ids, domain, msgids, start, end, func) {
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find({ domain: domain, $or: [{ ids: { $in: ids } }], msgid: { $in: msgids }, time: { $gte: start, $lte: end } }, { type: 0, _id: 0, domain: 0, node: 0 }).sort({ time: 1 }).exec(func);
-                } else {
-                    obj.eventsfile.find({ domain: domain, $or: [{ ids: { $in: ids } }], msgid: { $in: msgids }, time: { $gte: start, $lte: end } }, { type: 0, _id: 0, domain: 0, node: 0 }).sort({ time: 1 }, func);
-                }
-            };
-            obj.GetUserLoginEvents = function (domain, userid, func) {
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find({ domain: domain, action: { $in: ['authfail', 'login'] }, userid: userid, msgArgs: { $exists: true } }, { action: 1, time: 1, msgid: 1, msgArgs: 1, tokenName: 1 }).sort({ time: -1 }).exec(func);
-                } else {
-                    obj.eventsfile.find({ domain: domain, action: { $in: ['authfail', 'login'] }, userid: userid, msgArgs: { $exists: true } }, { action: 1, time: 1, msgid: 1, msgArgs: 1, tokenName: 1 }).sort({ time: -1 }, func);
-                }
-            };
-            obj.GetNodeEventsWithLimit = function (nodeid, domain, limit, filter, func) {
-                var finddata = { domain: domain, nodeid: nodeid };
-                if (filter != null) finddata.action = filter;
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit, func);
-                }
-            };
-            obj.GetNodeEventsSelfWithLimit = function (nodeid, domain, userid, limit, filter, func) {
-                var finddata = { domain: domain, nodeid: nodeid, userid: { $in: [userid, null] } };
-                if (filter != null) finddata.action = filter;
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit, func);
-                }
-            };
-            obj.RemoveAllEvents = function (domain) { obj.eventsfile.remove({ domain: domain }, { multi: true }); };
-            obj.RemoveAllNodeEvents = function (domain, nodeid) { if ((domain == null) || (nodeid == null)) return; obj.eventsfile.remove({ domain: domain, nodeid: nodeid }, { multi: true }); };
-            obj.RemoveAllUserEvents = function (domain, userid) { if ((domain == null) || (userid == null)) return; obj.eventsfile.remove({ domain: domain, userid: userid }, { multi: true }); };
-            obj.GetFailedLoginCount = function (userid, domainid, lastlogin, func) { obj.eventsfile.count({ action: 'authfail', userid: userid, domain: domainid, time: { "$gte": lastlogin } }, function (err, count) { func((err == null) ? count : 0); }); }
-
-            // Database actions on the power collection
-            obj.getAllPower = function (func) { obj.powerfile.find({}, func); };
-            obj.storePowerEvent = function (event, multiServer, func) { if (multiServer != null) { event.server = multiServer.serverid; } obj.powerfile.insert(event, func); };
-            obj.getPowerTimeline = function (nodeid, func) { if (obj.databaseType == DB_NEDB) { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }, { _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }).exec(func); } else { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }, { _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }, func); } };
-            obj.removeAllPowerEvents = function (func) { obj.powerfile.remove({}, { multi: true }, func); };
-            obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; obj.powerfile.remove({ nodeid: nodeid }, { multi: true }); };
-
-            // Database actions on the SMBIOS collection
-            if (obj.smbiosfile != null) {
-                obj.GetAllSMBIOS = function (func) { obj.smbiosfile.find({}, func); };
-                obj.SetSMBIOS = function (smbios, func) { obj.smbiosfile.update({ _id: smbios._id }, smbios, { upsert: true }, func); };
-                obj.RemoveSMBIOS = function (id) { obj.smbiosfile.remove({ _id: id }); };
-                obj.GetSMBIOS = function (id, func) { obj.smbiosfile.find({ _id: id }, func); };
-            }
-
-            // Database actions on the Server Stats collection
-            obj.SetServerStats = function (data, func) { obj.serverstatsfile.insert(data, func); };
-            obj.GetServerStats = function (hours, func) { var t = new Date(); t.setTime(t.getTime() - (60 * 60 * 1000 * hours)); obj.serverstatsfile.find({ time: { $gt: t } }, { _id: 0, cpu: 0 }, func); };
-
-            // Read a configuration file from the database
-            obj.getConfigFile = function (path, func) { obj.Get('cfile/' + path, func); }
-
-            // Write a configuration file to the database
-            obj.setConfigFile = function (path, data, func) { obj.Set({ _id: 'cfile/' + path, type: 'cfile', data: data.toString('base64') }, func); }
-
-            // Get database information
-            obj.getDbStats = function (func) {
-                obj.stats = { c: 5 };
-                obj.getStats(function (r) { obj.stats.recordTypes = r; if (--obj.stats.c == 0) { delete obj.stats.c; func(getDbStatsEx(obj.stats)); } })
-                obj.file.count({}, function (err, count) { obj.stats.meshcentral = { count: count }; if (--obj.stats.c == 0) { delete obj.stats.c; func(getDbStatsEx(obj.stats)); } });
-                obj.eventsfile.count({}, function (err, count) { obj.stats.events = { count: count }; if (--obj.stats.c == 0) { delete obj.stats.c; func(getDbStatsEx(obj.stats)); } });
-                obj.powerfile.count({}, function (err, count) { obj.stats.power = { count: count }; if (--obj.stats.c == 0) { delete obj.stats.c; func(getDbStatsEx(obj.stats)); } });
-                obj.serverstatsfile.count({}, function (err, count) { obj.stats.serverstats = { count: count }; if (--obj.stats.c == 0) { delete obj.stats.c; func(getDbStatsEx(obj.stats)); } });
-            }
-
-            // Correct database information of obj.getDbStats before returning it
-            function getDbStatsEx(data) {
-                var r = {};
-                if (data.recordTypes != null) { r = data.recordTypes; }
-                try { r.smbios = data['smbios'].count; } catch (ex) { }
-                try { r.power = data['power'].count; } catch (ex) { }
-                try { r.events = data['events'].count; } catch (ex) { }
-                try { r.serverstats = data['serverstats'].count; } catch (ex) { }
-                return r;
-            }
-
-            // Plugin operations
-            if (obj.pluginsActive) {
-                obj.addPlugin = function (plugin, func) { plugin.type = 'plugin'; obj.pluginsfile.insert(plugin, func); }; // Add a plugin
-                obj.getPlugins = function (func) { obj.pluginsfile.find({ 'type': 'plugin' }, { 'type': 0 }).sort({ name: 1 }).exec(func); }; // Get all plugins
-                obj.getPlugin = function (id, func) { obj.pluginsfile.find({ _id: id }).sort({ name: 1 }).exec(func); }; // Get plugin
-                obj.deletePlugin = function (id, func) { obj.pluginsfile.remove({ _id: id }, func); }; // Delete plugin
-                obj.setPluginStatus = function (id, status, func) { obj.pluginsfile.update({ _id: id }, { $set: { status: status } }, func); };
-                obj.updatePlugin = function (id, args, func) { delete args._id; obj.pluginsfile.update({ _id: id }, { $set: args }, func); };
-                obj.getPluginPermissions = function (pluginName, func) { obj.pluginsfile.findOne({ _id: 'pluginpermission//' + pluginName }, function(err, doc) { func(err, doc ? [doc] : []); }); };
-                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; obj.pluginsfile.update({ _id: 'pluginpermission//' + pluginName }, { $set: data }, { upsert: true }, func); };
-            }
         }
 
         // Get all configuration files
@@ -3551,7 +2721,7 @@ module.exports.CreateDB = function (parent, func) {
         }
 
         // Check database dumptools
-        if ((obj.databaseType == DB_MONGOJS) || (obj.databaseType == DB_MONGODB)) {
+        if ((obj.databaseType == DB_MONGODB)) {
             // Check that we have access to MongoDump
             var cmd = buildMongoDumpCommand();
             cmd += (parent.platform == 'win32') ? ' --archive=\"nul\"' : ' --archive=\"/dev/null\"';
@@ -3564,7 +2734,7 @@ module.exports.CreateDB = function (parent, func) {
 						if (typeof parent?.config?.settings?.postgres?.password === "string" &&	parent.config.settings.postgres.password.length > 0) {
 							processedError = processedError.replaceAll(encodeURIComponent(parent.config.settings.postgres.password), "****");
 						}
-						parent.debug('backup', 'MongoDB/MongoJS DumpTool: ' + processedError);
+						parent.debug('backup', 'MongoDB DumpTool: ' + processedError);
 						
                         return;
                 } else {parent.config.settings.autobackup.backupintervalhours = backupInterval;}
@@ -3749,7 +2919,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.newAutoBackupFile = path.join(backupPath, parent.config.settings.autobackup.backupname + fileSuffix + '.zip');
             parent.debug('backup','newAutoBackupFile=' + obj.newAutoBackupFile);
 
-            if ((obj.databaseType == DB_MONGOJS) || (obj.databaseType == DB_MONGODB)) {
+            if ((obj.databaseType == DB_MONGODB)) {
                 // Perform a MongoDump
                 const dbname = (parent.args.mongodbname) ? (parent.args.mongodbname) : 'meshcentral';
                 const dburl = parent.args.mongodb;
@@ -3808,9 +2978,6 @@ module.exports.CreateDB = function (parent, func) {
                     { cwd: dataPath },
                     (error)=> {if (error) {obj.backupStatus |= BACKUPFAIL_DBDUMP; console.log('ERROR: Unable to perform PostgreSQL dump: ' + error.message + '\r\n');} obj.createBackupfile(func);}
                 );
-            } else {
-                // NeDB/Acebase backup, no db dump needed, just make a file backup
-                obj.createBackupfile(func);
             }
         } catch (ex) { console.error(ex); parent.addServerWarning( 'Something went wrong during performBackup, check errorlog: ' +ex.message, true);  };
         return 'Starting auto-backup...';
@@ -3951,7 +3118,7 @@ module.exports.CreateDB = function (parent, func) {
 		}
 
 		async function cleanupAfterZip() {
-			if (obj.databaseType != DB_NEDB) {
+			{
 				if (fs.existsSync(obj.newDBDumpFile)) {
 					fs.unlink(obj.newDBDumpFile, function (err) {
 						if (err) { console.error('Failed to clean up dbdump file: ' + err.message); }
@@ -4380,102 +3547,6 @@ module.exports.CreateDB = function (parent, func) {
         }
     }
 
-    // Transfer NeDB data into the current database
-    obj.nedbtodb = function (func) {
-        var nedbDatastore = null;
-        try { nedbDatastore = require('@seald-io/nedb'); } catch (ex) { } // This is the NeDB with Node 23 support.
-        if (nedbDatastore == null) {
-            try { nedbDatastore = require('@yetzt/nedb'); } catch (ex) { } // This is the NeDB with fixed security dependencies.
-            if (nedbDatastore == null) { nedbDatastore = require('nedb'); } // So not to break any existing installations, if the old NeDB is present, use it.
-        }
-
-        var datastoreOptions = { filename: parent.getConfigFilePath('meshcentral.db'), autoload: true };
-
-        // If a DB encryption key is provided, perform database encryption
-        if ((typeof parent.args.dbencryptkey == 'string') && (parent.args.dbencryptkey.length != 0)) {
-            // Hash the database password into a AES256 key and setup encryption and decryption.
-            var nedbKey = parent.crypto.createHash('sha384').update(parent.args.dbencryptkey).digest('raw').slice(0, 32);
-            datastoreOptions.afterSerialization = function (plaintext) {
-                const iv = parent.crypto.randomBytes(16);
-                const aes = parent.crypto.createCipheriv('aes-256-cbc', nedbKey, iv);
-                var ciphertext = aes.update(plaintext);
-                ciphertext = Buffer.concat([iv, ciphertext, aes.final()]);
-                return ciphertext.toString('base64');
-            }
-            datastoreOptions.beforeDeserialization = function (ciphertext) {
-                const ciphertextBytes = Buffer.from(ciphertext, 'base64');
-                const iv = ciphertextBytes.slice(0, 16);
-                const data = ciphertextBytes.slice(16);
-                const aes = parent.crypto.createDecipheriv('aes-256-cbc', nedbKey, iv);
-                var plaintextBytes = Buffer.from(aes.update(data));
-                plaintextBytes = Buffer.concat([plaintextBytes, aes.final()]);
-                return plaintextBytes.toString();
-            }
-        }
-
-        // Setup all NeDB collections
-        var nedbfile = new nedbDatastore(datastoreOptions);
-        var nedbeventsfile = new nedbDatastore({ filename: parent.getConfigFilePath('meshcentral-events.db'), autoload: true, corruptAlertThreshold: 1 });
-        var nedbpowerfile = new nedbDatastore({ filename: parent.getConfigFilePath('meshcentral-power.db'), autoload: true, corruptAlertThreshold: 1 });
-        var nedbserverstatsfile = new nedbDatastore({ filename: parent.getConfigFilePath('meshcentral-stats.db'), autoload: true, corruptAlertThreshold: 1 });
-
-        // Transfered record counts
-        var normalRecordsTransferCount = 0;
-        var eventRecordsTransferCount = 0;
-        var powerRecordsTransferCount = 0;
-        var statsRecordsTransferCount = 0;
-        obj.pendingTransfer = 0;
-
-        // Transfer the data from main database
-        nedbfile.find({}, function (err, docs) {
-            if ((err == null) && (docs.length > 0)) {
-                performTypedRecordDecrypt(docs)
-                for (var i in docs) {
-                    obj.pendingTransfer++;
-                    normalRecordsTransferCount++;
-                    obj.Set(common.unEscapeLinksFieldName(docs[i]), function () { obj.pendingTransfer--; });
-                }
-            }
-
-            // Transfer events
-            nedbeventsfile.find({}, function (err, docs) {
-                if ((err == null) && (docs.length > 0)) {
-                    for (var i in docs) {
-                        obj.pendingTransfer++;
-                        eventRecordsTransferCount++;
-                        obj.StoreEvent(docs[i], function () { obj.pendingTransfer--; });
-                    }
-                }
-
-                // Transfer power events
-                nedbpowerfile.find({}, function (err, docs) {
-                    if ((err == null) && (docs.length > 0)) {
-                        for (var i in docs) {
-                            obj.pendingTransfer++;
-                            powerRecordsTransferCount++;
-                            obj.storePowerEvent(docs[i], null, function () { obj.pendingTransfer--; });
-                        }
-                    }
-
-                    // Transfer server stats
-                    nedbserverstatsfile.find({}, function (err, docs) {
-                        if ((err == null) && (docs.length > 0)) {
-                            for (var i in docs) {
-                                obj.pendingTransfer++;
-                                statsRecordsTransferCount++;
-                                obj.SetServerStats(docs[i], function () { obj.pendingTransfer--; });
-                            }
-                        }
-
-                        // Only exit when all the records are stored.
-                        setInterval(function () {
-                            if (obj.pendingTransfer == 0) { func("Done. " + normalRecordsTransferCount + " record(s), " + eventRecordsTransferCount + " event(s), " + powerRecordsTransferCount + " power change(s), " + statsRecordsTransferCount + " stat(s)."); }
-                        }, 200)
-                    });
-                });
-            });
-        });
-    }
 
     function padNumber(number, digits) { return Array(Math.max(digits - String(number).length + 1, 0)).join(0) + number; }
 

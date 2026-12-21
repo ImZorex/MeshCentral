@@ -25,7 +25,7 @@ With `Settings.DBRecordsEncryptKey` set (generated automatically by `--setup` an
 | Devices | stored SSH / RDP credentials, Intel AMT passwords |
 | Meshes | AMT wireless passwords |
 
-The encryption key is a random 32-byte value held in `config.json` — the database files themselves (NeDB, SQLite, MongoDB, PostgreSQL, MariaDB) contain only opaque `_CRYPT` blobs for those fields. Backup dumps of the DB are therefore safe to store off-box; keep config.json out of them (or encrypt backups).
+The encryption key is a random 32-byte value held in `config.json` — the database files themselves (the embedded SQLite database, MongoDB, PostgreSQL, MariaDB) contain only opaque `_CRYPT` blobs for those fields. Backup dumps of the DB are therefore safe to store off-box; keep config.json out of them (or encrypt backups).
 
 ## 3. Login tokens
 

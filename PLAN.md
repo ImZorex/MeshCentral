@@ -12,7 +12,7 @@ License: Apache-2.0 — fork/modernize is fully permitted.
 | webserver.js | 11,491 | Express app: routes, sessions, WebSocket handlers, REST + UI backend monolith |
 | meshuser.js | 9,059 | Users, accounts, site/device permissions, consent, 2FA, login state |
 | meshcentral.js | 4,690 | Main orchestrator / startup / module wiring |
-| db.js | 4,589 | Storage abstraction: nedb (embedded), MongoDB, PostgreSQL, AceBase |
+| db.js | 4,589 | Storage abstraction: SQLite (embedded default), MongoDB, PostgreSQL, MariaDB/MySQL (NeDB/AceBase/MongoJS removed) |
 | meshagent.js | 2,335 | Agent state, commands, tasks, power mgmt |
 | amtmanager.js + amt/ | 6,062 | Intel AMT: CIRA, WSMAN, iDR, redirection (overlaps EM-Console work) |
 | apprelays.js / meshrelay.js / webrelayserver.js | ~4,500 | TCP/SSH/RDP/VNC/Web relays |
@@ -114,12 +114,19 @@ Decisions:
 - **Agent binary trust**: keep authenticode/verification path intact; never weaken signing.
 - **Scope creep on backend rewrite**: hard rule — no wire-protocol changes in Phases 0–3.
 
-## 4b. Decisions (locked 2026-12-20)
+## 4b. Decisions (locked 2026-12-20, updated 2026-12-21)
 - Frontend framework: **Preact** (+ Vite + TypeScript + Tailwind) — confirmed by Lawrence
 - Fork name: stays **MeshCentral** for now (branding decision deferred)
 - Baseline tag `upstream-baseline` pushed; `upstream` remote configured for regular rebases
+- Storage security: clean break — scrypt+peppered hashes, no legacy hash formats; envelope-encrypted
+  sensitive DB fields by default (see docs/security-storage.md, PR #8)
+- Databases: **SQLite becomes the embedded default; NeDB is removed from the codebase entirely**
+  (Lawrence 2026-12-21: "we are modernizing, leave legacy stuff out"). MongoDB/PostgreSQL/MariaDB
+  stay first-class. No NeDB migration tooling ships in the product.
+- Login rate limiting: server-configurable (`Settings.MaxInvalidLogin`), persisted to the DB,
+  surfaced on the login page without hard-coded values (PR #9)
 
 ## 5. Immediate next actions
 1. Tag baseline `upstream-baseline` in fork; set up CI (Phase 0)
-2. Prove the stack end-to-end locally: nedb + Docker compose run
+2. Prove the stack end-to-end locally: SQLite + Docker compose run
 3. Spike: SPA skeleton connecting to a running server's WS to list devices (de-risks Phase 3 early)

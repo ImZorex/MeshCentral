@@ -4,7 +4,6 @@
   "settings": {
     "cert": "myserver.mydomain.com",
     "_SQLite3": true,
-    "_acebase": { "_sponsor": true },
     "_mongoDb": "mongodb://127.0.0.1:27017",
     "_mongoDbName": "meshcentral",
     "_mongoDbChangeStream": true,
