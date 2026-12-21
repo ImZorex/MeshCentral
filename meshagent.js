@@ -1348,7 +1348,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     }
                 case 'smbios':
                     {
-                        // SMBIOS information must never be saved when NeDB is in use. NeDB will currupt that database.
+                        // SMBIOS information must never be saved with legacy NeDB (removed in this fork). NeDB will currupt that database.
                         if (db.SetSMBIOS == null) break;
 
                         // See if we need to save SMBIOS information

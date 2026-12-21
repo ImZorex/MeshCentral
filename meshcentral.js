@@ -179,7 +179,7 @@ function applyHashPepper() {
             'start', 'stop', 'restart', 'debug', 'filespath', 'datapath', 'noagentupdate',
             'launch', 'noserverbackup', 'mongodb', 'mongodbcol', 'wanonly', 'lanonly',
             'nousers', 'mpspass', 'ciralocalfqdn', 'dbexport', 'dbexportmin', 'dbimport',
-            'dbmerge', 'dbfix', 'dbencryptkey', 'selfupdate', 'tlsoffload',
+            'dbmerge', 'selfupdate', 'tlsoffload',
             'usenodedefaulttlsciphers', 'tlsciphers', 'userallowedip', 'userblockedip',
             'swarmallowedip', 'agentallowedip', 'agentallowedipnewagents', 'agentblockedip', 'fastcert', 'swarmport',
             'logintoken', 'logintokenkey', 'logintokengen', 'mailtokengen', 'admin',
@@ -190,7 +190,7 @@ function applyHashPepper() {
             'loadconfigfromdb', 'npmpath', 'serverid', 'recordencryptionrecode', 'vault',
             'token', 'unsealkey', 'name', 'log', 'dbstats', 'translate', 'createaccount',
             'setuptelegram', 'resetaccount', 'pass', 'removesubdomain', 'adminaccount',
-            'domain', 'email', 'configfile', 'maintenancemode', 'nedbtodb',
+            'domain', 'email', 'configfile', 'maintenancemode',
             'removetestagents', 'agentupdatetest', 'hashpassword', 'hashpass',
             'indexmcrec', 'mpsdebug', 'dumpcores', 'dev', 'mysql', 'mariadb', 'trustedproxy', 'migratevolumeinfo', 'doctor', 'setup'
         ];
@@ -228,7 +228,6 @@ function applyHashPepper() {
             console.log('   --redirport [number]\t\t\t\t\tCreates an additional HTTP server to redirect users to the HTTPS server.');
             console.log('   --exactports\t\t\t\t\t\tServer must run with correct ports or exit.');
             console.log('   --noagentupdate\t\t\t\t\tServer will not update mesh agent native binaries.');
-            console.log('   --nedbtodb\t\t\t\t\t\tTransfer all NeDB records into current database.');
             console.log('   --listuserids\t\t\t\t\tShow a list of a user identifiers in the database.');
             console.log('   --setup\t\t\t\t\t\tInteractive first-run setup wizard, generates config.json.');
             console.log('   --doctor\t\t\t\t\t\tRun a server self-diagnostic, exit non-zero on failure.');
@@ -251,19 +250,6 @@ function applyHashPepper() {
         // Interactive first-run setup wizard
         if (obj.args.setup) { require('./bin/setup-wizard.js').runWizard(obj.datapath).then(function () { process.exit(); }, function (ex) { console.log('Setup wizard error: ' + ex); process.exit(1); }); return; }
 
-        // Fix a NeDB database
-        if (obj.args.dbfix) {
-            var lines = null, badJsonCount = 0, fieldNames = [], fixedDb = [];
-            try { lines = obj.fs.readFileSync(obj.getConfigFilePath(obj.args.dbfix), { encoding: 'utf8' }).split('\n'); } catch (ex) { console.log('Invalid file: ' + obj.args.dbfix + ': ' + ex); process.exit(); }
-            for (var i = 0; i < lines.length; i++) {
-                var x = null;
-                try { x = JSON.parse(lines[i]); } catch (ex) { badJsonCount++; }
-                if (x != null) { fixedDb.push(lines[i]); for (var j in x) { if (fieldNames.indexOf(j) == -1) { fieldNames.push(j); } } }
-            }
-            console.log('Lines: ' + lines.length + ', badJSON: ' + badJsonCount + ', Feilds: ' + fieldNames);
-            obj.fs.writeFileSync(obj.getConfigFilePath(obj.args.dbfix) + '-fixed', fixedDb.join('\n'), { encoding: 'utf8' });
-            return;
-        }
 
         // Check for invalid cert name
         if ((obj.args.cert != null) && ((typeof obj.args.cert != "string") || (obj.args.cert.indexOf('@') >= 0) || (obj.args.cert.indexOf('/') >= 0) || (obj.args.cert.indexOf(':') >= 0))) { console.log("Invalid certificate name"); process.exit(); return; }
@@ -1297,14 +1283,7 @@ function applyHashPepper() {
                         return;
                     }
 
-                    // Import NeDB data into database
-                    if (obj.args.nedbtodb) {
-                        if (db.databaseType == 1) { console.log("NeDB is current database, can't perform transfer."); process.exit(); return; }
-                        console.log("Transfering NeDB data into database...");
-                        db.nedbtodb(function (msg) { console.log(msg); process.exit(); })
-                        return;
-                    }
-
+            
                     // Show a list of all configuration files in the database
                     if (obj.args.dblistconfigfiles) {
                         obj.db.GetAllType('cfile', function (err, docs) {
@@ -1573,8 +1552,6 @@ function applyHashPepper() {
                             config2['mariadb'] = config['mariadb'];
                             config2['mongodb'] = config['mongodb'];
                             config2['mongodbcol'] = config['mongodbcol'];
-                            config2['dbencryptkey'] = config['dbencryptkey'];
-                            config2['acebase'] = config['acebase'];
                             config2['sqlite3'] = config['sqlite3'];
 
                             // We got a new config.json from the database, let's use it.
@@ -4632,12 +4609,10 @@ function mainStart() {
         if (config.settings.mongodb != null) { modules.push('mongodb@4.17.2'); modules.push('@mongodb-js/saslprep@1.3.1')} // Add MongoDB, official driver.
         if (config.settings.postgres != null) { modules.push('pg@8.16.3') } // Add Postgres, official driver.
         if (config.settings.mariadb != null) { modules.push('mariadb@3.4.5'); } // Add MariaDB, official driver.
-        if (config.settings.acebase != null) { modules.push('acebase@1.29.5'); } // Add AceBase, official driver.
-        if (config.settings.sqlite3 != null) { modules.push('sqlite3@5.1.7'); } // Add sqlite3, official driver.
+        if ((config.settings.sqlite3 != null) || ((config.settings.mongodb == null) && (config.settings.xmongodb == null) && (config.settings.postgres == null) && (config.settings.mariadb == null) && (config.settings.mysql == null))) { modules.push('sqlite3@5.1.7'); } // Add SQLite, the embedded default engine.
         if (config.settings.vault != null) { modules.push('node-vault@0.10.5'); } // Add official HashiCorp's Vault module.
         const hasExistingProxy = process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy'];
         if (((config.settings.plugins != null) && (config.settings.plugins.proxy != null)) || (hasExistingProxy)) { modules.push('https-proxy-agent@7.0.6'); } // Required for HTTP/HTTPS proxy support
-        else if (config.settings.xmongodb != null) { modules.push('mongojs@3.1.0'); } // Add MongoJS, old driver.
         if (nodemailer || ((config.smtp != null) && (config.smtp.name != 'console')) || (config.sendmail != null)) { modules.push('nodemailer@6.10.1'); } // Add SMTP support
         if (sendgrid || (config.sendgrid != null)) { modules.push('@sendgrid/mail@8.1.6'); } // Add SendGrid support
         if ((args.translate || args.dev) && (Number(process.version.match(/^v(\d+\.\d+)/)[1]) >= 16)) { modules.push('jsdom@22.1.0'); modules.push('esprima@4.0.1'); modules.push('html-minifier-terser@7.2.0'); } // Translation support

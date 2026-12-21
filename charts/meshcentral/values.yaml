@@ -43,12 +43,12 @@ persistence:
     size: 10Gi
     storageClass: ""
 
-# Database. Leave mongoUrl empty to use embedded NeDB (NOT recommended beyond a single pod;
-# NeDB does not work with multiple replicas).
+# Database. Leave mongoUrl and database.type empty to use embedded SQLite (single-replica
+# only; an external MongoDB/PostgreSQL/MariaDB is required for multiple replicas).
 mongoUrl: ""
 
 # Structured database choice (takes effect when set; mongoUrl kept for compatibility).
-# type: nedb | mongodb | postgres | mariadb
+# type: sqlite | mongodb | postgres | mariadb  ("" = embedded SQLite)
 database:
   type: ""
   host: ""

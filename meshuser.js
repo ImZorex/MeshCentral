@@ -8109,45 +8109,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     function serverUserCommandDbCompact(cmdData) {
         if (user.siteadmin === SITERIGHT_ADMIN) {
-            if (parent.parent.db.databaseType == 1) { // Only compact if using NeDB, other databases should handle compaction on their own
-                parent.parent.db.file.compactDatafile(function (err) {
-                    if (err) { 
-                        try { ws.send(JSON.stringify({ action: 'serverconsole', value: 'Error compacting database: ' + err, tag: cmdData.command.tag })); } catch (ex) { }
-                    } else {
-                        parent.parent.db.eventsfile.compactDatafile(function (err) {
-                            if (err) {
-                                try { ws.send(JSON.stringify({ action: 'serverconsole', value: 'Error compacting events database: ' + err, tag: cmdData.command.tag })); } catch (ex) { }
-                            } else {
-                                parent.parent.db.powerfile.compactDatafile(function (err) {
-                                    if (err) {
-                                        try { ws.send(JSON.stringify({ action: 'serverconsole', value: 'Error compacting power database: ' + err, tag: cmdData.command.tag })); } catch (ex) { }
-                                    } else {
-                                        parent.parent.db.serverstatsfile.compactDatafile(function (err) {
-                                            if (err) {
-                                                try { ws.send(JSON.stringify({ action: 'serverconsole', value: 'Error compacting server stats database: ' + err, tag: cmdData.command.tag })); } catch (ex) { }
-                                            } else {
-                                                if (parent.parent.db.pluginsActive) {
-                                                    parent.parent.db.pluginsfile.compactDatafile(function (err) {
-                                                        if (err) {
-                                                            try { ws.send(JSON.stringify({ action: 'serverconsole', value: 'Error compacting plugins database: ' + err, tag: cmdData.command.tag })); } catch (ex) { }
-                                                        } else {
-                                                            try { ws.send(JSON.stringify({ action: 'serverconsole', value: 'Database compacted successfully.', tag: cmdData.command.tag })); } catch (ex) { }
-                                                        }
-                                                    });
-                                                } else {
-                                                    try { ws.send(JSON.stringify({ action: 'serverconsole', value: 'Database compacted successfully.', tag: cmdData.command.tag })); } catch (ex) { }
-                                                }
-                                            }
-                                        });
-                                    }
-                                });
-                            }
-                        });
-                    }
-                });
-            } else {
-                cmdData.result = 'Database compaction not supported for this database type.';
-            }
+            // This fork's engines (SQLite default, MongoDB, PostgreSQL, MariaDB) handle compaction/vacuum internally.
+            try { ws.send(JSON.stringify({ action: 'serverconsole', value: 'Database engines in this fork compact automatically; no manual step is needed.' })); } catch (ex) { }
         }
     }
 
@@ -8282,7 +8245,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         try { info.nodeVersion = process.version; } catch (ex) { }
         try { info.runMode = (["Hybrid (LAN + WAN) mode", "WAN mode", "LAN mode"][(args.lanonly ? 2 : (args.wanonly ? 1 : 0))]); } catch (ex) { }
         try { info.productionMode = ((process.env.NODE_ENV != null) && (process.env.NODE_ENV == 'production')); } catch (ex) { }
-        try { info.database = ["Unknown", "NeDB", "MongoJS", "MongoDB", "MariaDB", "MySQL", "PostgreSQL", "AceBase", "SQLite"][parent.parent.db.databaseType]; } catch (ex) { }
+        try { info.database = ["Unknown", "Removed", "Removed", "MongoDB", "MariaDB", "MySQL", "PostgreSQL", "Removed", "SQLite"][parent.parent.db.databaseType]; } catch (ex) { }
         try { if (parent.db.databaseType == 3) { info.dbChangeStream = parent.db.changeStream; info.dbBulkOperations = (parent.parent.config.settings.mongodbbulkoperations === true); } } catch (ex) { }
         try { if (parent.parent.multiServer != null) { info.serverId = parent.parent.multiServer.serverid; } } catch (ex) { }
         try { if (parent.parent.pluginHandler != null) { info.plugins = []; for (var i in parent.parent.pluginHandler.plugins) { info.plugins.push(i); } } } catch (ex) { }

@@ -38,7 +38,7 @@ async function runWizard(datapath) {
     const hostname = await ask('  Public server name (must resolve to this host for agents and TLS)', 'localhost');
     const portStr = await ask('  HTTPS port', '443');
     const leMode = await ask('  TLS certificates: (1) built-in self-generated, (2) Let\'s Encrypt test, (3) Let\'s Encrypt production', '1');
-    const dbChoice = await ask('  Database: (1) built-in NeDB (simple), (2) MongoDB, (3) PostgreSQL, (4) MariaDB/MySQL', '1');
+    const dbChoice = await ask('  Database: (1) built-in SQLite (embedded, recommended), (2) MongoDB, (3) PostgreSQL, (4) MariaDB/MySQL', '1');
     const newAccounts = await ask('  Allow visitors to create their own accounts? (yes/no)', 'no');
     const encChoice = await ask('  Encrypt sensitive database records (password hashes, 2FA secrets, SSH/RDP/AMT logins)? (yes/no)', 'yes');
     const rlMax = await ask('  Login lockout: max failed attempts before temporary lockout (0 = no limit)', '10');
@@ -69,6 +69,7 @@ async function runWizard(datapath) {
     if (leMode === '2') { settings.LetsEncrypt = 'staging'; }
     if (leMode === '3') { settings.LetsEncrypt = 'production'; }
     if ((leMode === '2' || leMode === '3') && mail) { settings.MailTo = mail; }
+    if (dbChoice === '1') { settings.SQLite3 = {}; }
     if (dbChoice === '2') { settings.mongoDb = mongoUrl; }
     if (dbChoice === '3') { settings.postgres = relDb; }
     if (dbChoice === '4') { settings.mariaDB = relDb; }
