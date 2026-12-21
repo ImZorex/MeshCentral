@@ -1388,6 +1388,30 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         res.redirect(domain.rootredirect + getQueryPortion(req));
     }
 
+    // Returns the login rate-limit policy for login pages. All values come from the server config
+    // (Settings.MaxInvalidLogin) — nothing is hard-coded client side. Contains only public policy
+    // numbers and the caller's own attempt state, safe to serve before authentication.
+    function handleLoginPolicyRequest(req, res) {
+        var rl = parent.config.settings.maxinvalidlogin;
+        if ((rl == null) || (rl === false) || (typeof rl != 'object')) { res.json({ enabled: false }); return; }
+        var now = Date.now();
+        var r = { enabled: true, count: rl.count, windowMinutes: rl.time, blocking: rl.blocking || 'iprange', lockMinutes: (typeof rl.coolofftime == 'number' ? rl.coolofftime : null), locked: false, retryAfterSeconds: 0, attemptsRemaining: rl.count };
+        var quser = (typeof req.query.user == 'string') ? req.query.user : null; // username mode: caller may ask about a specific account
+        var key = getBadLoginKey(req, quser);
+        if (key != null) {
+            var entry = obj.badLoginTable[key];
+            if (typeof entry === 'number') {
+                if (entry >= now) { r.locked = true; r.retryAfterSeconds = Math.ceil((entry - now) / 1000); r.attemptsRemaining = 0; }
+            } else if (Array.isArray(entry)) {
+                var cutoff = now - (rl.time * 60000);
+                var inWindow = entry.filter(function (t) { return t >= cutoff; });
+                r.attemptsRemaining = Math.max(0, rl.count - inWindow.length);
+                if (r.attemptsRemaining == 0) { r.locked = true; if (inWindow.length > 0) { r.retryAfterSeconds = Math.ceil((inWindow[0] + (rl.time * 60000) - now) / 1000); } }
+            }
+        }
+        res.json(r);
+    }
+
     function handleLoginRequest(req, res, direct) {
         const domain = checkUserIpAddress(req, res);
         if (domain == null) { return; }
@@ -7667,6 +7691,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.get(url + 'xterm', handleXTermRequest);
                 obj.app.get(url + 'login', handleRootRequest);
                 obj.app.post(url + 'login', obj.bodyParser.urlencoded({ extended: false }), handleRootPostRequest);
+                obj.app.get(url + 'loginpolicy', handleLoginPolicyRequest);
                 obj.app.post(url + 'tokenlogin', obj.bodyParser.urlencoded({ extended: false }), handleLoginRequest);
                 obj.app.get(url + 'logout', handleLogoutRequest);
                 obj.app.get(url + 'MeshServerRootCert.cer', handleRootCertRequest);
@@ -11072,6 +11097,29 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     // This is the invalid login throttling code
     obj.badLoginTable = {};
     obj.badLoginTableLastClean = 0;
+    obj.throttlePersistTimers = {};
+    obj.persistThrottle = function (docId, table) { // Write-through a throttle table to the DB so blocks survive restarts. Changes are coalesced.
+        if (obj.throttlePersistTimers[docId] != null) return;
+        obj.throttlePersistTimers[docId] = setTimeout(function () {
+            obj.throttlePersistTimers[docId] = null;
+            try { parent.db.Set({ _id: docId, type: 'ratelimit', table: table, time: Date.now() }); } catch (ex) { }
+        }, 500); // Short coalescing: durable quickly, even against abrupt shutdown (NeDB file flush is itself async).
+    };
+    obj.restoreThrottle = function (docId, table, windowMinutes) { // Load persisted throttle state on boot, dropping expired entries
+        try {
+            parent.db.Get(docId, function (err, docs) {
+                if ((err != null) || !Array.isArray(docs) || (docs.length == 0)) return;
+                const now = Date.now();
+                for (const k in docs[0].table) {
+                    const e = docs[0].table[k];
+                    if (typeof e === 'number') { if (e >= now) table[k] = e; }
+                    else if (Array.isArray(e)) { const f = e.filter(function (t) { return t >= now - (windowMinutes * 60000); }); if (f.length > 0) table[k] = f; }
+                }
+            });
+        } catch (ex) { }
+    };
+    obj.persistBadLogin = function () { if (parent.config.settings.maxinvalidlogin !== false) obj.persistThrottle('server-ratelimit', obj.badLoginTable); };
+
     if (parent.config.settings == null) { parent.config.settings = {}; }
     if (parent.config.settings.maxinvalidlogin !== false) {
         if (typeof parent.config.settings.maxinvalidlogin != 'object') { parent.config.settings.maxinvalidlogin = { time: 10, count: 10 }; }
@@ -11087,6 +11135,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
         }
     }
+    if (parent.config.settings.maxinvalidlogin !== false && typeof parent.config.settings.maxinvalidlogin == 'object') { obj.restoreThrottle('server-ratelimit', obj.badLoginTable, parent.config.settings.maxinvalidlogin.time); }
     function getBadLoginKey(ip, username) {
         if (typeof ip === 'object' && ip != null) { ip = ip.clientIp; }
 
@@ -11119,6 +11168,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (typeof entry === 'number') {
             if (entry < now) {
                 delete obj.badLoginTable[key];
+                obj.persistBadLogin();
                 return true;
             }
             return false;
@@ -11132,6 +11182,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
         if (entry.length === 0) {
             delete obj.badLoginTable[key];
+            obj.persistBadLogin();
             return true;
         }
 
@@ -11187,6 +11238,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (cooloff != null && obj.badLoginTable[key].length >= maxCount) {
             obj.badLoginTable[key] = now + (cooloff * 60000);
         }
+        obj.persistBadLogin();
     };
     obj.checkAllowLogin = function (ip, username) { // Check if a login key is allowed to login
         if (parent.config.settings.maxinvalidlogin === false) return true;
@@ -11215,11 +11267,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
         }
         obj.badLoginTableLastClean = 0;
+        obj.persistBadLogin();
     }
 
     // This is the invalid 2FA throttling code
     obj.bad2faTable = {};
     obj.bad2faTableLastClean = 0;
+    obj.persistBad2fa = function () { if (parent.config.settings.maxinvalid2fa !== false) obj.persistThrottle('server-ratelimit-2fa', obj.bad2faTable); };
     if (parent.config.settings == null) { parent.config.settings = {}; }
     if (parent.config.settings.maxinvalid2fa !== false) {
         if (typeof parent.config.settings.maxinvalid2fa != 'object') { parent.config.settings.maxinvalid2fa = { time: 10, count: 10 }; }
@@ -11227,6 +11281,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (typeof parent.config.settings.maxinvalid2fa.count != 'number') { parent.config.settings.maxinvalid2fa.count = 10; }
         if ((typeof parent.config.settings.maxinvalid2fa.coolofftime != 'number') || (parent.config.settings.maxinvalid2fa.coolofftime < 1)) { parent.config.settings.maxinvalid2fa.coolofftime = null; }
     }
+    if (parent.config.settings.maxinvalid2fa !== false && typeof parent.config.settings.maxinvalid2fa == 'object') { obj.restoreThrottle('server-ratelimit-2fa', obj.bad2faTable, parent.config.settings.maxinvalid2fa.time); }
     obj.setbad2Fa = function (ip) { // Set an IP address that just did a bad 2FA request
         if (parent.config.settings.maxinvalid2fa === false) return;
         if (typeof ip == 'object') { ip = ip.clientIp; }
@@ -11241,11 +11296,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         var splitip = ip.split('.');
         if (splitip.length == 4) { ip = (splitip[0] + '.' + splitip[1] + '.' + splitip[2] + '.*'); }
         if (++obj.bad2faTableLastClean > 100) { obj.cleanBad2faTable(); }
-        if (typeof obj.bad2faTable[ip] == 'number') { if (obj.bad2faTable[ip] < Date.now()) { delete obj.bad2faTable[ip]; } else { return; } }  // Check cooloff period
+        if (typeof obj.bad2faTable[ip] == 'number') { if (obj.bad2faTable[ip] < Date.now()) { delete obj.bad2faTable[ip]; obj.persistBad2fa(); } else { return; } }  // Check cooloff period
         if (obj.bad2faTable[ip] == null) { obj.bad2faTable[ip] = [Date.now()]; } else { obj.bad2faTable[ip].push(Date.now()); }
         if ((obj.bad2faTable[ip].length >= parent.config.settings.maxinvalid2fa.count) && (parent.config.settings.maxinvalid2fa.coolofftime != null)) {
             obj.bad2faTable[ip] = Date.now() + (parent.config.settings.maxinvalid2fa.coolofftime * 60000); // Move to cooloff period
         }
+        obj.persistBad2fa();
     }
     obj.checkAllow2Fa = function (ip) { // Check if an IP address is allowed to perform 2FA
         if (parent.config.settings.maxinvalid2fa === false) return true;
@@ -11255,9 +11311,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         var cutoffTime = Date.now() - (parent.config.settings.maxinvalid2fa.time * 60000); // Time in minutes
         var ipTable = obj.bad2faTable[ip];
         if (ipTable == null) return true;
-        if (typeof ipTable == 'number') { if (ipTable < Date.now()) { delete obj.bad2faTable[ip]; return true; } else { return false; } } // Check cooloff period
+        if (typeof ipTable == 'number') { if (ipTable < Date.now()) { delete obj.bad2faTable[ip]; obj.persistBad2fa(); return true; } else { return false; } } // Check cooloff period
         while ((ipTable.length > 0) && (ipTable[0] < cutoffTime)) { ipTable.shift(); }
-        if (ipTable.length == 0) { delete obj.bad2faTable[ip]; return true; }
+        if (ipTable.length == 0) { delete obj.bad2faTable[ip]; obj.persistBad2fa(); return true; }
         return (ipTable.length < parent.config.settings.maxinvalid2fa.count); // No more than x bad 2FAs in x minutes
     }
     obj.cleanBad2faTable = function () { // Clean up the IP address 2FA blockage table, we do this occasionaly.
@@ -11273,6 +11329,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
         }
         obj.bad2faTableLastClean = 0;
+        obj.persistBad2fa();
     }
 
     // Hold a websocket until additional arguments are provided within the socket.

@@ -37,3 +37,29 @@ API/login-token secrets (`meshctrl CreateLoginToken`) are stored scrypt-hashed w
 node meshcentral.js --doctor
 ```
 reports the active hash format, whether the pepper is configured, and whether record encryption is on, and flags any accounts still holding an unsupported legacy hash for reset.
+
+## 4. Login rate limiting (configurable, never hard-coded)
+
+The login page enforces whatever policy is in `Settings.MaxInvalidLogin` — the client fetches it
+live from `GET /loginpolicy` and renders remaining-attempts and a server-derived lockout countdown:
+
+| Key | Meaning | Default |
+|---|---|---|
+| `Count` | failed attempts that trigger lockout | 10 |
+| `Time` | window (minutes) the attempts are counted in | 10 |
+| `CooloffTime` | lockout duration (minutes) | server default |
+| `blocking` | `iprange` \| `ip` \| `username` | `iprange` |
+| `MaxInvalidLogin: false` | disable throttling entirely | — |
+
+Configure via any surface: `--setup` wizard (two questions), container env
+(`LOGIN_MAX_FAILS`, `LOGIN_FAIL_WINDOW_MINUTES`, `LOGIN_LOCKOUT_MINUTES`, `LOGIN_BLOCKING_MODE`),
+Helm `loginRateLimit:` block, or config.json directly. `--doctor` reports the active policy.
+Enforcement is always server-side; the page UI only reflects it.
+
+Attempts are tracked **per key**, where the key is the client IP range (`iprange`, the default), the
+exact IP (`ip`), or the account name (`username` — classic account lockout, immune to IP rotation).
+The table is **persisted to the database** (`server-ratelimit` document, write-through, coalesced
+~2s) so lockouts survive server restarts and crashes — a restart is no longer an attacker's reset
+button. The invalid-2FA throttle (`Settings.MaxInvalid2FA`) is persisted the same way.
+`GET /loginpolicy` reports the caller's own state; in username mode append `?user=<name>` to query
+a specific account.

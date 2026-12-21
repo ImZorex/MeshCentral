@@ -405,14 +405,36 @@ function DeviceIcon(props: { d: McDevice }) {
 
 function LoginForm(props: { onLogin: (u: string, p: string) => Promise<boolean> }) {
   const [u, setU] = useState('admin'); const [p, setP] = useState(''); const [err, setErr] = useState(false)
+  // Rate limit policy comes from the server (GET /loginpolicy — reflects Settings.MaxInvalidLogin);
+  // nothing here hard-codes attempt counts or durations.
+  const [rl, setRl] = useState<{ enabled: boolean; count?: number; windowMinutes?: number; lockMinutes?: number | null; locked?: boolean; retryAfterSeconds?: number; attemptsRemaining?: number } | null>(null)
+  const [lockLeft, setLockLeft] = useState(0)
+  const pollPolicy = () => fetch('/loginpolicy' + (u ? '?user=' + encodeURIComponent(u) : ''), { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setRl).catch(() => {})
+  useEffect(() => { pollPolicy() }, [])
+  useEffect(() => {
+    if (!rl?.locked) { setLockLeft(0); return }
+    setLockLeft(rl.retryAfterSeconds ?? 0)
+    const t = setInterval(() => setLockLeft(s => { if (s <= 1) { clearInterval(t); pollPolicy() } return Math.max(0, s - 1) }), 1000)
+    return () => clearInterval(t)
+  }, [rl?.locked, rl?.retryAfterSeconds])
+  const locked = !!rl?.locked
+  const mmss = (s: number) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
+  const submit = async (e: Event) => {
+    e.preventDefault()
+    if (locked) return
+    const ok = await props.onLogin(u, p)
+    setErr(!ok)
+    if (!ok) pollPolicy()
+  }
   return (
-    <form class="grid gap-2 text-[13px]" onSubmit={async (e) => { e.preventDefault(); if (!await props.onLogin(u, p)) setErr(true) }}>
-      <input value={u} onInput={(ev) => setU((ev.target as HTMLInputElement).value)} autocomplete="username"
-        class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" placeholder="username" />
-      <input type="password" value={p} onInput={(ev) => setP((ev.target as HTMLInputElement).value)} autocomplete="current-password"
-        class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" placeholder="password" />
-      {err && <div class="text-bad text-[12px]">Login failed.</div>}
-      <button class="h-[var(--input-h)] rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors">Sign in</button>
+    <form class="grid gap-2 text-[13px]" onSubmit={submit}>
+      <input value={u} onInput={(ev) => setU((ev.target as HTMLInputElement).value)} autocomplete="username" placeholder="username"
+        class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" disabled={locked} />
+      <input type="password" value={p} onInput={(ev) => setP((ev.target as HTMLInputElement).value)} autocomplete="current-password" placeholder="password"
+        class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" disabled={locked} />
+      {locked && <div class="text-bad text-[12px]">Too many failed attempts. Locked — try again in {mmss(lockLeft)}.</div>}
+      {!locked && err && <div class="text-bad text-[12px]">Login failed.{rl?.enabled && rl.attemptsRemaining != null && rl.attemptsRemaining < (rl.count ?? 0) ? ` ${rl.attemptsRemaining} of ${rl.count} attempts remaining in this ${rl.windowMinutes}-minute window.` : ''}</div>}
+      <button class="h-[var(--input-h)] rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled={locked}>Sign in</button>
     </form>
   )
 }

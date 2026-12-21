@@ -75,6 +75,12 @@ affinity: {}
 podAnnotations: {}
 
 # Extra env passed to the container (see docker/Dockerfile for supported names).
+# Login rate limiting (optional; unset fields keep server/config.json defaults)
+# loginRateLimit:
+#   maxFails: 10          # failed attempts before lockout (0 disables throttling)
+#   windowMinutes: 10     # counting window
+#   lockoutMinutes: 30    # cooloff once threshold reached
+#   blockingMode: iprange # iprange | ip | username
 extraEnv: []
 #  - name: WEBRTC
 #    value: "true"
