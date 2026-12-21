@@ -21,8 +21,9 @@ const demoteCookies = {
 }
 
 export default defineConfig({
+  base: '/m/',
+  build: { outDir: '../public/m', emptyOutDir: true, sourcemap: false },
   plugins: [preact(), tailwindcss()],
-  build: { outDir: 'dist', sourcemap: true },
   server: {
     https: {
       key: fileURLToPath(new URL('./.dev-cert/key.pem', import.meta.url)),
