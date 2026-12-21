@@ -177,7 +177,12 @@ function runDoctor(parent, done) {
         try {
             obj.db.Get('account', function (err, docs) {
                 if (err) add('FAIL', 'Database', 'query failed: ' + err);
-                else add('PASS', 'Database', (docs ? docs.length : 0) + ' account(s), type=' + (sget('DBEngine') ? sget('DBEngine').toLowerCase() : 'nedb'));
+                else {
+                var eng = sget('DBEngine');
+                if (!eng && (sget('mongoDb') || sget('MongoDb') || sget('mongodb'))) eng = 'mongodb';
+                if (!eng && (sget('PostgresDb') || sget('postgresDb'))) eng = 'postgres';
+                add('PASS', 'Database', (docs ? docs.length : 0) + ' account(s), type=' + (eng ? String(eng).toLowerCase() : 'nedb'));
+            }
                 cb();
             });
         } catch (ex) { add('FAIL', 'Database', ex.message); cb(); }
