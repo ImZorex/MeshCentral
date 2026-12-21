@@ -2024,7 +2024,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                     displayNotificationMessage("Error, unable to change to commonly used password.", "Account Settings", 'ServerNotify', 4, 18);
                                 } else {
                                     // Update the password
-                                    require('./pass').hash(command.newpass, function (err, salt, hash, tag) {
+                                    require('./pass').hash(command.newpass, function (err, hash) {
                                         if (err) {
                                             // Send user notification of error
                                             displayNotificationMessage("Error, password not changed.", "Account Settings", 'ServerNotify', 4, 19);
@@ -2039,12 +2039,12 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                                 // Save previous password if this feature is enabled
                                                 if ((typeof domain.passwordrequirements.oldpasswordban == 'number') && (domain.passwordrequirements.oldpasswordban > 0)) {
                                                     if (user.oldpasswords == null) { user.oldpasswords = []; }
-                                                    user.oldpasswords.push({ salt: user.salt, hash: user.hash, start: user.passchange, end: nowSeconds });
+                                                    user.oldpasswords.push({ hash: user.hash, start: user.passchange, end: nowSeconds });
                                                     const extraOldPasswords = user.oldpasswords.length - domain.passwordrequirements.oldpasswordban;
                                                     if (extraOldPasswords > 0) { user.oldpasswords.splice(0, extraOldPasswords); }
                                                 }
                                             }
-                                            user.salt = salt;
+                                            delete user.salt;
                                             user.hash = hash;
                                             user.passchange = nowSeconds;
                                             delete user.passtype;
@@ -2095,9 +2095,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if ((user.groups != null) && (user.groups.length > 0) && ((chguser.groups == null) || (findOne(chguser.groups, user.groups) == false))) break;
 
                         // Compute the password hash & save it
-                        require('./pass').hash(command.pass, function (err, salt, hash, tag) {
+                        require('./pass').hash(command.pass, function (err, hash) {
                             if (!err) {
-                                if (command.pass != '') { chguser.salt = salt; chguser.hash = hash; }
+                                if (command.pass != '') { delete chguser.salt; chguser.hash = hash; }
                                 if ((domain.passwordrequirements != null) && (domain.passwordrequirements.hint === true) && (command.hint != null)) {
                                     var hint = command.hint;
                                     if (hint.length > 250) { hint = hint.substring(0, 250); }
@@ -2127,9 +2127,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                                 // Log in the auth log
                                 if (parent.parent.authlog) { parent.parent.authLog('https', 'User ' + user.name + ' changed account password of user ' + chguser.name); }
+                                if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeuserpass', responseid: command.responseid, result: 'ok' })); } catch (ex) { } }
                             } else {
                                 // Report that the password change failed
-                                // TODO
+                                if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeuserpass', responseid: command.responseid, result: 'error: ' + err })); } catch (ex) { } }
                             }
                         }, 0);
                     }
@@ -5473,7 +5474,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 while ((tokenPass.indexOf('+') >= 0) || (tokenPass.indexOf('/') >= 0)) { tokenPass = Buffer.from(parent.parent.crypto.randomBytes(15), 'binary').toString('base64'); };
 
                 // Create a user, generate a salt and hash the password
-                require('./pass').hash(tokenPass, function (err, salt, hash, tag) {
+                require('./pass').hash(tokenPass, function (err, hash) {
                     if (err) throw err;
 
                     // Compute expire time
@@ -5482,7 +5483,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (command.expire > 0) { expire = created + (command.expire * 60000); }
 
                     // Generate the token password
-                    const dbentry = { _id: 'logintoken-' + tokenUser, type: 'logintoken', nodeid: 'logintoken-' + user._id, userid: user._id, name: command.name, tokenUser: tokenUser, salt: salt, hash: hash, domain: domain.id, created: created, expire: expire };
+                    const dbentry = { _id: 'logintoken-' + tokenUser, type: 'logintoken', nodeid: 'logintoken-' + user._id, userid: user._id, name: command.name, tokenUser: tokenUser, hash: hash, domain: domain.id, created: created, expire: expire };
                     parent.db.Set(dbentry);
 
                     // Send the token information back
@@ -6537,9 +6538,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 parent.users[newuserid] = newuser;
 
                 // Create a user, generate a salt and hash the password
-                require('./pass').hash(command.pass, function (err, salt, hash, tag) {
+                require('./pass').hash(command.pass, function (err, hash) {
                     if (err == null) {
-                        newuser.salt = salt;
+                        delete newuser.salt;
                         newuser.hash = hash;
                         db.SetUser(newuser);
 
@@ -6627,9 +6628,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         parent.users[newuserid] = newuser;
 
                         // Create a user, generate a salt and hash the password
-                        require('./pass').hash(command.users[i].pass, function (err, salt, hash, newuser) {
+                        require('./pass').hash(command.users[i].pass, function (err, hash) {
                             if (err) throw err;
-                            newuser.salt = salt;
+                            delete newuser.salt;
                             newuser.hash = hash;
                             db.SetUser(newuser);
 

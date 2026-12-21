@@ -617,10 +617,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 const loginToken = docs[0];
                 if ((loginToken.expire != 0) && (loginToken.expire < Date.now())) { fn(new Error('login token expired')); return; }
 
-                // Default strong password hashing (pbkdf2 SHA384)
-                require('./pass').hash(pass, loginToken.salt, function (err, hash, tag) {
+                // scrypt password hashing (salted + peppered, see pass.js)
+                require('./pass').verify(pass, loginToken.hash, function (err, hashOk) {
                     if (err) return fn(err);
-                    if (hash == loginToken.hash) {
+                    if (hashOk === true) {
                         // Login username and password are valid.
                         var user = obj.users[loginToken.userid];
                         if (!user) { fn(new Error('cannot find user')); return; }
@@ -632,7 +632,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         return fn(null, user._id, null, loginOptions);
                     }
                     fn(new Error('invalid password'));
-                }, 0);
+                });
             });
         } else if (domain.auth == 'ldap') {
             // This method will handle LDAP login
@@ -901,7 +901,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // Query the db for the given username
             if (!user) { fn(new Error('cannot find user')); return; }
             // Apply the same algorithm to the POSTed password, applying the hash against the pass / salt, if there is a match we found the user
-            if (user.salt == null) {
+            if (user.hash == null) {
                 fn(new Error('invalid password'));
             } else {
                 if (user.passtype != null) {
@@ -910,22 +910,22 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         if (err) return fn(err);
                         if (hash == user.hash) {
                             // Update the password to the stronger format.
-                            require('./pass').hash(pass, function (err, salt, hash, tag) { if (err) throw err; user.salt = salt; user.hash = hash; delete user.passtype; obj.db.SetUser(user); }, 0);
+                            require('./pass').hash(pass, function (err, hash) { if (err) throw err; user.hash = hash; delete user.salt; delete user.passtype; obj.db.SetUser(user); });
                             if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { fn('locked'); return; }
                             return fn(null, user._id);
                         }
                         fn(new Error('invalid password'), null, user.passhint);
                     });
                 } else {
-                    // Default strong password hashing (pbkdf2 SHA384)
-                    require('./pass').hash(pass, user.salt, function (err, hash, tag) {
+                    // scrypt password hashing (salted + peppered, see pass.js)
+                    require('./pass').verify(pass, user.hash, function (err, hashOk) {
                         if (err) return fn(err);
-                        if (hash == user.hash) {
+                        if (hashOk === true) {
                             if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { fn('locked'); return; }
                             return fn(null, user._id);
                         }
                         fn(new Error('invalid password'), null, user.passhint);
-                    }, 0);
+                    });
                 }
             }
         }
@@ -1902,9 +1902,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 req.session.ip = req.clientIp; // Bind this session to the IP address of the request
                                 setSessionRandom(req);
                                 // Create a user, generate a salt and hash the password
-                                require('./pass').hash(req.body.password1, function (err, salt, hash, tag) {
+                                require('./pass').hash(req.body.password1, function (err, hash) {
                                     if (err) throw err;
-                                    user.salt = salt;
+                                    delete user.salt;
                                     user.hash = hash;
                                     delete user.passtype;
                                     obj.db.SetUser(user);
@@ -1981,7 +1981,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
                     } else {
                         // Update the password, use a different salt.
-                        require('./pass').hash(req.body.rpassword1, function (err, salt, hash, tag) {
+                        require('./pass').hash(req.body.rpassword1, function (err, hash) {
                             const nowSeconds = Math.floor(Date.now() / 1000);
                             if (err) { parent.debug('web', 'handleResetPasswordRequest: hash error.'); throw err; }
 
@@ -1992,13 +1992,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 // Save previous password if this feature is enabled
                                 if ((typeof domain.passwordrequirements.oldpasswordban == 'number') && (domain.passwordrequirements.oldpasswordban > 0)) {
                                     if (user.oldpasswords == null) { user.oldpasswords = []; }
-                                    user.oldpasswords.push({ salt: user.salt, hash: user.hash, start: user.passchange, end: nowSeconds });
+                                    user.oldpasswords.push({ hash: user.hash, start: user.passchange, end: nowSeconds });
                                     const extraOldPasswords = user.oldpasswords.length - domain.passwordrequirements.oldpasswordban;
                                     if (extraOldPasswords > 0) { user.oldpasswords.splice(0, extraOldPasswords); }
                                 }
                             }
 
-                            user.salt = salt;
+                            delete user.salt;
                             user.hash = hash;
                             user.passchange = user.access = nowSeconds;
                             delete user.passtype;
@@ -2325,12 +2325,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                             // Set a temporary password
                                             obj.crypto.randomBytes(16, function (err, buf) {
                                                 var newpass = buf.toString('base64').split('=').join('').split('/').join('').split('+').join('');
-                                                require('./pass').hash(newpass, function (err, salt, hash, tag) {
+                                                require('./pass').hash(newpass, function (err, hash) {
                                                     if (err) throw err;
 
                                                     // Change the password
                                                     var userinfo = obj.users[user._id];
-                                                    userinfo.salt = salt;
+                                                    delete userinfo.salt;
                                                     userinfo.hash = hash;
                                                     delete userinfo.passtype;
                                                     userinfo.passchange = userinfo.access = Math.floor(Date.now() / 1000);
@@ -2769,16 +2769,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 func(false);
             });
         } else {
-            // Default strong password hashing (pbkdf2 SHA384)
-            require('./pass').hash(password, user.salt, function (err, hash, tag) {
-                if (err) { parent.debug('web', 'checkUserPassword: pbkdf2 SHA384 fail.'); return func(false); }
-                if (hash == user.hash) {
-                    if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { parent.debug('web', 'checkUserPassword: pbkdf2 SHA384 locked.'); return func(false); } // Account is locked
-                    parent.debug('web', 'checkUserPassword: pbkdf2 SHA384 ok.');
+            // scrypt password verification (salted + peppered, see pass.js)
+            require('./pass').verify(password, user.hash, function (err, ok) {
+                if (err) { parent.debug('web', 'checkUserPassword: scrypt fail.'); return func(false); }
+                if (ok === true) {
+                    if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { parent.debug('web', 'checkUserPassword: scrypt locked.'); return func(false); } // Account is locked
+                    parent.debug('web', 'checkUserPassword: scrypt ok.');
                     return func(true); // Allow password change
                 }
                 func(false);
-            }, 0);
+            });
         }
     }
 
@@ -2811,20 +2811,19 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         }
 
         // Try current password
-        require('./pass').hash(password, user.salt, function oldPassCheck(err, hash, tag) {
-            if ((err == null) && (hash == tag.user.hash)) { tag.response = 1; }
-            if (--tag.count == 0) { tag.func(tag.response); }
-        }, oldPassCheckState);
+        require('./pass').verify(password, user.hash, function (err, ok) {
+            if ((err == null) && (ok === true)) { oldPassCheckState.response = 1; }
+            if (--oldPassCheckState.count == 0) { oldPassCheckState.func(oldPassCheckState.response); }
+        });
 
         // Try each old password
         if (user.oldpasswords != null) {
             for (var i in user.oldpasswords) {
                 const oldpassword = user.oldpasswords[i];
-                // Default strong password hashing (pbkdf2 SHA384)
-                require('./pass').hash(password, oldpassword.salt, function oldPassCheck(err, hash, tag) {
-                    if ((err == null) && (hash == tag.oldPassword.hash)) { tag.state.response = 1; }
-                    if (--tag.state.count == 0) { tag.state.func(tag.state.response); }
-                }, { oldPassword: oldpassword, state: oldPassCheckState });
+                require('./pass').verify(password, oldpassword.hash, function (err, ok) {
+                    if ((err == null) && (ok === true)) { oldPassCheckState.response = 1; }
+                    if (--oldPassCheckState.count == 0) { oldPassCheckState.func(oldPassCheckState.response); }
+                });
             }
         }
     }
@@ -2873,7 +2872,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
                     } else {
                         // Update the password
-                        require('./pass').hash(req.body.apassword1, function (err, salt, hash, tag) {
+                        require('./pass').hash(req.body.apassword1, function (err, hash) {
                             const nowSeconds = Math.floor(Date.now() / 1000);
                             if (err) { parent.debug('web', 'handlePasswordChangeRequest: hash error.'); throw err; }
                             if (domain.passwordrequirements != null) {
@@ -2883,12 +2882,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 // Save previous password if this feature is enabled
                                 if ((typeof domain.passwordrequirements.oldpasswordban == 'number') && (domain.passwordrequirements.oldpasswordban > 0)) {
                                     if (user.oldpasswords == null) { user.oldpasswords = []; }
-                                    user.oldpasswords.push({ salt: user.salt, hash: user.hash, start: user.passchange, end: nowSeconds });
+                                    user.oldpasswords.push({ hash: user.hash, start: user.passchange, end: nowSeconds });
                                     const extraOldPasswords = user.oldpasswords.length - domain.passwordrequirements.oldpasswordban;
                                     if (extraOldPasswords > 0) { user.oldpasswords.splice(0, extraOldPasswords); }
                                 }
                             }
-                            user.salt = salt;
+                            delete user.salt;
                             user.hash = hash;
                             user.passchange = user.access = nowSeconds;
                             delete user.passtype;
