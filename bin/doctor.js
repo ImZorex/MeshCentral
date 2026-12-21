@@ -180,7 +180,8 @@ function runDoctor(parent, done) {
                 else {
                 var eng = sget('DBEngine');
                 if (!eng && (sget('mongoDb') || sget('MongoDb') || sget('mongodb'))) eng = 'mongodb';
-                if (!eng && (sget('PostgresDb') || sget('postgresDb'))) eng = 'postgres';
+                if (!eng && (sget('postgres') || sget('PostgresDb') || sget('postgresDb'))) eng = 'postgres';
+                if (!eng && (sget('mariaDB') || sget('mariadb') || sget('mysql') || sget('MySqlDb'))) eng = 'mariadb/mysql';
                 add('PASS', 'Database', (docs ? docs.length : 0) + ' account(s), type=' + (eng ? String(eng).toLowerCase() : 'nedb'));
             }
                 cb();

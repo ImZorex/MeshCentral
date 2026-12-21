@@ -1,0 +1,67 @@
+# MeshCentral + PostgreSQL — one-command deployment (standalone: docker compose -f docker-compose.postgres.yml up -d)
+# Runs as non-root 'node' user; ports bound via file capability.
+# Change HOSTNAME and the CHANGE-ME passwords before exposing to the Internet,
+# and run `docker compose exec meshcentral meshcentral --doctor` any time to self-check.
+
+services:
+  meshcentral:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        INCLUDE_POSTGRESQL_TOOLS: "true"
+    image: meshcentral-fork:postgres
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      HOSTNAME: localhost
+      PORT: "443"
+      REDIR_PORT: "80"
+      ALLOW_NEW_ACCOUNTS: "false"
+      DYNAMIC_CONFIG: "true"
+      USE_POSTGRESQL: "true"
+      PSQL_HOST: postgres
+      PSQL_PORT: "5432"
+      PSQL_USER: mesh
+      PSQL_PASS: "CHANGE-ME-IN-PROD"
+      PSQL_DATABASE: meshcentral
+    ports:
+      - "443:443"
+      - "80:80"
+      - "4433:4433"
+    volumes:
+      - meshcentral-data:/opt/meshcentral/meshcentral-data
+      - meshcentral-files:/opt/meshcentral/meshcentral-files
+      - meshcentral-web:/opt/meshcentral/meshcentral-web
+      - meshcentral-backups:/opt/meshcentral/meshcentral-backups
+    healthcheck:
+      test: ["CMD", "curl", "-skf", "-o", "/dev/null", "https://127.0.0.1:443/"]
+      interval: 30s
+      timeout: 10s
+      start_period: 180s
+      retries: 3
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mesh
+      POSTGRES_PASSWORD: "CHANGE-ME-IN-PROD"
+      POSTGRES_DB: meshcentral
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mesh -d meshcentral"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+volumes:
+  meshcentral-data:
+  meshcentral-files:
+  meshcentral-web:
+  meshcentral-backups:
+  postgres-data:

@@ -142,6 +142,15 @@ function CreateMeshCentralServer(config, args) {
     // Start the Meshcentral server
     obj.Start = function () {
         var i;
+
+        // One-shot maintenance commands (--doctor, --setup) should print a clean, actionable error
+        // instead of an uncaught stack dump when something external (e.g. the database) is unreachable.
+        if (obj.args.doctor || obj.args.setup) {
+            const oneShotFail = function (e) { console.log('ERR: ' + ((e && e.message) ? e.message : e)); process.exit(1); };
+            process.on('uncaughtException', oneShotFail);
+            process.on('unhandledRejection', oneShotFail);
+        }
+
         try { require('./pass').hash('test', function () { }, 0); } catch (ex) { console.log('Old version of node, must upgrade.'); return; } // TODO: Not sure if this test works or not.
 
         // Check for invalid arguments

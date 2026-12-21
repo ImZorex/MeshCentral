@@ -10,6 +10,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
+      args:
+        INCLUDE_MONGODB_TOOLS: "true"
     image: meshcentral-fork:latest
     restart: unless-stopped
     depends_on:

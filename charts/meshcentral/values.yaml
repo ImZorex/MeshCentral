@@ -47,6 +47,16 @@ persistence:
 # NeDB does not work with multiple replicas).
 mongoUrl: ""
 
+# Structured database choice (takes effect when set; mongoUrl kept for compatibility).
+# type: nedb | mongodb | postgres | mariadb
+database:
+  type: ""
+  host: ""
+  port: ""
+  user: mesh
+  password: ""
+  name: meshcentral 
+
 # Existing secret with key MONGO_URL if mongoUrl contains credentials you don't want in values.
 existingSecret: ""
 
