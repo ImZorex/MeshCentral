@@ -31,6 +31,7 @@ export default defineConfig({
     proxy: {
     // dev: forward to a locally running MeshCentral scratch server
     '/control.ashx': { target: 'https://localhost:8123', changeOrigin: false, secure: false, ws: true, ...demoteCookies },
+    '/meshrelay.ashx': { target: 'https://localhost:8123', changeOrigin: false, secure: false, ws: true, ...demoteCookies },
     '/login': { target: 'https://localhost:8123', changeOrigin: false, secure: false, ...demoteCookies },
     '/api': { target: 'https://localhost:8123', changeOrigin: false, secure: false, ...demoteCookies }
   } }
