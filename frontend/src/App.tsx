@@ -6,6 +6,7 @@ import {
 } from 'lucide-preact'
 import { McClient, normalizeDevices, type McDevice } from './mcclient'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from './terminal'
+import { openFileSession, fmtSize, type FileEntry } from './files'
 
 const iconFor = (d: McDevice) =>
   d.agentId === 17 ? Smartphone : (d.icon === 1 ? Server : d.icon === 2 ? Laptop : Monitor)
@@ -61,11 +62,59 @@ export function App() {
   const termHolder = useRef<HTMLDivElement | null>(null)
   const termHandle = useRef<TerminalHandle | null>(null)
 
+  const [filesDev, setFilesDev] = useState<McDevice | null>(null)
+  const [fileList, setFileList] = useState<FileEntry[] | null>(null)
+  const [filePath, setFilePath] = useState<string[]>([])
+  const [fileBusy, setFileBusy] = useState<string | null>(null)
+  const fileSess = useRef<any>(null)
+
+  useEffect(() => {
+    if (!filesDev || !clientRef.current) return
+    const c = clientRef.current
+    const sess = openFileSession(c, filesDev.id)
+    fileSess.current = sess
+    setFileList(null); setFilePath([])
+    sess.ready().then(async () => {
+      const r = await sess.ls('/')
+      setFileList(r.files || []); setFilePath([''])
+    }).catch(() => setToast('File session failed'))
+    return () => { sess.close(); fileSess.current = null }
+  }, [filesDev])
+
+  async function navFiles(path: string[]) {
+    if (!fileSess.current) return
+    setFileBusy('listing')
+    try {
+      const joined = '/' + path.filter(Boolean).join('/')
+      const r = await fileSess.current.ls(joined)
+      setFileList(r.files || []); setFilePath(path.length ? path : [''])
+    } catch { setToast('Cannot open folder') }
+    setFileBusy(null)
+  }
+
+  async function downloadFile(f: FileEntry) {
+    if (!fileSess.current) return
+    const path = '/' + filePath.filter(Boolean).join('/') + '/' + f.n
+    setFileBusy('download ' + f.n)
+    try {
+      const blob = await fileSess.current.download(path, (got: number, total: number) => { if (total) setFileBusy(`download ${f.n} (${Math.round(got * 100 / total)}%)`) })
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.n; a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+      setToast('Downloaded ' + f.n)
+    } catch { setToast('Download failed') }
+    setFileBusy(null)
+  }
+
+  async function deleteFile(f: FileEntry) {
+    if (!fileSess.current) return
+    try { await fileSess.current.rm('/' + filePath.filter(Boolean).join('/'), f.n); navFiles(filePath); setToast('Deleted ' + f.n) } catch { setToast('Delete failed') }
+  }
+
   useEffect(() => {
     if (!termDev || !termHolder.current || !clientRef.current) return
     const c = clientRef.current
     const nodeid = termDev.id, protocol = protocolForDevice(termDev.agentId)
-    const announce = (nid: string, rurl: string, usage: number) => c.send({ action: 'msg', type: 'tunnel', nodeid: nid, value: rurl, usage })
+    const announce = (nid: string, rurl: string) => c.send({ action: 'msg', type: 'tunnel', nodeid: nid, value: rurl, usage: 1 }) // agent channel id, always 1 (meshctrl-proven)
     termHandle.current = openAgentTerminal(termHolder.current, {
       nodeid, protocol,
       getAuthCookies: (cb) => {
@@ -75,7 +124,7 @@ export function App() {
       }
     }, announce, (s) => { if (s.startsWith('closed') || s === 'error') setToast('Terminal session ended') })
     return () => { termHandle.current?.dispose(); termHandle.current = null }
-  }, [termDev])
+  }, [termDev, filesDev])
 
   function sendPower(dev: McDevice, actiontype: number) {
     const c = clientRef.current
@@ -90,11 +139,11 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select() }
-      if (e.key === 'Escape') { if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
+      if (e.key === 'Escape') { if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [termDev])
+  }, [termDev, filesDev])
 
   async function doLogin(user: string, pass: string) {
     const ok = await clientRef.current!.login(user, pass)
@@ -217,7 +266,8 @@ export function App() {
                             setPowerMenuFor(d) }}><Power size={15} /></button>
                         <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Terminal"
                           onClick={(ev) => { ev.stopPropagation(); if (d.online) setTermDev(d) }}><Terminal size={15} /></button>
-                        <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Files"><Files size={15} /></button>
+                        <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Files"
+                          onClick={(ev) => { ev.stopPropagation(); if (d.online) setFilesDev(d) }}><Files size={15} /></button>
                         <ChevronRight size={15} />
                       </span>
                     </td>
@@ -271,6 +321,48 @@ export function App() {
                 {pendingPower.label}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {filesDev && (
+        <div class="fixed inset-3 z-30 rounded-card border border-line bg-surface overflow-hidden flex flex-col">
+          <div class="h-10 px-3 flex items-center gap-1 border-b border-line bg-raised text-[13px] shrink-0">
+            <Files size={14} class="text-accent-hi mr-1" />
+            <span class="font-medium mr-2">{filesDev.name}</span>
+            <button class="px-1.5 rounded hover:bg-hover" title="Up" onClick={() => { if (filePath.length > 1) navFiles(filePath.slice(0, -1)) }}>:..</button>
+            {filePath.map((seg, i) => (
+              <span class="flex items-center">
+                <span class="text-ink-dim">/</span>
+                <button class="px-1 rounded hover:bg-hover text-ink-soft" onClick={() => navFiles(filePath.slice(0, i + 1))}>{seg || 'root'}</button>
+              </span>
+            ))}
+            {fileBusy && <span class="ml-3 text-accent-hi text-[12px]">{fileBusy}</span>}
+            <button class="ml-auto p-1 rounded hover:bg-hover" onClick={() => setFilesDev(null)} title="Close (Esc)"><span class="text-[13px]">Close</span></button>
+          </div>
+          <div class="flex-1 overflow-auto">
+            {!fileList && <div class="p-4 text-ink-dim text-[13px]">Opening file session…</div>}
+            {fileList && fileList.length === 0 && <div class="p-4 text-ink-dim text-[13px]">Empty folder</div>}
+            {fileList && fileList.length > 0 && (
+              <table class="w-full text-[13px]">
+                <thead class="sticky top-0 bg-raised text-ink-dim"><tr><th class="text-left px-3 py-1.5 font-medium">Name</th><th class="text-right px-3 py-1.5 font-medium w-24">Size</th><th class="text-right px-3 py-1.5 font-medium w-28">Modified</th><th class="text-right px-3 py-1.5 font-medium w-24">Actions</th></tr></thead>
+                <tbody>
+                  {fileList.map((f) => (
+                    <tr class="border-b border-line/50 last:border-0 hover:bg-hover">
+                      <td class="px-3 py-1.5 cursor-pointer" onClick={() => f.d && navFiles([...filePath, f.n])}>
+                        <span class="flex items-center gap-2">{f.d ? <Boxes size={14} class="text-accent-hi" /> : <Files size={14} class="text-ink-dim" />}<span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
+                      </td>
+                      <td class="px-3 py-1.5 text-right text-ink-dim tabular-nums">{f.s != null ? fmtSize(f.s) : ''}</td>
+                      <td class="px-3 py-1.5 text-right text-ink-dim text-[12px]">{f.t ?? ''}</td>
+                      <td class="px-3 py-1.5 text-right">
+                        {!f.d && <button class="p-1 rounded hover:bg-raised text-ink-soft mr-1" title="Download" onClick={() => downloadFile(f)}>DL</button>}
+                        <button class="p-1 rounded hover:bg-raised text-bad" title="Delete" onClick={() => deleteFile(f)}>Del</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
