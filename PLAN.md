@@ -114,7 +114,7 @@ Decisions:
 - **Agent binary trust**: keep authenticode/verification path intact; never weaken signing.
 - **Scope creep on backend rewrite**: hard rule — no wire-protocol changes in Phases 0–3.
 
-## 4b. Decisions (locked 2026-12-20, updated 2026-12-21)
+## 4b. Decisions (locked 2026-12-20, updated 2026-12-21, shipped 2026-12-22)
 - Frontend framework: **Preact** (+ Vite + TypeScript + Tailwind) — confirmed by Lawrence
 - Fork name: stays **MeshCentral** for now (branding decision deferred)
 - Baseline tag `upstream-baseline` pushed; `upstream` remote configured for regular rebases
@@ -124,7 +124,12 @@ Decisions:
   (Lawrence 2026-12-21: "we are modernizing, leave legacy stuff out"). MongoDB/PostgreSQL/MariaDB
   stay first-class. No NeDB migration tooling ships in the product.
 - Login rate limiting: server-configurable (`Settings.MaxInvalidLogin`), persisted to the DB,
-  surfaced on the login page without hard-coded values (PR #9)
+  surfaced on the login page without hard-coded values (PR #9/#11)
+- Pepper construction: HMAC-SHA256 over the **scrypt-derived key** (post-KDF), never over the raw
+  password — CodeQL-clean, same threat model (PR #8 chain final commits)
+- ALL merged 2026-12-22: #8 security → #11 rate-limit → #12 SQLite/legacy-removal → #13 one-shot pepper fix.
+  Lab re-initialized on SQLite (agents re-paired). Docker note: modern-syslog injected as optionalDependency
+  (node-gyp@8 vs Node 24 was a latent master-wide flake; now degrades gracefully).
 
 ## 5. Immediate next actions
 1. Tag baseline `upstream-baseline` in fork; set up CI (Phase 0)
