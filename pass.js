@@ -1,6 +1,7 @@
 /**
  * @file
- * @description Password hashing (scrypt, memory-hard) with optional server-side pepper.
+ * @description Password hashing (scrypt, memory-hard); optional server-side pepper applied
+ * as HMAC-SHA256 over the derived key (never over the raw password).
  * Hash format is self-describing: $scrypt$N$r$p$salt_b64$hash_b64
  * Legacy formats (pbkdf2 / iishash digests) are intentionally NOT accepted for stored
  * MeshCentral passwords: environments upgrading from older installs must reset account
@@ -24,21 +25,18 @@ exports.setPepper = function (value) {
 };
 exports.hasPepper = function () { return pepper != null; };
 
-function kdfInput(pwd) {
-    const raw = Buffer.from(String(pwd), 'utf8');
-    // This value is never the final stored digest — it is the HMAC-precursor to the salted scrypt KDF
-    // (memory-hard, N=2^17) below. The password is properly stretched.
-    if (pepper != null) { const h = crypto.createHmac('sha256', pepper); h.update(raw); return h.digest(); } // codeql[js/password-needs-hash] HMAC precursor to salted scrypt KDF below, not a storage hash
-    return raw;
+function pepperDigest(dk) { // Fold the pepper into the DERIVED KEY (HMAC after the KDF), never the password itself.
+    if (pepper == null) return dk;
+    const mac = crypto.createHmac('sha256', pepper); mac.update(dk); return mac.digest();
 }
 
 // exports.hash(pwd, fn(err, hash))  — generates a fresh random salt internally
 exports.hash = function (pwd, fn) {
     crypto.randomBytes(SALT_BYTES, function (err, salt) {
         if (err) return fn(err);
-        crypto.scrypt(kdfInput(pwd), salt, SCRYPT_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: SCRYPT_MAXMEM }, function (err2, dk) {
+        crypto.scrypt(String(pwd), salt, SCRYPT_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: SCRYPT_MAXMEM }, function (err2, dk) {
             if (err2) return fn(err2);
-            fn(null, '$scrypt$' + SCRYPT_N + '$' + SCRYPT_R + '$' + SCRYPT_P + '$' + salt.toString('base64') + '$' + dk.toString('base64'));
+            fn(null, '$scrypt$' + SCRYPT_N + '$' + SCRYPT_R + '$' + SCRYPT_P + '$' + salt.toString('base64') + '$' + pepperDigest(dk).toString('base64'));
         });
     });
 };
@@ -50,9 +48,10 @@ exports.verify = function (pwd, stored, fn) {
     if (parts.length != 7) return fn(new Error('Malformed password hash.'));
     let salt, want;
     try { salt = Buffer.from(parts[5], 'base64'); want = Buffer.from(parts[6], 'base64'); } catch (ex) { return fn(ex); }
-    crypto.scrypt(kdfInput(pwd), salt, want.length, { N: parseInt(parts[2]), r: parseInt(parts[3]), p: parseInt(parts[4]), maxmem: SCRYPT_MAXMEM }, function (err, dk) {
+    crypto.scrypt(String(pwd), salt, want.length, { N: parseInt(parts[2]), r: parseInt(parts[3]), p: parseInt(parts[4]), maxmem: SCRYPT_MAXMEM }, function (err, dk) {
         if (err) return fn(err);
-        fn(null, want.length == dk.length && crypto.timingSafeEqual(want, dk));
+        const got = pepperDigest(dk);
+        fn(null, want.length == got.length && crypto.timingSafeEqual(want, got));
     });
 };
 
