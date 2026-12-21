@@ -225,6 +225,9 @@ VOLUME /opt/meshcentral/meshcentral-backups
 COPY ./docker/entrypoint.sh  /opt/meshcentral/entrypoint.sh
 COPY ./docker/config.json.template /opt/meshcentral/config.json.template
 
+# Convenience: `docker compose exec meshcentral meshcentral --doctor`
+RUN printf '#!/bin/sh\nexec node /opt/meshcentral/meshcentral/meshcentral.js "$@"\n' > /usr/local/bin/meshcentral && chmod +x /usr/local/bin/meshcentral
+
 # Hardening: non-root user, but keep the ability to bind ports 80/443 via a file capability.
 RUN apk add --no-cache libcap && \
     setcap 'cap_net_bind_service=+ep' "$(readlink -f "$(command -v node)")" && \

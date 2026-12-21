@@ -2,7 +2,7 @@
 # Usage:  docker compose up -d --build   then open https://localhost
 # Notes:  runs as non-root 'node' user; ports bound via file capability.
 #         Change HOSTNAME and the MongoDB password before exposing to the Internet,
-#         and run `docker compose exec meshcentral node meshcentral.js --doctor`
+#         and run `docker compose exec meshcentral meshcentral --doctor`
 #         any time to self-check the deployment.
 
 services:
