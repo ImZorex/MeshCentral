@@ -70,7 +70,7 @@ RUN echo -e "----------\nINSTALLING ALPINE PACKAGES...\n----------"; \
 COPY --from=mesh-compiler /opt/meshcentral/meshcentral /opt/meshcentral/meshcentral
 WORKDIR /opt/meshcentral/meshcentral
 
-RUN jq '.dependencies += {"modern-syslog": "1.2.0", "telegram": "2.26.22"}' package.json > temp.json && mv temp.json package.json \
+RUN jq '.optionalDependencies += {"modern-syslog": "1.2.0"} | .dependencies += {"telegram": "2.26.22"}' package.json > temp.json && mv temp.json package.json \
     && npm i --package-lock-only \
     && npm ci --omit=dev \
     && npm cache clean --force
