@@ -409,7 +409,7 @@ function LoginForm(props: { onLogin: (u: string, p: string) => Promise<boolean> 
   // nothing here hard-codes attempt counts or durations.
   const [rl, setRl] = useState<{ enabled: boolean; count?: number; windowMinutes?: number; lockMinutes?: number | null; locked?: boolean; retryAfterSeconds?: number; attemptsRemaining?: number } | null>(null)
   const [lockLeft, setLockLeft] = useState(0)
-  const pollPolicy = () => fetch('/loginpolicy', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setRl).catch(() => {})
+  const pollPolicy = () => fetch('/loginpolicy' + (u ? '?user=' + encodeURIComponent(u) : ''), { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setRl).catch(() => {})
   useEffect(() => { pollPolicy() }, [])
   useEffect(() => {
     if (!rl?.locked) { setLockLeft(0); return }

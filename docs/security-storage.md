@@ -55,3 +55,11 @@ Configure via any surface: `--setup` wizard (two questions), container env
 (`LOGIN_MAX_FAILS`, `LOGIN_FAIL_WINDOW_MINUTES`, `LOGIN_LOCKOUT_MINUTES`, `LOGIN_BLOCKING_MODE`),
 Helm `loginRateLimit:` block, or config.json directly. `--doctor` reports the active policy.
 Enforcement is always server-side; the page UI only reflects it.
+
+Attempts are tracked **per key**, where the key is the client IP range (`iprange`, the default), the
+exact IP (`ip`), or the account name (`username` — classic account lockout, immune to IP rotation).
+The table is **persisted to the database** (`server-ratelimit` document, write-through, coalesced
+~2s) so lockouts survive server restarts and crashes — a restart is no longer an attacker's reset
+button. The invalid-2FA throttle (`Settings.MaxInvalid2FA`) is persisted the same way.
+`GET /loginpolicy` reports the caller's own state; in username mode append `?user=<name>` to query
+a specific account.
