@@ -196,7 +196,7 @@ function runDoctor(parent, done) {
             var rl = sget('maxinvalidlogin');
             if (rl === false) { add('INFO', 'Login rate limit', 'disabled (Settings.MaxInvalidLogin = false) — brute force is not throttled'); }
             else if ((rl == null) || (typeof rl != 'object')) { add('INFO', 'Login rate limit', 'using server defaults (10 failed attempts per 10 min window; configure Settings.MaxInvalidLogin to change)'); }
-            else { add('INFO', 'Login rate limit', rl.count + ' failed attempts per ' + rl.time + ' min window' + (typeof rl.coolofftime == 'number' ? (', lockout ' + rl.coolofftime + ' min') : '') + ' (blocking: ' + (rl.blocking || 'iprange') + ')'); }
+            else { add('INFO', 'Login rate limit', rl.count + ' failed attempts per ' + rl.time + ' min window' + (typeof rl.coolofftime == 'number' ? (', lockout ' + rl.coolofftime + ' min') : '') + ' (blocking: ' + (rl.blocking || 'iprange') + ', persisted across restarts)'); }
             cb();
         } catch (ex) { add('WARN', 'Login rate limit', ex.message); cb(); }
     });
