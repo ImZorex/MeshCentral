@@ -5,6 +5,7 @@ import {
   RotateCcw, MoonStar, OctagonX
 } from 'lucide-preact'
 import { McClient, normalizeDevices, type McDevice } from './mcclient'
+import { openAgentTerminal, protocolForDevice, type TerminalHandle } from './terminal'
 
 const iconFor = (d: McDevice) =>
   d.agentId === 17 ? Smartphone : (d.icon === 1 ? Server : d.icon === 2 ? Laptop : Monitor)
@@ -56,6 +57,25 @@ export function App() {
   const powerMenuPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 })
   const [pendingPower, setPendingPower] = useState<{ dev: McDevice, type: number, label: string } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [termDev, setTermDev] = useState<McDevice | null>(null)
+  const termHolder = useRef<HTMLDivElement | null>(null)
+  const termHandle = useRef<TerminalHandle | null>(null)
+
+  useEffect(() => {
+    if (!termDev || !termHolder.current || !clientRef.current) return
+    const c = clientRef.current
+    const nodeid = termDev.id, protocol = protocolForDevice(termDev.agentId)
+    const announce = (nid: string, rurl: string, usage: number) => c.send({ action: 'msg', type: 'tunnel', nodeid: nid, value: rurl, usage })
+    termHandle.current = openAgentTerminal(termHolder.current, {
+      nodeid, protocol,
+      getAuthCookies: (cb) => {
+        const off = c.on('authcookie', (m) => { cb(m.cookie, m.rcookie); off() })
+        setTimeout(() => off(), 8000)
+        c.send({ action: 'authcookie', nodeid })
+      }
+    }, announce, (s) => { if (s.startsWith('closed') || s === 'error') setToast('Terminal session ended') })
+    return () => { termHandle.current?.dispose(); termHandle.current = null }
+  }, [termDev])
 
   function sendPower(dev: McDevice, actiontype: number) {
     const c = clientRef.current
@@ -70,11 +90,11 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select() }
-      if (e.key === 'Escape') { setPowerMenuFor(null); setPendingPower(null) }
+      if (e.key === 'Escape') { if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [termDev])
 
   async function doLogin(user: string, pass: string) {
     const ok = await clientRef.current!.login(user, pass)
@@ -195,7 +215,8 @@ export function App() {
                           onClick={(ev) => { ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect()
                             powerMenuPosRef.current = { x: Math.min(r.right - 176, window.innerWidth - 200), y: r.bottom + 6 }
                             setPowerMenuFor(d) }}><Power size={15} /></button>
-                        <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Terminal"><Terminal size={15} /></button>
+                        <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Terminal"
+                          onClick={(ev) => { ev.stopPropagation(); if (d.online) setTermDev(d) }}><Terminal size={15} /></button>
                         <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Files"><Files size={15} /></button>
                         <ChevronRight size={15} />
                       </span>
@@ -251,6 +272,20 @@ export function App() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {termDev && (
+        <div class="fixed inset-3 z-30 rounded-card border border-line bg-surface overflow-hidden flex flex-col">
+          <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0">
+            <Terminal size={14} class="text-accent-hi" />
+            <span class="font-medium">{termDev.name}</span>
+            <span class="text-ink-dim text-[12px]">agent terminal · p{protocolForDevice(termDev.agentId)}</span>
+            <button class="ml-auto p-1 rounded hover:bg-hover" onClick={() => setTermDev(null)} title="Close (Esc)">
+              <span class="text-[13px]">Close</span>
+            </button>
+          </div>
+          <div ref={termHolder} class="flex-1 min-h-0" />
         </div>
       )}
 
