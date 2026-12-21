@@ -175,19 +175,17 @@ function runDoctor(parent, done) {
     // 8: Database reachable
     later(function (cb) {
         try {
-            obj.db.Get('account', function (err, docs) {
+            obj.db.GetAll(function (err, docs) {   // Engine-neutral: Get(name) means _id on relational backends
                 if (err) add('FAIL', 'Database', 'query failed: ' + err);
                 else {
-                var eng = sget('DBEngine');
-                if (!eng && (sget('mongoDb') || sget('MongoDb') || sget('mongodb'))) eng = 'mongodb';
-                if (!eng && (sget('postgres') || sget('PostgresDb') || sget('postgresDb'))) eng = 'postgres';
-                if (!eng && (sget('mariaDB') || sget('mariadb') || sget('mysql') || sget('MySqlDb'))) eng = 'mariadb/mysql';
-                var count = (docs ? docs.length : 0);
-                obj.db.Get('user', function (err2, docs2) {   // Some backends store accounts with type 'user'
-                    add('PASS', 'Database', (count + (err2 || !docs2 ? 0 : new Set(docs2.map(function (d) { return d._id; })).size)) + ' account(s), type=' + (eng ? String(eng).toLowerCase() : 'nedb'));
-                    cb();
-                });
-            }
+                    var eng = sget('DBEngine');
+                    if (!eng && (sget('mongoDb') || sget('MongoDb') || sget('mongodb'))) eng = 'mongodb';
+                    if (!eng && (sget('postgres') || sget('PostgresDb') || sget('postgresDb'))) eng = 'postgres';
+                    if (!eng && (sget('mariaDB') || sget('mariadb') || sget('mysql') || sget('MySqlDb'))) eng = 'mariadb/mysql';
+                    docs = docs || [];
+                    add('PASS', 'Database', docs.filter(function (d) { return d._id && d._id.indexOf('user//') === 0; }).length + ' account(s), ' + docs.filter(function (d) { return d._id && d._id.indexOf('node//') === 0; }).length + ' device(s), type=' + (eng ? String(eng).toLowerCase() : 'nedb'));
+                }
+                cb();
             });
         } catch (ex) { add('FAIL', 'Database', ex.message); cb(); }
     });
@@ -195,11 +193,8 @@ function runDoctor(parent, done) {
     // 9: Registered devices (informational)
     later(function (cb) {
         try {
-            obj.db.Get('sysinfo', function (err, docs) {
-                if (err) add('WARN', 'Devices', 'query failed: ' + err);
-                else add(docs && docs.length > 0 ? 'PASS' : 'INFO', 'Devices', (docs ? docs.length : 0) + ' device record(s) in database');
-                cb();
-            });
+            // Device count is reported by the Database check (engine-neutral GetAll)
+            cb();
         } catch (ex) { cb(); }
     });
 
