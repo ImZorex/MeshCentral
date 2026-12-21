@@ -1156,6 +1156,7 @@ function applyHashPepper() {
                                 obj.db.Set(user, function () { console.log("Done. This command will only work if MeshCentral is stopped."); process.exit(); return; });
                             } else {
                                 // Hash the password and create the account.
+                                var cfgp = getConfig(false); if (cfgp != null && cfgp.settings != null) { require('./pass').setPepper(cfgp.settings.hashpepper != null ? cfgp.settings.hashpepper : (cfgp.settings.HashPepper != null ? cfgp.settings.HashPepper : null)); }
                                 require('./pass').hash(obj.args.pass, function (err, hash) { if (err) { console.log("Unable create account password: " + err); process.exit(); return; } user.hash = hash; obj.db.Set(user, function () { console.log("Done."); process.exit(); return; }); });
                             }
                         });
@@ -1187,6 +1188,7 @@ function applyHashPepper() {
                                     obj.db.Set(user, function () { console.log("Done. This command will only work if MeshCentral is stopped."); process.exit(); return; });
                                 } else if (obj.args.pass && (typeof obj.args.pass == 'string')) {
                                     // Hash the password and reset the account.
+                                    var cfgp2 = getConfig(false); if (cfgp2 != null && cfgp2.settings != null) { require('./pass').setPepper(cfgp2.settings.hashpepper != null ? cfgp2.settings.hashpepper : (cfgp2.settings.HashPepper != null ? cfgp2.settings.HashPepper : null)); }
                                     require('./pass').hash(String(obj.args.pass), function (err, hash) {
                                         if (err) { console.log("Unable to reset password: " + err); process.exit(); return; }
                                         delete user.salt; user.hash = hash;
