@@ -20,11 +20,13 @@ services:
       PORT: "443"
       REDIR_PORT: "80"
       ALLOW_NEW_ACCOUNTS: "false"
+      DYNAMIC_CONFIG: "true"
       USE_MONGODB: "true"
       MONGO_URL: "mongodb://mesh:***@mongodb:27017/meshcentral?authSource=admin"
     ports:
       - "443:443"
       - "80:80"
+      - "4433:4433"
     volumes:
       - meshcentral-data:/opt/meshcentral/meshcentral-data
       - meshcentral-files:/opt/meshcentral/meshcentral-files
