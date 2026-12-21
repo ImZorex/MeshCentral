@@ -182,9 +182,12 @@ function runDoctor(parent, done) {
                 if (!eng && (sget('mongoDb') || sget('MongoDb') || sget('mongodb'))) eng = 'mongodb';
                 if (!eng && (sget('postgres') || sget('PostgresDb') || sget('postgresDb'))) eng = 'postgres';
                 if (!eng && (sget('mariaDB') || sget('mariadb') || sget('mysql') || sget('MySqlDb'))) eng = 'mariadb/mysql';
-                add('PASS', 'Database', (docs ? docs.length : 0) + ' account(s), type=' + (eng ? String(eng).toLowerCase() : 'nedb'));
+                var count = (docs ? docs.length : 0);
+                obj.db.Get('user', function (err2, docs2) {   // Some backends store accounts with type 'user'
+                    add('PASS', 'Database', (count + (err2 || !docs2 ? 0 : new Set(docs2.map(function (d) { return d._id; })).size)) + ' account(s), type=' + (eng ? String(eng).toLowerCase() : 'nedb'));
+                    cb();
+                });
             }
-                cb();
             });
         } catch (ex) { add('FAIL', 'Database', ex.message); cb(); }
     });
