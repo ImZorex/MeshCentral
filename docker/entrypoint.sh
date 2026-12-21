@@ -431,6 +431,34 @@ if command -v jq >/dev/null 2>&1 && [ -f "${CONFIG_FILE}" ]; then
     fi
 fi
 
+# Login rate limiting from environment (all optional — unset keeps config.json/server defaults).
+# LOGIN_MAX_FAILS=0 disables throttling entirely.
+if command -v jq >/dev/null 2>&1; then
+    RL_SET=0
+    for V in LOGIN_MAX_FAILS LOGIN_FAIL_WINDOW_MINUTES LOGIN_LOCKOUT_MINUTES LOGIN_BLOCKING_MODE; do
+        VAL="${!V:-}"
+        case "$V" in
+            LOGIN_BLOCKING_MODE) [[ "$VAL" =~ ^(iprange|ip|username)$ ]] && RL_SET=1 ;;
+            *) [[ "$VAL" =~ ^[0-9]+$ ]] && [ -n "$VAL" ] && RL_SET=1 ;;
+        esac
+    done
+    if [ "$RL_SET" = "1" ]; then
+        if [[ "${LOGIN_MAX_FAILS:-}" =~ ^[0-9]+$ ]] && [ "${LOGIN_MAX_FAILS}" = "0" ]; then
+            jq '.settings.MaxInvalidLogin = false' "${CONFIG_FILE}" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
+            echo "Applied LOGIN_MAX_FAILS=0 (login rate limiting disabled)."
+        else
+            RL_JQ='.settings.MaxInvalidLogin = ((.settings.MaxInvalidLogin // {Count: 10, Time: 10, CooloffTime: 30}) +'
+            [[ "${LOGIN_MAX_FAILS:-}" =~ ^[0-9]+$ ]] && RL_JQ="$RL_JQ {Count: $LOGIN_MAX_FAILS} +"
+            [[ "${LOGIN_FAIL_WINDOW_MINUTES:-}" =~ ^[0-9]+$ ]] && RL_JQ="$RL_JQ {Time: $LOGIN_FAIL_WINDOW_MINUTES} +"
+            [[ "${LOGIN_LOCKOUT_MINUTES:-}" =~ ^[0-9]+$ ]] && RL_JQ="$RL_JQ {CooloffTime: $LOGIN_LOCKOUT_MINUTES} +"
+            [[ "${LOGIN_BLOCKING_MODE:-}" =~ ^(iprange|ip|username)$ ]] && RL_JQ="$RL_JQ {blocking: \"$LOGIN_BLOCKING_MODE\"} +"
+            RL_JQ="$RL_JQ {})"
+            jq "$RL_JQ" "${CONFIG_FILE}" > "${CONFIG_FILE}.tmp" && mv "${CONFIG_FILE}.tmp" "${CONFIG_FILE}"
+            echo "Applied login rate limit from environment (Settings.MaxInvalidLogin)."
+        fi
+    fi
+fi
+
 # Actually start MeshCentral.
 node /opt/meshcentral/meshcentral/meshcentral --configfile "${CONFIG_FILE}" "${ARGS}" &
 meshcentral_pid=$!

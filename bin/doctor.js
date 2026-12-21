@@ -190,8 +190,19 @@ function runDoctor(parent, done) {
         } catch (ex) { add('FAIL', 'Database', ex.message); cb(); }
     });
 
-    // 8b: Storage security (hash pepper + DB record encryption)
+        // 8c: Login rate limiting policy (Settings.MaxInvalidLogin)
     later(function (cb) {
+        try {
+            var rl = sget('maxinvalidlogin');
+            if (rl === false) { add('INFO', 'Login rate limit', 'disabled (Settings.MaxInvalidLogin = false) — brute force is not throttled'); }
+            else if ((rl == null) || (typeof rl != 'object')) { add('INFO', 'Login rate limit', 'using server defaults (10 failed attempts per 10 min window; configure Settings.MaxInvalidLogin to change)'); }
+            else { add('INFO', 'Login rate limit', rl.count + ' failed attempts per ' + rl.time + ' min window' + (typeof rl.coolofftime == 'number' ? (', lockout ' + rl.coolofftime + ' min') : '') + ' (blocking: ' + (rl.blocking || 'iprange') + ')'); }
+            cb();
+        } catch (ex) { add('WARN', 'Login rate limit', ex.message); cb(); }
+    });
+
+    // 8b: Storage security (hash pepper + DB record encryption)
+later(function (cb) {
         try {
             add(sget('hashpepper') != null ? 'PASS' : 'WARN', 'Security: hash pepper', sget('hashpepper') != null ? 'password hashes are peppered (Settings.HashPepper set)' : 'Settings.HashPepper missing — passwords hash weaker against stolen-DB offline attacks; run --setup or set a base64 secret');
             add(sget('dbrecordsencryptkey') != null ? 'PASS' : 'WARN', 'Security: DB record encryption', sget('dbrecordsencryptkey') != null ? 'sensitive fields encrypted at rest' : 'Settings.DBRecordsEncryptKey missing — password hashes, 2FA secrets and stored SSH/RDP/AMT logins are NOT encrypted at rest');

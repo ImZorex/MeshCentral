@@ -34,6 +34,7 @@ export default defineConfig({
     '/control.ashx': { target: 'https://localhost:8123', changeOrigin: false, secure: false, ws: true, ...demoteCookies },
     '/meshrelay.ashx': { target: 'https://localhost:8123', changeOrigin: false, secure: false, ws: true, ...demoteCookies },
     '/login': { target: 'https://localhost:8123', changeOrigin: false, secure: false, ...demoteCookies },
+    '/loginpolicy': { target: 'https://localhost:8123', changeOrigin: false, secure: false },
     '/api': { target: 'https://localhost:8123', changeOrigin: false, secure: false, ...demoteCookies }
   } }
 })

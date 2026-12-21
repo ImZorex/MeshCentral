@@ -37,6 +37,24 @@ spec:
               value: "443"
             - name: REDIR_PORT
               value: "80"
+            {{- with .Values.loginRateLimit }}
+            {{- if .maxFails }}
+            - name: LOGIN_MAX_FAILS
+              value: {{ .maxFails | quote }}
+            {{- end }}
+            {{- if .windowMinutes }}
+            - name: LOGIN_FAIL_WINDOW_MINUTES
+              value: {{ .windowMinutes | quote }}
+            {{- end }}
+            {{- if .lockoutMinutes }}
+            - name: LOGIN_LOCKOUT_MINUTES
+              value: {{ .lockoutMinutes | quote }}
+            {{- end }}
+            {{- if .blockingMode }}
+            - name: LOGIN_BLOCKING_MODE
+              value: {{ .blockingMode | quote }}
+            {{- end }}
+            {{- end }}
             - name: ALLOW_NEW_ACCOUNTS
               value: "false"
             {{- if .Values.letsEncryptEmail }}
