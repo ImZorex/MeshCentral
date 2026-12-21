@@ -26,6 +26,8 @@ exports.hasPepper = function () { return pepper != null; };
 
 function kdfInput(pwd) {
     const raw = Buffer.from(String(pwd), 'utf8');
+    // codeql[js/password-needs-hash] Intentional: this value is never the final stored digest — it is the
+    // HMAC-precursor to a salted scrypt KDF (memory-hard, N=2^17) below. The password is properly stretched.
     if (pepper != null) { const h = crypto.createHmac('sha256', pepper); h.update(raw); return h.digest(); } // HMAC binds the pepper and bounds KDF input length
     return raw;
 }
