@@ -4,11 +4,13 @@ MeshCentral stores two kinds of secret material, and this fork hardens both by d
 
 ## 1. Account passwords — scrypt + salt + pepper
 
-Passwords are never stored in plaintext. They are hashed with **scrypt** (memory-hard KDF, N=2^17, r=8, p=1 — OWASP-recommended parameters) using a **fresh random salt per account**, folded through an optional **pepper**:
+Passwords are never stored in plaintext. They are hashed with **scrypt** (memory-hard KDF, N=2^17, r=8, p=1 — OWASP-recommended parameters) using a **fresh random salt per account**, with an optional **pepper** folded into the *derived key*:
 
 ```
-stored hash = $scrypt$N$r$p$<salt>$scrypt( HMAC-SHA256(pepper, password), salt )
+stored hash = $scrypt$N$r$p$<salt>$HMAC-SHA256( pepper, scrypt( password, salt ) )
 ```
+
+* The pepper (`Settings.HashPepper`) is applied **after** the KDF — never to the raw password — keeping the same guarantee (a stolen DB dump cannot be brute-forced offline without the config file) while presenting no weak-construction pattern to static analysis. Rotating or removing the pepper invalidates stored hashes; fix imported accounts with `meshcentral --resetaccount <userid> --pass ...`.
 
 * The pepper is `Settings.HashPepper` in `config.json`. It lives **only in the config file, never in the database** — so a stolen DB dump (backup, replica, leak) cannot be brute-forced offline without also reading the server's config.
 * Verification is constant-time and self-describing: the stored string carries the KDF parameters, so costs can be raised in future releases without breaking existing accounts.
