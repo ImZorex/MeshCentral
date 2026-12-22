@@ -11,6 +11,8 @@ export interface McDevice {
   online: boolean
   power: number
   icon: number
+  tags?: string
+  desc?: string
   agentId: number
   amt?: number // node.intelamt.state: 1=pre-provisioning, 2=activated (CCM bit in intelamt.flags)
 }
@@ -76,6 +78,8 @@ export function normalizeDevices(nodesByMesh: Record<string, any[]>, meshes: any
         online: (n.conn ?? 0) === 1,
         power: n.pwr ?? 0,
         icon: n.icon ?? 0,
+        tags: Array.isArray(n.tags) ? n.tags.join(', ') : (typeof n.tags == 'string' ? n.tags : ''),
+        desc: n.desc ?? '',
         agentId: n.agent?.id ?? -1,
         amt: n.intelamt?.state ?? 0,
       })

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package,
+  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
@@ -352,6 +352,27 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
   const { dev, detail, client, toast } = props
   const [shares, setShares] = useState<any[] | null>(null)
   const [notes, setNotes] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [eName, setEName] = useState(dev.name)
+  const [eTags, setETags] = useState(dev.tags ?? '')
+  const [eDesc, setEDesc] = useState(dev.desc ?? '')
+  const [lastSeen, setLastSeen] = useState<string | null>(null)
+  useEffect(() => {
+    setEditing(false); setEName(dev.name); setETags(dev.tags ?? ''); setEDesc(dev.desc ?? ''); setLastSeen(null)
+    if (!client) return
+    const off = client.on('lastconnect', (m: any) => {
+      if (m.nodeid === dev.id) { if (!m.noinfo && m.time) setLastSeen(new Date(m.time).toLocaleString() + (m.addr ? ' · ' + m.addr : '')); off() }
+    })
+    client.send({ action: 'lastconnect', nodeid: dev.id })
+    setTimeout(() => off(), 8000)
+    return off
+  }, [dev.id])
+  function saveEdit() {
+    const off = client.on('changedevice', (m: any) => { if (m.responseid === 'spa-edit') { toast(m.result === 'ok' ? 'Device updated' : 'Update failed: ' + (m.result ?? '')); off() } })
+    client.send({ action: 'changedevice', nodeid: dev.id, name: eName, tags: eTags, desc: eDesc, responseid: 'spa-edit' })
+    setTimeout(() => off(), 8000)
+    setEditing(false)
+  }
   function saveNotes() { client?.send({ action: 'setNotes', id: dev.id, notes }) }
   function delDevice() {
     const off = client.on('removedevices', () => { toast('Device removed'); off() })
@@ -443,7 +464,20 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
       <div class="flex items-center gap-2">
         <span class={`w-2 h-2 rounded-full ${dev.online ? 'bg-ok' : 'bg-bad'}`} />
         <h2 class="font-semibold text-[14px]">{dev.name}</h2>
+        <button class="p-1 rounded hover:bg-hover text-ink-dim" title="Edit device" onClick={() => setEditing(!editing)}><Pencil size={13} /></button>
+        {lastSeen && <span class="ml-auto text-[11px] text-ink-dim" title="Last connectivity seen by the server">last seen {lastSeen}</span>}
       </div>
+      {editing && (
+        <div class="grid gap-2 rounded-md border border-line bg-raised/40 p-3">
+          <input class="h-8 px-2 rounded-md bg-raised border border-line text-[13px]" value={eName} onInput={(e) => setEName((e.target as HTMLInputElement).value)} placeholder="Name" />
+          <input class="h-8 px-2 rounded-md bg-raised border border-line text-[13px]" value={eTags} onInput={(e) => setETags((e.target as HTMLInputElement).value)} placeholder="Tags (comma separated)" />
+          <input class="h-8 px-2 rounded-md bg-raised border border-line text-[13px]" value={eDesc} onInput={(e) => setEDesc((e.target as HTMLInputElement).value)} placeholder="Description" />
+          <div class="flex justify-end gap-2">
+            <button onClick={() => setEditing(false)} class="h-7 px-2.5 rounded-md border border-line text-[12px] hover:bg-hover">Cancel</button>
+            <button onClick={saveEdit} class="h-7 px-2.5 rounded-md bg-accent hover:bg-accent-hi text-white text-[12px] font-medium">Save</button>
+          </div>
+        </div>
+      )}
       <div class="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1">
         <span class="text-ink-dim">Group</span>
         {props.groups && props.groups.length > 0 ? (
