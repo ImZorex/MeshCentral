@@ -89,6 +89,10 @@ export function App() {
       devices: devices.filter(d => d.groupId === m._id).length,
       links: m.links,
     })), [meshes, users, devices])
+  // User docs carry no group field — derive membership by inverting the mesh link maps.
+  const usersWithGroups = useMemo(() => users.map(u => ({
+    ...u, groupIds: meshes.filter(m => m.links && m.links[u.id]).map(m => m._id),
+  })), [users, meshes])
 
   const portal: Portal = { client: clientRef.current, devices, connected, toast }
   const refreshUsers = () => clientRef.current?.request('users')
@@ -148,7 +152,7 @@ export function App() {
             {route.startsWith('/devices') && <DevicesPage portal={portal} />}
             {route.startsWith('/dashboard') && <DashboardPage portal={portal} groups={groups} users={users} />}
             {route.startsWith('/groups') && <GroupsPage portal={portal} groups={groups} devices={devices} refresh={refreshGroups} />}
-            {route.startsWith('/users') && <UsersPage portal={portal} users={users} groups={groups} refresh={refreshUsers} />}
+            {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}
             {route.startsWith('/policies') && <PoliciesStub groups={groups} />}
             {route.startsWith('/events') && <EventsPage portal={portal} />}
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}

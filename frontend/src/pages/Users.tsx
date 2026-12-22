@@ -136,12 +136,12 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
               const Icon = ROLE_ICON[role] ?? UserCog
               return (
               <tr key={u.id} class={`h-[var(--row-h)] border-b border-line/50 last:border-0 hover:bg-hover ${u.disabled ? 'opacity-50' : ''}`}>
-                <td class="px-3 font-medium flex items-center gap-2"><UserCog size={15} class="text-ink-dim" />{u.name}{u.disabled && <span class="text-[11px] text-bad border border-bad/40 rounded px-1">disabled</span>}</td>
+                <td class="px-3 font-medium"><span class="flex items-center gap-2"><UserCog size={15} class="text-ink-dim" />{u.name}{u.disabled && <span class="text-[11px] text-bad border border-bad/40 rounded px-1">disabled</span>}</span></td>
                 <td class="px-3 text-ink-dim">{u.email || '—'}</td>
                 <td class="px-3">
                   <span class="flex items-center gap-1.5">
                     <Icon size={13} class={role === 'admin' ? 'text-accent-hi' : 'text-ink-dim'} />
-                    <select class="bg-transparent border border-line rounded px-1 h-6 text-[12px] max-w-[120px]" value={role === 'custom' ? '' : role} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) setRole(u, v as RoleId) }}>
+                    <select class="h-7 px-1.5 rounded-md bg-raised border border-line text-[12px] text-ink max-w-[120px]" value={role === 'custom' ? '' : role} onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) setRole(u, v as RoleId) }}>
                       <option value="" disabled>custom…</option>
                       {ROLE_ORDER.map(r => <option value={r}>{ROLES[r].label}</option>)}
                     </select>
