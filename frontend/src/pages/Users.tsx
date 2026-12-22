@@ -128,9 +128,9 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
           <thead><tr class="text-ink-dim text-left border-b border-line">
             <SortHeader u={su} col="name" label="User" cls="h-[var(--row-h)]" />
             <SortHeader u={su} col="email" label="Email" />
-            <th class="px-3 font-medium w-36">Role</th>
-            <th class="px-3 font-medium">Groups</th>
-            <th class="px-3 font-medium w-32 text-right">Actions</th>
+            <th class="px-3 font-medium w-36 h-[var(--row-h)]">Role</th>
+            <th class="px-3 font-medium h-[var(--row-h)]">Groups</th>
+            <th class="px-3 font-medium w-32 text-right h-[var(--row-h)]">Actions</th>
           </tr></thead>
           <tbody>
             {su.sorted.map(u => {

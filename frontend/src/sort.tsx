@@ -24,7 +24,7 @@ export function SortHeader<T>(props: { u: ReturnType<typeof useSort<T>>, col: st
   const active = u.state.key === col
   const Icon = !active ? ChevronsUpDown : u.state.dir === 1 ? ArrowUp : ArrowDown
   return (
-    <th class={`px-3 font-medium select-none cursor-pointer hover:text-ink ${props.cls ?? ''}`} onClick={() => u.toggle(col)}>
+    <th class={`px-3 font-medium select-none cursor-pointer hover:text-ink h-[var(--row-h)] ${props.cls ?? ''}`} onClick={() => u.toggle(col)}>
       <span class="inline-flex items-center gap-1">{label}<Icon size={12} class={active ? 'text-accent-hi' : 'opacity-40'} /></span>
     </th>
   )
