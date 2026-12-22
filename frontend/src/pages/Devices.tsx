@@ -7,7 +7,7 @@ import type { McClient, McDevice } from '../mcclient'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
 import { openFileSession, fmtSize, type FileEntry } from '../files'
 import { openAgentDesktop } from '../desktop'
-import { runConsole, parsePs, getServices, serviceToggle, type Svc } from '../console'
+import { runConsole, parsePs } from '../console'
 
 export interface Portal {
   client: McClient | null
@@ -137,7 +137,13 @@ export function DevicesPage(props: { portal: Portal }) {
         .then(s => { if (cancelled) s(); else { stop = s; deskStop.current = s } })
         .catch(() => portal.toast('Desktop session failed'))
     }, 150) // let the canvas mount before the viewer binds to its id
-    return () => { cancelled = true; clearTimeout(id); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
+    // ESC closes the overlay. Capture phase so it wins against the viewer's
+    // window-level key grab (otherwise ESC would just reach the remote machine).
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setDeskDev(null) }
+    }
+    window.addEventListener('keydown', esc, true)
+    return () => { cancelled = true; clearTimeout(id); window.removeEventListener('keydown', esc, true); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
   }, [deskDev])
 
   function sendPower(dev: McDevice, actiontype: number) {
@@ -238,14 +244,15 @@ export function DevicesPage(props: { portal: Portal }) {
       )}
 
       {deskDev && (
-        <div class="fixed inset-3 z-30 rounded-card border border-line bg-black overflow-hidden flex flex-col">
+        <div class="fixed z-30 rounded-card border border-line bg-black shadow-2xl flex flex-col overflow-hidden"
+          style={{ top: '8vh', left: '12vw', width: '70vw', height: '74vh', resize: 'both', minWidth: '360px', minHeight: '220px', maxWidth: '96vw', maxHeight: '92vh' }}>
           <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0">
             <MonitorPlay size={14} class="text-accent-hi" /><span class="font-medium">{deskDev.name}</span>
-            <span class="text-ink-dim text-[12px]">agent remote desktop</span>
+            <span class="text-ink-dim text-[12px]">agent remote desktop — Esc to close</span>
             <button class="ml-auto p-1 rounded hover:bg-hover" onClick={() => setDeskDev(null)}>Close</button>
           </div>
-          <div class="flex-1 min-h-0 flex items-center justify-center overflow-auto">
-            <canvas id="mc-desktop-canvas" width={1280} height={800} class="max-w-full max-h-full" />
+          <div class="flex-1 min-h-0 flex items-center justify-center">
+            <canvas id="mc-desktop-canvas" width={1280} height={800} style={{ width: '100%', height: 'auto', maxHeight: '100%', cursor: 'crosshair' }} tabIndex={0} />
           </div>
         </div>
       )}
@@ -310,20 +317,6 @@ function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
 function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void }) {
   const { dev, detail, client, toast } = props
   const [procs, setProcs] = useState<{ pid: string; user?: string; cmd: string }[] | null>(null)
-  const [svcs, setSvcs] = useState<Svc[] | null>(null)
-  const [busySvcs, setBusySvcs] = useState(false)
-  async function loadSvcs() {
-    setBusySvcs(true)
-    const list = await getServices(client, dev.id)
-    setSvcs(list)
-    if (!list.length) toast('No services reply (non-Windows agent?)')
-    setBusySvcs(false)
-  }
-  async function toggleSvc(s: Svc) {
-    const ok = await serviceToggle(client, dev.id, s)
-    toast(ok ? `${s.running ? 'Stopping' : 'Starting'} ${s.display}…` : 'Service toggle failed')
-    if (ok) setTimeout(loadSvcs, 3000)
-  }
   const [busy, setBusy] = useState(false)
   async function loadProcs() {
     setBusy(true)
@@ -340,7 +333,7 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
     toast(`Killed ${pid} — reload to refresh`)
   }
   function notify() {
-    client.send({ action: 'toast', nodeids: [dev.id], title: 'MeshCentral', msg: 'Admin notification', responseid: 'spa' })
+    client.send({ action: 'deviceaction', nodeid: dev.id, actiontype: 400, time: 5000 })
     toast('Flash notification sent')
   }
   const ids = detail?.sys?.hardware?.identifiers
@@ -369,25 +362,9 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
       <div class="flex gap-2">
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
           disabled={!dev.online || busy} onClick={loadProcs}>{busy ? 'Loading…' : 'Processes'}</button>
-        <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
-          disabled={!dev.online || busySvcs} onClick={loadSvcs}>{busySvcs ? 'Loading…' : 'Services'}</button>
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px]"
           disabled={!dev.online} onClick={notify}>Send notification</button>
       </div>
-      {svcs && (
-        <div class="grid gap-0.5 max-h-64 overflow-auto rounded-md border border-line">
-          <div class="px-2 py-1 text-[11px] uppercase tracking-wide text-ink-dim sticky top-0 bg-surface">
-            Services ({svcs.length})</div>
-          {svcs.map((s, i) => (
-            <div key={i} class="flex items-center gap-2 px-2 py-0.5 text-[12px] hover:bg-hover group">
-              <span class={`w-2 h-2 rounded-full shrink-0 ${s.running ? 'bg-ok' : 'bg-bad'}`} />
-              <span class="truncate flex-1">{s.display}</span>
-              <button class="opacity-0 group-hover:opacity-100 text-[11px] shrink-0 hover:text-accent-hi"
-                onClick={() => toggleSvc(s)}>{s.running ? 'stop' : 'start'}</button>
-            </div>
-          ))}
-        </div>
-      )}
       {procs && (
         <div class="grid gap-0.5 max-h-64 overflow-auto rounded-md border border-line">
           <div class="px-2 py-1 text-[11px] uppercase tracking-wide text-ink-dim sticky top-0 bg-surface">

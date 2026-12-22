@@ -32,5 +32,9 @@ export async function openAgentDesktop(client: McClient, nodeid: string, canvasI
   const desk = new window.CreateAgentRedirect({ send: (o: any) => client.send(o) }, canvas, location.host, cookie, rcookie, '/')
   desk.m.UseExtendedKeyFlag = true
   desk.Start(nodeid)
+  // Input grab: mouse/touch handlers bind to the canvas, key handlers to window
+  // (the module saves & later restores any pre-existing handlers — Stop() ungrabs).
+  desk.m.GrabMouseInput()
+  desk.m.GrabKeyInput()
   return () => { try { desk.Stop() } catch { /* already closed */ } }
 }
