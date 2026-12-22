@@ -12,6 +12,7 @@ export interface McDevice {
   power: number
   icon: number
   agentId: number
+  amt?: number // node.intelamt.state: 1=pre-provisioning, 2=activated (CCM bit in intelamt.flags)
 }
 
 export interface McServerInfo { name?: string; port?: number; mpsport?: number }
@@ -76,6 +77,7 @@ export function normalizeDevices(nodesByMesh: Record<string, any[]>, meshes: any
         power: n.pwr ?? 0,
         icon: n.icon ?? 0,
         agentId: n.agent?.id ?? -1,
+        amt: n.intelamt?.state ?? 0,
       })
     }
   }
