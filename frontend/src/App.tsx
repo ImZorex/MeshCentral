@@ -127,7 +127,7 @@ export function App() {
       <div class="flex-1 min-w-0">
         <header class="h-14 border-b border-line bg-surface flex items-center gap-3 px-4 sticky top-0 z-10">
           <span class="font-semibold text-[15px] md:hidden flex items-center gap-2"><Shield size={18} class="text-accent-hi" /> MeshCentral</span>
-          <span class="hidden md:block text-[15px] font-medium capitalize">{(route.split('/')[1] ?? 'dashboard').replace('-', ' ')}</span>
+          <span class="hidden md:block text-[15px] font-medium">{(()=>{ const n = NAV.find(v => route.startsWith(v.path)); return n ? n.label : 'MeshCentral' })()}</span>
           <div class="ml-auto flex items-center gap-1.5 text-ink-dim">
             <span title={connected ? 'Connected' : 'Not connected'} class={`p-1.5 ${connected ? 'text-ok' : 'text-bad'}`}>
               {connected ? <Wifi size={16} /> : <WifiOff size={16} />}
@@ -158,6 +158,7 @@ export function App() {
             {route.startsWith('/events') && <EventsPage portal={portal} users={users} />}
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}
             {route.startsWith('/downloads') && <DownloadsPage groups={groups} />}
+            {!NAV.some(n => route.startsWith(n.path)) && <div class="p-6 text-[13px] text-ink-dim">Page not found.</div>}
           </main>
         )}
       </div>
