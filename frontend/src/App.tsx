@@ -152,7 +152,7 @@ export function App() {
           <main class="p-[var(--pad-card)]">
             {route.startsWith('/devices') && <DevicesPage portal={portal} />}
             {route.startsWith('/dashboard') && <DashboardPage portal={portal} groups={groups} users={users} />}
-            {route.startsWith('/groups') && <GroupsPage portal={portal} groups={groups} devices={devices} refresh={refreshGroups} />}
+            {route.startsWith('/groups') && <GroupsPage portal={portal} groups={groups} devices={devices} users={users} refresh={refreshGroups} />}
             {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}
             {route.startsWith('/policies') && <PoliciesPage portal={portal} groups={groups} refresh={refreshGroups} />}
             {route.startsWith('/events') && <EventsPage portal={portal} users={users} />}
