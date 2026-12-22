@@ -155,7 +155,7 @@ export function App() {
             {route.startsWith('/groups') && <GroupsPage portal={portal} groups={groups} devices={devices} refresh={refreshGroups} />}
             {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}
             {route.startsWith('/policies') && <PoliciesPage portal={portal} groups={groups} refresh={refreshGroups} />}
-            {route.startsWith('/events') && <EventsPage portal={portal} />}
+            {route.startsWith('/events') && <EventsPage portal={portal} users={users} />}
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}
             {route.startsWith('/downloads') && <DownloadsPage groups={groups} />}
           </main>
