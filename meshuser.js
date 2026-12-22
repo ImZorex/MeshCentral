@@ -7465,10 +7465,26 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     function serverCommandServerConfig(command) {
-        // Load the server config.json. This is a sensitive file so care must be taken to only send to trusted administrators.
-        if (userHasSiteUpdate() && (domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.config === true))) {
-            const configFilePath = common.joinPath(parent.parent.datapath, (parent.parent.args.configfile ? parent.parent.args.configfile : 'config.json'));
-            fs.readFile(configFilePath, 'utf8', function (err, data) { obj.send({ action: 'serverconfig', data: data }); });
+        const configFilePath = common.joinPath(parent.parent.datapath, (parent.parent.args.configfile ? parent.parent.args.configfile : 'config.json'));
+        if (command.set === undefined) {
+            // Load the server config.json. This is a sensitive file so care must be taken to only send to trusted administrators.
+            if (userHasSiteUpdate() && (domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.config === true))) {
+                fs.readFile(configFilePath, 'utf8', function (err, data) { obj.send({ action: 'serverconfig', data: data }); });
+            }
+            return;
+        }
+        // Write mode (SPA server-settings page): full site-admin only, JSON-validated, previous file kept as config.json.bak
+        {
+            var ack = function (r) { if (command.responseid != null) obj.send({ action: 'serverconfig', responseid: command.responseid, result: r }); };
+            if (user.siteadmin !== SITERIGHT_ADMIN) { ack('Permission denied'); return; }
+            var parsed = null;
+            try { parsed = JSON.parse(command.set); } catch (ex) { ack('Invalid JSON: ' + ex); return; }
+            if (parsed == null || typeof parsed !== 'object') { ack('Invalid configuration'); return; }
+            fs.readFile(configFilePath, 'utf8', function (err, data) {
+                if (!err && data != null) { try { fs.writeFileSync(common.joinPath(parent.parent.datapath, 'config.json.bak'), data); } catch (ex2) { } }
+                try { fs.writeFileSync(configFilePath, JSON.stringify(parsed, null, 2)); } catch (ex3) { ack('Write failed: ' + ex3); return; }
+                ack('ok');
+            });
         }
     }
 
