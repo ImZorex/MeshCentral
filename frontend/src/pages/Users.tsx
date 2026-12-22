@@ -63,7 +63,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
       if (m.responseid !== 'spa') return
       let n = 0
       const ids = u.groupIds.length ? u.groupIds : []
-      if (ids.length === 0) { props.portal.toast(m.result === 'ok' ? `Role set (${preset.label})` : 'Role change failed'); off(); props.refresh(); return }
+      if (ids.length === 0) { props.portal.toast(m.result === 'ok' ? `Role set (${preset.label})` : 'Role change failed: ' + (m.err ?? m.result ?? 'error')); off(); props.refresh(); return }
       const offm = client.on('addmeshuser', (x: any) => {
         if (x.responseid !== 'spa-groups') return
         if (++n >= ids.length) { props.portal.toast(`Role set (${preset.label})`); off(); offm(); props.refresh() }
@@ -84,7 +84,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
 
   function remove(u: McUser) {
     if (!client) return
-    const off = client.on('deleteuser', (m: any) => { if (m.responseid === 'spa') { props.portal.toast(m.result === 'ok' ? 'User removed' : 'Delete failed'); props.refresh(); off() } })
+    const off = client.on('deleteuser', (m: any) => { if (m.responseid === 'spa') { props.portal.toast(m.result === 'ok' ? 'User removed' : 'Delete failed: ' + (m.result === 'ok' ? '' : String(m.result ?? '').replace(/^Error: */,''))); props.refresh(); off() } })
     client.send({ action: 'deleteuser', userid: u.id, responseid: 'spa' })
     setTimeout(() => off(), 8000)
     setConfirmDel(null)
