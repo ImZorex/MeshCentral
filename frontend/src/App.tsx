@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
-  LayoutDashboard, Monitor, Users, UsersRound, Route, ScrollText, Settings, Download,
+  LayoutDashboard, Monitor, Users, UsersRound, Route, ScrollText, Settings, Download, ServerIcon,
   Moon, Sun, Rows3, Rows4, Wifi, WifiOff, LogIn, Shield,
 } from 'lucide-preact'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
@@ -11,6 +11,7 @@ import { GroupsPage, type McGroup } from './pages/Groups'
 import { UsersPage, type McUser } from './pages/Users'
 import { EventsPage } from './pages/Events'
 import { SettingsPage } from './pages/Settings'
+import { ServerPage } from './pages/Server'
 import { DownloadsPage } from './pages/Downloads'
 import { PoliciesPage } from './pages/Policies'
 
@@ -22,6 +23,7 @@ const NAV = [
   { path: '/policies', label: 'Policies', icon: Route },
   { path: '/events', label: 'Events', icon: ScrollText },
   { path: '/settings', label: 'Settings', icon: Settings },
+  { path: '/server', label: 'Server', icon: ServerIcon },
   { path: '/downloads', label: 'Downloads', icon: Download },
 ]
 
@@ -37,6 +39,7 @@ export function App() {
   const [meshes, setMeshes] = useState<any[]>([])
   const [users, setUsers] = useState<McUser[]>([])
   const [serverName, setServerName] = useState('')
+  const [serverInfo, setServerInfo] = useState<any>({})
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const clientRef = useRef<McClient | null>(null)
   const gotData = useRef(false)
@@ -52,7 +55,7 @@ export function App() {
     const c = new McClient()
     clientRef.current = c
     let poll: any = 0
-    c.on('serverinfo', (m) => setServerName(m.serverinfo?.name ?? ''))
+    c.on('serverinfo', (m) => { setServerName(m.serverinfo?.name ?? ''); setServerInfo(m.serverinfo ?? {}) })
     c.on('meshes', (m) => { setMeshes(m.meshes ?? []); c.request('nodes'); c.request('users') })
     c.on('nodes', (m) => { gotData.current = true; setDevices(normalizeDevices(m.nodes ?? {}, m.meshes ?? meshesRef.current)); setConnected(true) })
     c.on('users', (m) => setUsers(normalizeUsers(m.users)))
@@ -159,6 +162,7 @@ export function App() {
             {route.startsWith('/policies') && <PoliciesPage portal={portal} groups={groups} refresh={refreshGroups} />}
             {route.startsWith('/events') && <EventsPage portal={portal} users={users} />}
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}
+            {route.startsWith('/server') && <ServerPage portal={portal} serverinfo={serverInfo} />}
             {route.startsWith('/downloads') && <DownloadsPage groups={groups} />}
             {!NAV.some(n => route.startsWith(n.path)) && <div class="p-6 text-[13px] text-ink-dim">Page not found.</div>}
           </main>
