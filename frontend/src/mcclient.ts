@@ -5,6 +5,7 @@ export interface McDevice {
   id: string
   name: string
   group: string
+  groupId: string
   os: string
   ip: string
   online: boolean
@@ -68,6 +69,7 @@ export function normalizeDevices(nodesByMesh: Record<string, any[]>, meshes: any
         id: n._id,
         name: n.name ?? n.rname ?? 'unknown',
         group: meshName(meshid),
+        groupId: meshid,
         os: n.osdesc ?? (n.agent?.id === 17 ? 'Android' : n.agent?.id === 1 ? 'Windows' : '?'),
         ip: n.ip ?? n.host ?? '',
         online: (n.conn ?? 0) === 1,
@@ -78,4 +80,20 @@ export function normalizeDevices(nodesByMesh: Record<string, any[]>, meshes: any
     }
   }
   return out.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+// {action:'users'} -> normalized (response may be a map keyed by userid OR an array)
+export function normalizeUsers(msgUsers: any): Array<{ id: string; name: string; email: string; siteadmin: number | null; disabled: boolean; groupIds: string[] }> {
+  const arr: any[] = Array.isArray(msgUsers) ? msgUsers : Object.values(msgUsers ?? {})
+  return arr
+    .filter(u => u && typeof u._id === 'string' && u._id.startsWith('user/'))
+    .map(u => ({
+      id: u._id,
+      name: u.name ?? u._id.split('/').pop(),
+      email: u.email ?? '',
+      siteadmin: typeof u.siteadmin === 'number' ? u.siteadmin : null,
+      disabled: !!u.disabled,
+      groupIds: Array.isArray(u.meshid) ? u.meshid : (typeof u.meshid === 'string' ? [u.meshid] : []),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 }

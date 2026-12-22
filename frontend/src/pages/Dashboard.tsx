@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'preact/hooks'
+import { Activity, Boxes, Server, Shield, AlertTriangle, CheckCircle2 } from 'lucide-preact'
+import type { Portal } from './Devices'
+import type { McGroup } from './Groups'
+import type { McUser } from './Users'
+
+export function DashboardPage(props: { portal: Portal; groups: McGroup[]; users: McUser[] }) {
+  const { client, devices } = props.portal
+  const [events, setEvents] = useState<any[] | null>(null)
+
+  useEffect(() => {
+    if (!client) return
+    const off = client.on('events', (m: any) => { if (m.tag === 'spa' && !m.nodeid) { setEvents((m.events ?? []).slice(0, 14)); off() } })
+    client.send({ action: 'events', tag: 'spa' })
+    setTimeout(() => off(), 8000)
+    return () => off()
+  }, [client])
+
+  const online = devices.filter(d => d.online).length
+  const admins = props.users.filter(u => u.siteadmin === 0xFFFFFFFF).length
+  const byGroup = props.groups.map(g => ({ g, devs: devices.filter(d => (d as any).groupId === g.id) }))
+
+  return (
+    <div class="grid gap-[var(--gap)]">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-[var(--gap)]">
+        <Stat icon={Activity} label="Online" value={online} tone="text-ok" />
+        <Stat icon={Boxes} label="Devices" value={devices.length} tone="text-ink" />
+        <Stat icon={Shield} label="Groups" value={props.groups.length} tone="text-accent-hi" />
+        <Stat icon={Server} label="Admins" value={admins} tone="text-ink-dim" />
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-[var(--gap)] items-start">
+        <div class="rounded-card border border-line bg-surface p-[var(--pad-card)]">
+          <div class="text-[11px] uppercase tracking-wide text-ink-dim mb-2">Per group</div>
+          {byGroup.map(({ g, devs }) => (
+            <div key={g.id} class="flex justify-between text-[13px] py-1 border-b border-line/40 last:border-0">
+              <span>{g.name}</span>
+              <span class="text-ink-dim tabular-nums">{devs.filter(d => d.online).length}/{devs.length} online</span>
+            </div>
+          ))}
+          {byGroup.length === 0 && <div class="text-[13px] text-ink-dim">No groups.</div>}
+        </div>
+
+        <div class="rounded-card border border-line bg-surface p-[var(--pad-card)]">
+          <div class="text-[11px] uppercase tracking-wide text-ink-dim mb-2">Recent server events</div>
+          {events == null && <div class="text-[13px] text-ink-dim">Loading…</div>}
+          {(events ?? []).map((e, i) => (
+            <div key={i} class="flex gap-2 items-start py-1 text-[12px] border-b border-line/40 last:border-0">
+              {e.action === 'disconnected' || e.action === 'failedaccess' || e.action === 'authfailed'
+                ? <AlertTriangle size={13} class="text-bad shrink-0 mt-0.5" />
+                : <CheckCircle2 size={13} class="text-ink-dim shrink-0 mt-0.5" />}
+              <span class="text-ink-dim flex-1">{(e.msg ?? e.action ?? '').slice(0, 110)}</span>
+              <span class="text-ink-dim/70 shrink-0">{e.time ? new Date(e.time).toLocaleTimeString() : ''}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Stat(props: { icon: any; label: string; value: number; tone: string }) {
+  const I = props.icon
+  return (
+    <div class="rounded-card border border-line bg-surface px-4 py-3 flex items-center gap-3">
+      <I size={18} class={props.tone} />
+      <div>
+        <div class="text-[11px] uppercase tracking-wide text-ink-dim">{props.label}</div>
+        <div class="text-[17px] font-semibold leading-tight">{props.value}</div>
+      </div>
+    </div>
+  )
+}
