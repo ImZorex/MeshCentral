@@ -20,13 +20,37 @@ export function runConsole(client: McClient, nodeid: string, cmd: string, quietM
       silence = setTimeout(() => { armed = false; off(); settle() }, quietMs)
     })
     const deadline = setTimeout(() => { off(); settle() }, 15000)
-    client.send({ action: 'msg', type: 'console', nodeid, value: cmd })
+    // Canonical verb (meshctrl-parity): runcommands type 4 = agent console text commands;
+    // the server stamps sessionid so console replies route back to this socket.
+    client.send({ action: 'runcommands', nodeids: [nodeid], type: 4, cmds: cmd, responseid: 'spa-console' })
   })
 }
 
 export type Proc = { pid: string; user?: string; cmd: string; mem?: number }
+export type Svc = { name: string; display: string; running: boolean }
 
 // Accepts either the JSON plist replies ({pid,name,cmd,user,mem}) or legacy text lines.
+// Services over the WORKING channel (text console): 'listservices' replies with a JSON
+// blob; start/stop ride console 'eval' (the JSON-type serviceStart/Stop replies die in
+// routing because that path lacks sessionid stamping — verified against the lab agent).
+export async function getServices(client: McClient, nodeid: string): Promise<Svc[]> {
+  const chunks = await runConsole(client, nodeid, 'listservices', 3000)
+  const txt = (chunks || []).join('')
+  const v = (() => { try { return JSON.parse(txt) } catch { return null } })()
+  if (!v) return []
+  const list: Svc[] = []
+  for (const [k, s] of Object.entries<any>(Array.isArray(v) ? Object.fromEntries(v.map((x: any, i: number) => [x.name ?? i, x])) : v))
+    list.push({ name: s?.name ?? k, display: s?.displayName ?? s?.name ?? k, running: !!s?.running })
+  return list.sort((a, b) => (b.running as any) - (a.running as any) || a.display.localeCompare(b.display))
+}
+
+export async function serviceToggle(client: McClient, nodeid: string, svc: Svc): Promise<boolean> {
+  const js = 'try{var s=require(`service-manager`).manager.getService(`' + svc.name + '`);if(!s){`nosuch`}else{if(s.running){s.stop();`stopping`}else{s.start();`starting`}}}catch(e){`err`}'
+  const chunks = await runConsole(client, nodeid, 'eval "' + js + '"', 2000)
+  const out = (chunks || []).join('')
+  return /starting|stopping/.test(out)
+}
+
 export function parsePs(chunks: any): Proc[] {
   const items: any[] = []
   for (const c of (Array.isArray(chunks) ? chunks : [chunks])) {

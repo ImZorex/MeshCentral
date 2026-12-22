@@ -7,7 +7,7 @@ import type { McClient, McDevice } from '../mcclient'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
 import { openFileSession, fmtSize, type FileEntry } from '../files'
 import { openAgentDesktop } from '../desktop'
-import { runConsole, parsePs } from '../console'
+import { runConsole, parsePs, getServices, serviceToggle, type Svc } from '../console'
 
 export interface Portal {
   client: McClient | null
@@ -310,6 +310,20 @@ function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
 function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void }) {
   const { dev, detail, client, toast } = props
   const [procs, setProcs] = useState<{ pid: string; user?: string; cmd: string }[] | null>(null)
+  const [svcs, setSvcs] = useState<Svc[] | null>(null)
+  const [busySvcs, setBusySvcs] = useState(false)
+  async function loadSvcs() {
+    setBusySvcs(true)
+    const list = await getServices(client, dev.id)
+    setSvcs(list)
+    if (!list.length) toast('No services reply (non-Windows agent?)')
+    setBusySvcs(false)
+  }
+  async function toggleSvc(s: Svc) {
+    const ok = await serviceToggle(client, dev.id, s)
+    toast(ok ? `${s.running ? 'Stopping' : 'Starting'} ${s.display}…` : 'Service toggle failed')
+    if (ok) setTimeout(loadSvcs, 3000)
+  }
   const [busy, setBusy] = useState(false)
   async function loadProcs() {
     setBusy(true)
@@ -326,7 +340,7 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
     toast(`Killed ${pid} — reload to refresh`)
   }
   function notify() {
-    client.send({ action: 'deviceaction', nodeid: dev.id, actiontype: 400, time: 5000 })
+    client.send({ action: 'toast', nodeids: [dev.id], title: 'MeshCentral', msg: 'Admin notification', responseid: 'spa' })
     toast('Flash notification sent')
   }
   const ids = detail?.sys?.hardware?.identifiers
@@ -355,9 +369,25 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
       <div class="flex gap-2">
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
           disabled={!dev.online || busy} onClick={loadProcs}>{busy ? 'Loading…' : 'Processes'}</button>
+        <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
+          disabled={!dev.online || busySvcs} onClick={loadSvcs}>{busySvcs ? 'Loading…' : 'Services'}</button>
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px]"
           disabled={!dev.online} onClick={notify}>Send notification</button>
       </div>
+      {svcs && (
+        <div class="grid gap-0.5 max-h-64 overflow-auto rounded-md border border-line">
+          <div class="px-2 py-1 text-[11px] uppercase tracking-wide text-ink-dim sticky top-0 bg-surface">
+            Services ({svcs.length})</div>
+          {svcs.map((s, i) => (
+            <div key={i} class="flex items-center gap-2 px-2 py-0.5 text-[12px] hover:bg-hover group">
+              <span class={`w-2 h-2 rounded-full shrink-0 ${s.running ? 'bg-ok' : 'bg-bad'}`} />
+              <span class="truncate flex-1">{s.display}</span>
+              <button class="opacity-0 group-hover:opacity-100 text-[11px] shrink-0 hover:text-accent-hi"
+                onClick={() => toggleSvc(s)}>{s.running ? 'stop' : 'start'}</button>
+            </div>
+          ))}
+        </div>
+      )}
       {procs && (
         <div class="grid gap-0.5 max-h-64 overflow-auto rounded-md border border-line">
           <div class="px-2 py-1 text-[11px] uppercase tracking-wide text-ink-dim sticky top-0 bg-surface">
