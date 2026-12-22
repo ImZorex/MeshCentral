@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { UserCog, UserPlus, Trash2, ShieldCheck, KeyRound, UserX, Eye, MousePointerClick } from 'lucide-preact'
 import type { Portal } from './Devices'
+import { useSort, SortHeader } from '../sort'
 import { ROLES, ROLE_ORDER, deriveRole, type RoleId } from '../roles'
 
 export interface McUser {
@@ -23,6 +24,7 @@ const ROLE_ICON: Record<string, any> = { admin: ShieldCheck, operator: MousePoin
 
 export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[]; refresh: () => void }) {
   const { client } = props.portal
+  const su = useSort(props.users, { name: (u: McUser) => u.name, email: (u: McUser) => u.email || '' }, 'name')
   const [add, setAdd] = useState<{ open: boolean; u: string; p: string; name: string; role: RoleId; groups: Record<string, boolean> }>(
     { open: false, u: '', p: '', name: '', role: 'viewer', groups: {} })
 
@@ -124,14 +126,14 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
       <div class="rounded-card border border-line bg-surface overflow-hidden">
         <table class="w-full text-[13px]">
           <thead><tr class="text-ink-dim text-left border-b border-line">
-            <th class="px-3 font-medium h-[var(--row-h)]">User</th>
-            <th class="px-3 font-medium">Email</th>
+            <SortHeader u={su} col="name" label="User" cls="h-[var(--row-h)]" />
+            <SortHeader u={su} col="email" label="Email" />
             <th class="px-3 font-medium w-36">Role</th>
             <th class="px-3 font-medium">Groups</th>
             <th class="px-3 font-medium w-32 text-right">Actions</th>
           </tr></thead>
           <tbody>
-            {props.users.map(u => {
+            {su.sorted.map(u => {
               const role = deriveRole(u.siteadmin, rightsOf(u, props.groups))
               const Icon = ROLE_ICON[role] ?? UserCog
               return (

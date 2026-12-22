@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks'
+import { useSort, SortHeader } from '../sort'
 import { Plus, Trash2, Users2 } from 'lucide-preact'
 import type { Portal } from './Devices'
 
@@ -6,6 +7,7 @@ export interface McGroup { id: string; name: string; mtype: number; users: numbe
 
 export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: any[]; refresh: () => void }) {
   const { client } = props.portal
+  const su = useSort(props.groups, { name: (g: McGroup) => g.name, devices: (g: McGroup) => g.devices, users: (g: McGroup) => g.users }, 'name')
   const [newName, setNewName] = useState('')
   const [confirmDel, setConfirmDel] = useState<McGroup | null>(null)
 
@@ -30,14 +32,14 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
       <div class="rounded-card border border-line bg-surface overflow-hidden">
         <table class="w-full text-[13px]">
           <thead><tr class="text-ink-dim text-left border-b border-line">
-            <th class="px-3 font-medium h-[var(--row-h)]">Group</th>
-            <th class="px-3 font-medium w-24">Devices</th>
-            <th class="px-3 font-medium w-24">Members</th>
+            <SortHeader u={su} col="name" label="Group" cls="h-[var(--row-h)]" />
+            <SortHeader u={su} col="devices" label="Devices" cls="w-24" />
+            <SortHeader u={su} col="users" label="Members" cls="w-24" />
             <th class="px-3 font-medium w-20"></th>
           </tr></thead>
           <tbody>
             {props.groups.length === 0 && <tr><td colspan={4} class="p-6 text-center text-ink-dim">No device groups yet.</td></tr>}
-            {props.groups.map(g => (
+            {su.sorted.map(g => (
               <tr key={g.id} class="h-[var(--row-h)] border-b border-line/50 last:border-0 hover:bg-hover">
                 <td class="px-3 font-medium"><span class="flex items-center gap-2"><Users2 size={15} class="text-accent-hi" />{g.name}</span></td>
                 <td class="px-3 tabular-nums">{props.devices.filter(d => d.groupId === g.id).length}</td>
