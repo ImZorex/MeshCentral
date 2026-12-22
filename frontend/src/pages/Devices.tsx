@@ -4,6 +4,7 @@ import {
   ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
+import { useSort, SortHeader } from '../sort'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
 import { openFileSession, fmtSize, type FileEntry } from '../files'
 import { openAgentDesktop } from '../desktop'
@@ -55,8 +56,10 @@ export function DevicesPage(props: { portal: Portal }) {
   const fileSess = useRef<any>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
 
-  const rows = useMemo(() =>
+  const filtered = useMemo(() =>
     devices.filter(d => !q || (d.name + d.group + d.os + d.ip).toLowerCase().includes(q.toLowerCase())), [q, devices])
+  const su = useSort(filtered, { name: (d: McDevice) => d.name, group: (d: McDevice) => d.group, os: (d: McDevice) => d.os, ip: (d: McDevice) => d.ip }, 'name')
+  const rows = su.sorted
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -176,10 +179,10 @@ export function DevicesPage(props: { portal: Portal }) {
         <table class="w-full text-[13px]">
           <thead>
             <tr class="text-ink-dim text-left border-b border-line">
-              <th class="px-3 font-medium h-[var(--row-h)]">Device</th>
-              <th class="px-3 font-medium">Group</th>
-              <th class="px-3 font-medium">OS</th>
-              <th class="px-3 font-medium">Address</th>
+              <SortHeader u={su} col="name" label="Device" cls="h-[var(--row-h)]" />
+              <SortHeader u={su} col="group" label="Group" />
+              <SortHeader u={su} col="os" label="OS" />
+              <SortHeader u={su} col="ip" label="Address" />
               <th class="px-3 font-medium text-right">Actions</th>
             </tr>
           </thead>
