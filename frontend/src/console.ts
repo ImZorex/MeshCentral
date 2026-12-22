@@ -11,18 +11,19 @@ export function runConsole(client: McClient, nodeid: string, cmd: string, quietM
     let silence: any = 0
     let armed = true
     const settle = () => { clearTimeout(deadline); resolve(parts.length ? parts : null) }
-    const off = client.on('msg', (m: any) => {
-      if (!armed || !m || (m.type !== 'console' && m.type !== 'ps')) return
-      // The server also echoes audit lines through this channel — not agent output:
-      if (typeof m.value === 'string' && m.value.startsWith('Processing console command')) return
-      parts.push(m.value)
+    const push = (v: any) => {
+      if (typeof v !== 'string' || v.startsWith('Processing console command')) return
+      parts.push(v)
       clearTimeout(silence)
       silence = setTimeout(() => { armed = false; off(); settle() }, quietMs)
-    })
-    const deadline = setTimeout(() => { off(); settle() }, 15000)
-    // Canonical verb (meshctrl-parity): runcommands type 4 = agent console text commands;
-    // the server stamps sessionid so console replies route back to this socket.
-    client.send({ action: 'runcommands', nodeids: [nodeid], type: 4, cmds: cmd, responseid: 'spa-console' })
+    }
+    // Two legitimate reply shapes: sessionid-routed console frames, and (with reply:true)
+    // the runcommands response carrying the output inline — both seen in this fork's mesh
+    // versions; meshctrl's proven --reply path uses the latter.
+    const off = client.on('msg', (m: any) => { if (armed && m && (m.type === 'console' || m.type === 'ps')) push(m.value) })
+    const off2 = client.on('runcommands', (m: any) => { if (armed && m && m.responseid === 'spa-console' && m.result) push(typeof m.result === 'string' ? m.result : JSON.stringify(m.result)) })
+    const deadline = setTimeout(() => { off(); off2(); settle() }, 15000)
+    client.send({ action: 'runcommands', nodeids: [nodeid], type: 4, cmds: cmd, reply: true, responseid: 'spa-console' })
   })
 }
 

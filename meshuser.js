@@ -3276,6 +3276,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                                 if (command.type == 4) {
                                     // This is an agent console command
+                                    console.log('TEMP-DEBUG runcommands type4: node=' + node._id + ' rights=' + rights + ' sessionid=' + ws.sessionId + ' responseid=' + command.responseid + ' multiServer=' + (parent.parent.multiServer != null)); // TEMP-DEBUG
 
                                     // Check we have the rights to run commands on this device, MESHRIGHT_REMOTECONTROL & MESHRIGHT_AGENTCONSOLE are needed
                                     if ((rights & 24) != 24) {
