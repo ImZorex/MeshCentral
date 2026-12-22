@@ -17,11 +17,13 @@ export function runConsole(client: McClient, nodeid: string, cmd: string, quietM
       clearTimeout(silence)
       silence = setTimeout(() => { armed = false; off(); settle() }, quietMs)
     }
-    // Two legitimate reply shapes: sessionid-routed console frames, and (with reply:true)
-    // the runcommands response carrying the output inline — both seen in this fork's mesh
-    // versions; meshctrl's proven --reply path uses the latter.
+    // Two legitimate reply shapes: sessionid-routed console frames, and the runcommands
+    // dispatch/error acks (meshuser.js stamps responseid on them). The 'OK' ack is not
+    // output — pushing it pollutes parts and breaks JSON parsing in getServices/getProcesses
+    // (meshctrl.js:2337 drops it the same way). Error results ARE surfaced: the console
+    // reply never arrives in those cases, so without this the user sees nothing at all.
     const off = client.on('msg', (m: any) => { if (armed && m && (m.type === 'console' || m.type === 'ps')) push(m.value) })
-    const off2 = client.on('runcommands', (m: any) => { if (armed && m && m.responseid === 'spa-console' && m.result) push(typeof m.result === 'string' ? m.result : JSON.stringify(m.result)) })
+    const off2 = client.on('runcommands', (m: any) => { if (armed && m && m.responseid === 'spa-console' && m.result && m.result !== 'OK') push(typeof m.result === 'string' ? m.result : JSON.stringify(m.result)) })
     const deadline = setTimeout(() => { off(); off2(); settle() }, 15000)
     client.send({ action: 'runcommands', nodeids: [nodeid], type: 4, cmds: cmd, reply: true, responseid: 'spa-console' })
   })

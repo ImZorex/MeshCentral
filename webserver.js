@@ -10687,7 +10687,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     // Route a command from a agent. domainid, nodeid and meshid are the values of the source agent.
     obj.routeAgentCommand = function (command, domainid, nodeid, meshid) {
-        if (command.type == 'console') console.log('TEMP-DEBUG routeAgentCommand console: node=' + nodeid + ' sessionid=' + command.sessionid + ' rights=' + obj.GetNodeRights((command.sessionid != null && typeof command.sessionid == 'string') ? command.sessionid.split('/').slice(0,3).join('/') : '?', meshid, nodeid) + ' found=' + (command.sessionid != null && obj.wssessions2[command.sessionid] != null)); // TEMP-DEBUG
         // Route a message.
         // If this command has a sessionid, that is the target.
         if (command.sessionid != null) {
