@@ -12,6 +12,7 @@ import { UsersPage, type McUser } from './pages/Users'
 import { EventsPage } from './pages/Events'
 import { SettingsPage } from './pages/Settings'
 import { DownloadsPage } from './pages/Downloads'
+import { PoliciesPage } from './pages/Policies'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -87,7 +88,7 @@ export function App() {
       id: m._id, name: m.name ?? m._id.split('/').pop()!, mtype: m.mtype ?? 2,
       users: users.filter(u => u.groupIds.includes(m._id)).length,
       devices: devices.filter(d => d.groupId === m._id).length,
-      links: m.links,
+      links: m.links, consent: m.consent ?? 0, flags: m.flags ?? 0, expireDevs: m.expireDevs ?? 0,
     })), [meshes, users, devices])
   // User docs carry no group field — derive membership by inverting the mesh link maps.
   const usersWithGroups = useMemo(() => users.map(u => ({
@@ -153,7 +154,7 @@ export function App() {
             {route.startsWith('/dashboard') && <DashboardPage portal={portal} groups={groups} users={users} />}
             {route.startsWith('/groups') && <GroupsPage portal={portal} groups={groups} devices={devices} refresh={refreshGroups} />}
             {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}
-            {route.startsWith('/policies') && <PoliciesStub groups={groups} />}
+            {route.startsWith('/policies') && <PoliciesPage portal={portal} groups={groups} refresh={refreshGroups} />}
             {route.startsWith('/events') && <EventsPage portal={portal} />}
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}
             {route.startsWith('/downloads') && <DownloadsPage groups={groups} />}
@@ -164,23 +165,6 @@ export function App() {
       {toastMsg && (
         <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 rounded-md border border-line bg-raised px-4 py-2 text-[13px] shadow-lg">{toastMsg}</div>
       )}
-    </div>
-  )
-}
-
-function PoliciesStub(props: { groups: McGroup[] }) {
-  return (
-    <div class="grid gap-3 max-w-2xl">
-      <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] text-[13px] text-ink-dim leading-relaxed">
-        Agent policy editing is <b class="text-ink">Phase 3d</b> of the interface revamp — it ports the legacy policy dialogs
-        (feature toggles, consent levels, KVM/terminal/file restrictions, hover cursor, screenshot intervals) onto the
-        <code class="font-mono"> createnewpolicy / editpolicy / getpolicylist</code> server actions, then maps groups to policies.
-      </div>
-      {props.groups.map(g => (
-        <div key={g.id} class="rounded-card border border-line bg-surface px-4 py-2.5 text-[13px] flex justify-between">
-          <span>{g.name}</span><span class="text-ink-dim">policy: default (read-only until 3d)</span>
-        </div>
-      ))}
     </div>
   )
 }
