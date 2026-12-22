@@ -39,7 +39,7 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
             {props.groups.length === 0 && <tr><td colspan={4} class="p-6 text-center text-ink-dim">No device groups yet.</td></tr>}
             {props.groups.map(g => (
               <tr key={g.id} class="h-[var(--row-h)] border-b border-line/50 last:border-0 hover:bg-hover">
-                <td class="px-3 font-medium flex items-center gap-2"><Users2 size={15} class="text-accent-hi" />{g.name}</td>
+                <td class="px-3 font-medium"><span class="flex items-center gap-2"><Users2 size={15} class="text-accent-hi" />{g.name}</span></td>
                 <td class="px-3 tabular-nums">{props.devices.filter(d => d.groupId === g.id).length}</td>
                 <td class="px-3 tabular-nums">{g.users}</td>
                 <td class="px-3 text-right">
