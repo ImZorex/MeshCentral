@@ -86,7 +86,7 @@ export function App() {
     .filter(m => (m.mtype ?? 2) === 2)
     .map(m => ({
       id: m._id, name: m.name ?? m._id.split('/').pop()!, mtype: m.mtype ?? 2,
-      users: users.filter(u => u.groupIds.includes(m._id)).length,
+      users: Object.keys(m.links || {}).filter(k => k.startsWith('user/')).length,
       devices: devices.filter(d => d.groupId === m._id).length,
       links: m.links, consent: m.consent ?? 0, flags: m.flags ?? 0, expireDevs: m.expireDevs ?? 0,
     })), [meshes, users, devices])
