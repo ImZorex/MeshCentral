@@ -89,7 +89,12 @@ Decisions:
 ### Phase 3 — Complete interface revamp (legacy rip-out) — LAWRENCE RULING 2026-12-22
 Goal: the SPA replaces the ENTIRE portal — not just a device list. Legacy files may be
 rewritten or **deleted** once their function is ported ("rip old legacy code, rebuild or
-port it over to new"). Order:
+port it over to new"). **Standing addendum (Lawrence 2026-12-22): when inspecting legacy
+code and a better/newer implementation approach exists, take it — do not transplant
+outmoded patterns just because they work.** (Desktop 3b: control/announce + auth layers are
+SPA-native (client.send authcookie), while the frame codec reuses MeshCentral's maintained
+agent-desktop viewer module rather than a vendored copy; a native canvas/WebCodecs viewer
+is logged as a later modernization candidate.)
 - 3a **Portal shell — SHIPPED (this PR)**: sidebar + hash router; pages Dashboard, Devices
   (list/detail/power/terminal/files), Device groups (real CRUD), Users (list/create/delete/
   reset-2FA), Events (server audit trail), Settings (live login-policy + server info),
