@@ -93,7 +93,7 @@ export function App() {
       id: m._id, name: m.name ?? m._id.split('/').pop()!, mtype: m.mtype ?? 2,
       users: Object.keys(m.links || {}).filter(k => k.startsWith('user/')).length,
       devices: devices.filter(d => d.groupId === m._id).length,
-      links: m.links, consent: m.consent ?? 0, flags: m.flags ?? 0, expireDevs: m.expireDevs ?? 0,
+      links: m.links, consent: m.consent ?? 0, flags: m.flags ?? 0, expireDevs: m.expireDevs ?? 0, amt: m.amt,
     })), [meshes, users, devices])
   // User docs carry no group field — derive membership by inverting the mesh link maps.
   const usersWithGroups = useMemo(() => users.map(u => ({
