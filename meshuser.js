@@ -661,6 +661,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 serverinfo.preConfiguredScripts = r;
             }
             
+            if (serverinfo.name == null || serverinfo.name === 'un-configured') {
+                // Self-signed dev certs ship CN 'un-configured'; the host header we are actually answering is truthful (webserver.js GetServerName precedent)
+                const hn = (req.headers != null && typeof req.headers.host == 'string') ? req.headers.host.split(':')[0] : null;
+                if (hn != null) serverinfo.name = hn;
+            }
             if (domain.maxdeviceview != null) { serverinfo.maxdeviceview = domain.maxdeviceview; } // Maximum number of devices a user can view at any given time
 
             // Send server information
@@ -3857,7 +3862,6 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if ((idtype != 'puser') && (idtype != 'user') && (idtype != 'mesh') && (idtype != 'node')) return;
 
                     if (idtype == 'node') {
-                        // Get the node and the rights for this node
                         parent.GetNodeWithRights(domain, user, command.id, function (node, rights, visible) {
                             if ((rights & MESHRIGHT_SETNOTES) != 0) {
                                 // Set the id's notes

@@ -100,7 +100,7 @@ export function ServerPage(props: { portal: Portal; serverinfo: any }) {
 
       <Card title="General" icon={<SlidersHorizontal size={14} class="text-accent-hi" />}>
         <div class="grid grid-cols-2 gap-x-4 gap-y-2">
-          <Field label="Server name"><input class={inp} value={sName} onInput={(e) => setSName((e.target as HTMLInputElement).value)} /></Field>
+          <Field label="Server display name (emails; header shows cert name)"><input class={inp} value={sName} onInput={(e) => setSName((e.target as HTMLInputElement).value)} /></Field>
           <Field label="Allow new account creation">
             <div class="pt-1"><Toggle on={sNewAcc} set={setSNewAcc} /></div>
           </Field>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X,
+  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
@@ -194,7 +194,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
                 <td class="px-3">
                   <span class="flex items-center gap-2.5">
                     <span class={`w-2 h-2 rounded-full shrink-0 ${d.online ? 'bg-ok' : 'bg-bad'}`} />
-                    <span class="flex items-center gap-2"><span class="text-ink-dim">{(() => { const I = iconFor(d); return <I size={16} /> })()}</span><span class="font-medium">{d.name}</span></span>
+                    <span class="flex items-center gap-2"><span class="text-ink-dim">{(() => { const I = iconFor(d); return <I size={16} /> })()}</span><span class="font-medium">{d.name}</span>{d.amt ? <span class={"text-[9px] px-1 py-px rounded border font-medium " + (d.amt === 2 ? 'text-accent-hi border-accent/40' : 'text-warn border-warn/40')} title={d.amt === 2 ? 'Intel AMT: activated' : 'Intel AMT: pre-provisioning'}>AMT</span> : null}</span>
                   </span>
                 </td>
                 <td class="px-3 text-ink-dim">{d.group}</td>
@@ -332,6 +332,13 @@ function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
 function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void; groups?: { id: string; name: string }[] }) {
   const { dev, detail, client, toast } = props
   const [shares, setShares] = useState<any[] | null>(null)
+  const [notes, setNotes] = useState('')
+  function saveNotes() { client?.send({ action: 'setNotes', id: dev.id, notes }) }
+  function delDevice() {
+    const off = client.on('removedevices', () => { toast('Device removed'); off() })
+    client.send({ action: 'removedevices', nodeids: [dev.id] })
+    setTimeout(() => off(), 6000)
+  }
   const [gName, setGName] = useState('')
   const [gMins, setGMins] = useState(60)
   const [gProto, setGProto] = useState<number>(2) // 1 terminal, 2 desktop, 4 files
@@ -339,8 +346,10 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
   useEffect(() => {
     if (!client) return
     const off = client.on('deviceShares', (m: any) => { if (m.nodeid === dev.id) setShares(m.deviceShares ?? []) })
+    const offN = client.on('getNotes', (m: any) => { if (m.id === dev.id && typeof m.notes === 'string') setNotes(m.notes) })
     client.send({ action: 'deviceShares', nodeid: dev.id })
-    return () => off()
+    client.send({ action: 'getNotes', id: dev.id })
+    return () => { off(); offN() }
   }, [client, dev.id])
   function createShare() {
     if (!gName.trim() || gProto === 0) return
@@ -453,6 +462,21 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
           <button disabled={!gName.trim() || gProto === 0} onClick={createShare}
             class="h-7 px-2.5 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium">Create link</button>
         </div>
+      </div>
+      <div class="grid gap-2 border-t border-line pt-3">
+        <div class="text-[11px] uppercase tracking-wide text-ink-dim">Notes</div>
+        <textarea value={notes} placeholder="Device notes…"
+          onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)}
+          onBlur={saveNotes}
+          class="w-full h-16 p-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent resize-y" />
+      </div>
+      <div class="flex items-center gap-2 border-t border-line pt-3">
+        <button disabled={!dev.online} title="Uninstall the agent from this device (dangerous)"
+          onClick={() => { if (window.confirm('Uninstall MeshCentral agent from ' + dev.name + '?')) client?.send({ action: 'uninstallagent', nodeids: [dev.id] }) }}
+          class="h-7 px-2.5 rounded-md border border-line text-[12px] text-ink-dim hover:text-bad hover:border-bad disabled:opacity-40">Uninstall agent</button>
+        <button title="Remove this device from the server"
+          onClick={() => { if (window.confirm('Delete device ' + dev.name + ' from MeshCentral? An online agent will re-register.')) delDevice() }}
+          class="h-7 px-2.5 rounded-md border border-bad/50 text-[12px] text-bad hover:bg-bad/10"><Trash2 size={12} class="inline -mt-px" /> Delete device</button>
       </div>
       <div class="flex gap-2">
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
