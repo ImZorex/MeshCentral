@@ -232,10 +232,15 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
           <div ref={(el: any) => { if (el) { el.style.left = powerMenuPosRef.current.x + 'px'; el.style.top = powerMenuPosRef.current.y + 'px' } }}
             class="absolute rounded-card border border-line bg-surface shadow-lg py-1 text-[13px] min-w-[11rem]" onClick={(ev) => ev.stopPropagation()}>
             <div class="px-3 py-1.5 text-[11px] uppercase tracking-wide text-ink-dim">{powerMenuFor.name}</div>
-            <PowerItem label="Sleep" icon={MoonStar} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 4, label: 'Sleep' }); setPowerMenuFor(null) }} />
-            <PowerItem label="Restart" icon={RotateCcw} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 8, label: 'Restart' }); setPowerMenuFor(null) }} />
-            <PowerItem label="Reset (hard)" icon={Power} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 3, label: 'Reset (hard)' }); setPowerMenuFor(null) }} />
-            <PowerItem label="Power off" icon={OctagonX} danger onClick={() => { setPendingPower({ dev: powerMenuFor, type: 2, label: 'Power off' }); setPowerMenuFor(null) }} />
+            <PowerItem label="Sleep" icon={MoonStar} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 4, label: 'sleep' }); setPowerMenuFor(null) }} />
+            <PowerItem label="Restart / Reset" icon={RotateCcw} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 3, label: 'reset' }); setPowerMenuFor(null) }} />
+            <PowerItem label="Power off" icon={OctagonX} danger onClick={() => { setPendingPower({ dev: powerMenuFor, type: 2, label: 'power off' }); setPowerMenuFor(null) }} />
+            {powerMenuFor.amt === 2 && <>
+              <div class="mx-3 my-1 border-t border-line/50" />
+              <div class="px-3 py-0.5 text-[10px] uppercase tracking-wide text-ink-dim">Intel AMT</div>
+              <PowerItem label="Wake (AMT)" icon={Power} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 302, label: 'wake (AMT)' }); setPowerMenuFor(null) }} />
+              <PowerItem label="Boot to BIOS (AMT)" icon={RotateCcw} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 311, label: 'boot to BIOS' }); setPowerMenuFor(null) }} />
+            </>}
           </div>
         </div>
       )}
@@ -402,9 +407,20 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
     await runConsole(client, dev.id, `kill ${pid}`, 1500)
     toast(`Killed ${pid} — reload to refresh`)
   }
-  function notify() {
-    client.send({ action: 'deviceaction', nodeid: dev.id, actiontype: 400, time: 5000 })
-    toast('Flash notification sent')
+  const [msgBox, setMsgBox] = useState(false)
+  const [mTitle, setMTitle] = useState('MeshCentral')
+  const [mText, setMText] = useState('')
+  const [mStyle, setMStyle] = useState<'toast' | 'messagebox'>('toast')
+  function sendMsg() {
+    if (!mText.trim()) return
+    let offToast: () => void = () => {}; let offMsg: () => void = () => {}
+    const done = (res: any) => { toast(/ok/i.test(String(res ?? 'ok')) ? 'Message delivered to ' + dev.name : 'Message: ' + res); offToast(); offMsg() }
+    offToast = client.on('toast', (m: any) => { if (m.responseid === 'spa-msg') done(m.result) })
+    offMsg = client.on('msg', (m: any) => { if (m.responseid === 'spa-msg') done(m.result) })
+    if (mStyle === 'toast') client.send({ action: 'toast', nodeids: [dev.id], title: mTitle, msg: mText, responseid: 'spa-msg' })
+    else client.send({ action: 'msg', type: 'messagebox', nodeid: dev.id, title: mTitle, msg: mText, timeout: 0, responseid: 'spa-msg' })
+    setTimeout(() => { offToast(); offMsg(); setMsgBox(false) }, 6000)
+    if (mStyle === 'toast') setMsgBox(false)
   }
   const ids = detail?.sys?.hardware?.identifiers
   const net = detail?.net
@@ -482,8 +498,26 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
           disabled={!dev.online || busy} onClick={loadProcs}>{busy ? 'Loading…' : 'Processes'}</button>
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px]"
-          disabled={!dev.online} onClick={notify}>Send notification</button>
+          disabled={!dev.online} onClick={() => setMsgBox(true)}>Send message…</button>
       </div>
+      {msgBox && (
+        <div class="fixed inset-0 z-30 bg-black/40 flex items-center justify-center" onClick={() => setMsgBox(false)}>
+          <div class="rounded-card border border-line bg-surface p-5 w-[26rem] grid gap-3" onClick={(e) => e.stopPropagation()}>
+            <div class="font-semibold text-[14px]">Message to {dev.name}</div>
+            <select class="h-8 px-2 rounded-md bg-raised border border-line text-[12px] text-ink" value={mStyle}
+              onInput={(e) => setMStyle((e.target as HTMLSelectElement).value as any)}>
+              <option value="toast">Toast notification (auto-dismiss)</option>
+              <option value="messagebox">Message box (until dismissed)</option>
+            </select>
+            <input class="h-8 px-2.5 rounded-md bg-raised border border-line text-[13px]" value={mTitle} onInput={(e) => setMTitle((e.target as HTMLInputElement).value)} placeholder="Title" />
+            <textarea class="h-20 p-2 rounded-md bg-raised border border-line text-[13px]" value={mText} onInput={(e) => setMText((e.target as HTMLTextAreaElement).value)} placeholder="Message shown on the device…" />
+            <div class="flex justify-end gap-2">
+              <button onClick={() => setMsgBox(false)} class="h-8 px-3 rounded-md border border-line text-[13px] hover:bg-hover">Cancel</button>
+              <button disabled={!mText.trim()} onClick={sendMsg} class="h-8 px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[13px] font-medium">Send</button>
+            </div>
+          </div>
+        </div>
+      )}
       {procs && (
         <div class="grid gap-0.5 max-h-64 overflow-auto rounded-md border border-line">
           <div class="px-2 py-1 text-[11px] uppercase tracking-wide text-ink-dim sticky top-0 bg-surface">
