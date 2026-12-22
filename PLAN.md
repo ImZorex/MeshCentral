@@ -86,13 +86,30 @@ Decisions:
 - Structured logging + optional OpenTelemetry traces; audit log UI
 - Session/cookie hardening defaults (Secure, SameSite, idle timeout policy)
 
-### Phase 3 — New frontend (the big one)
-- SPA skeleton: auth, device list, group tree — talking to existing WS/REST endpoints
-- Feature screens in priority order: dashboard+search → device detail → remote desktop
-  launcher (embed xterm/noVNC/RDP components) → files → AMT console → users/permissions →
-  events/audit → plugin settings
-- Dark mode, keyboard palette (Cmd-K), responsive/mobile, i18n via formatjs
-- Parity gate: every old-UI feature verified, then flip default3/old UI behind config flag
+### Phase 3 — Complete interface revamp (legacy rip-out) — LAWRENCE RULING 2026-12-22
+Goal: the SPA replaces the ENTIRE portal — not just a device list. Legacy files may be
+rewritten or **deleted** once their function is ported ("rip old legacy code, rebuild or
+port it over to new"). Order:
+- 3a **Portal shell — SHIPPED (this PR)**: sidebar + hash router; pages Dashboard, Devices
+  (list/detail/power/terminal/files), Device groups (real CRUD), Users (list/create/delete/
+  reset-2FA), Events (server audit trail), Settings (live login-policy + server info),
+  Downloads (verified artifact links). Wire vocabulary: `users`, `createmesh`, `editmesh`,
+  `deletemesh`, `adduser`, `edituser`, `deleteuser`, `events` (all live-verified via meshctrl).
+- 3b Device actions expansion: desktop viewer launcher, processes/services, notifications,
+  device sharing links, agent plugins per device, error-log indexing
+- 3c Users deep: per-user permissions (siteadmin bits editor), consent flags, login tokens,
+  sessions view (`listusersessions`), invite links (`generateinvitelink`)
+- 3d Policies: full agent-policy editor (createnewpolicy/editpolicy/getpolicylist) + group
+  mapping; AMT policies (meshamtpolicy)
+- 3e Groups deep: membership editors (addmeshuser/removemeshuser), group toast/message,
+  device move (movetodevicegroup)
+- 3f Server settings editor: config domains (safe-subset form + JSON view for siteadmins),
+  certificates, SMTP, plugins install/remove, AMT CIRA profiles, Intel AMT scan actions
+- 3g Sharing/messenger/one-time links pages; terms page
+- 3h **Rip-out gate**: delete views/default*.handlebars + default-mobile + login* + legacy
+  public JS once 3a–3g verified at parity; keep only tunnel payload viewers (xterm, desktop
+  canvas, IDER/mstsc bridges) as embeds. `views/` shrinks to error404/message.
+- Dark mode default, Cmd-K palette, density toggle, i18n via translate.json pipeline (all pages)
 
 ### Phase 4 — User-friendliness features
 - Onboarding: sample device group + guided "add your first device" with copy-paste install cmds

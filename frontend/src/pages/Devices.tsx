@@ -1,0 +1,317 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import {
+  Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files,
+  ChevronRight, MoonStar, RotateCcw, OctagonX,
+} from 'lucide-preact'
+import type { McClient, McDevice } from '../mcclient'
+import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
+import { openFileSession, fmtSize, type FileEntry } from '../files'
+
+export interface Portal {
+  client: McClient | null
+  devices: McDevice[]
+  connected: boolean
+  toast: (s: string) => void
+}
+
+const iconFor = (d: McDevice) =>
+  d.agentId === 17 ? Smartphone : (d.icon === 1 ? Server : d.icon === 2 ? Laptop : Monitor)
+
+export function DevicesPage(props: { portal: Portal }) {
+  const { portal } = props
+  const { client, devices } = portal
+  const [q, setQ] = useState('')
+  const [selected, setSelected] = useState<McDevice | null>(null)
+  const [details, setDetails] = useState<Record<string, any>>({})
+  const [powerMenuFor, setPowerMenuFor] = useState<McDevice | null>(null)
+  const powerMenuPosRef = useRef({ x: 0, y: 0 })
+  const [pendingPower, setPendingPower] = useState<{ dev: McDevice, type: number, label: string } | null>(null)
+  const [termDev, setTermDev] = useState<McDevice | null>(null)
+  const termHolder = useRef<HTMLDivElement | null>(null)
+  const termHandle = useRef<TerminalHandle | null>(null)
+  const [filesDev, setFilesDev] = useState<McDevice | null>(null)
+  const [fileList, setFileList] = useState<FileEntry[] | null>(null)
+  const [filePath, setFilePath] = useState<string[]>([])
+  const [fileBusy, setFileBusy] = useState<string | null>(null)
+  const fileSess = useRef<any>(null)
+  const searchRef = useRef<HTMLInputElement | null>(null)
+
+  const rows = useMemo(() =>
+    devices.filter(d => !q || (d.name + d.group + d.os + d.ip).toLowerCase().includes(q.toLowerCase())), [q, devices])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
+      if (e.key === 'Escape') { if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [termDev, filesDev])
+
+  useEffect(() => {
+    if (!selected || !client) return
+    client.request('getsysinfo', { nodeid: selected.id })
+    client.request('getnetworkinfo', { nodeid: selected.id })
+    client.request('lastconnect', { nodeid: selected.id })
+    client.request('events', { nodeid: selected.id })
+  }, [selected?.id])
+
+  useEffect(() => {
+    if (!client) return
+    const merge = (nodeid: string, patchObj: any) =>
+      setDetails(ds => ({ ...ds, [nodeid]: { ...(ds[nodeid] || {}), ...patchObj } }))
+    const offs = [
+      client.on('getsysinfo', (m) => { if (m.nodeid) merge(m.nodeid, { sys: m.sysinfo ?? (m.hardware || m.os ? m : null) }) }),
+      client.on('getnetworkinfo', (m) => { if (m.nodeid) merge(m.nodeid, { net: m.netif2 ?? null }) }),
+      client.on('lastconnect', (m) => { if (m.nodeid) merge(m.nodeid, { last: { time: m.time, addr: m.addr } }) }),
+      client.on('events', (m: any) => { if (m.nodeid) merge(m.nodeid, { events: (m.events ?? []).slice(0, 8) }) }),
+    ]
+    return () => { offs.forEach(o => o()) }
+  }, [client])
+
+  useEffect(() => {
+    if (!filesDev || !client) return
+    const sess = openFileSession(client, filesDev.id)
+    fileSess.current = sess
+    setFileList(null); setFilePath([])
+    sess.ready().then(async () => {
+      const r = await sess.ls('/')
+      setFileList(r.files || []); setFilePath([''])
+    }).catch(() => portal.toast('File session failed'))
+    return () => { sess.close(); fileSess.current = null }
+  }, [filesDev])
+
+  async function navFiles(path: string[]) {
+    if (!fileSess.current) return
+    setFileBusy('listing')
+    try {
+      const joined = '/' + path.filter(Boolean).join('/')
+      const r = await fileSess.current.ls(joined)
+      setFileList(r.files || []); setFilePath(path.length ? path : [''])
+    } catch { portal.toast('Cannot open folder') }
+    setFileBusy(null)
+  }
+
+  async function downloadFile(f: FileEntry) {
+    if (!fileSess.current) return
+    const path = '/' + filePath.filter(Boolean).join('/') + '/' + f.n
+    setFileBusy('download ' + f.n)
+    try {
+      const blob = await fileSess.current.download(path, (got: number, total: number) => { if (total) setFileBusy(`download ${f.n} (${Math.round(got * 100 / total)}%)`) })
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.n; a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+      portal.toast('Downloaded ' + f.n)
+    } catch { portal.toast('Download failed') }
+    setFileBusy(null)
+  }
+
+  async function deleteFile(f: FileEntry) {
+    if (!fileSess.current) return
+    try { await fileSess.current.rm('/' + filePath.filter(Boolean).join('/'), f.n); navFiles(filePath); portal.toast('Deleted ' + f.n) } catch { portal.toast('Delete failed') }
+  }
+
+  useEffect(() => {
+    if (!termDev || !termHolder.current || !client) return
+    const announce = (nid: string, rurl: string) => client.send({ action: 'msg', type: 'tunnel', nodeid: nid, value: rurl, usage: 1 })
+    termHandle.current = openAgentTerminal(termHolder.current, {
+      nodeid: termDev.id, protocol: protocolForDevice(termDev.agentId),
+      getAuthCookies: (cb) => {
+        const off = client.on('authcookie', (m) => { cb(m.cookie, m.rcookie); off() })
+        setTimeout(() => off(), 8000)
+        client.send({ action: 'authcookie', nodeid: termDev.id })
+      }
+    }, announce, (s) => { if (s.startsWith('closed') || s === 'error') portal.toast('Terminal session ended') })
+    return () => { termHandle.current?.dispose(); termHandle.current = null }
+  }, [termDev])
+
+  function sendPower(dev: McDevice, actiontype: number) {
+    if (!client) return
+    const off = client.on('poweraction', (m) => { if (m.responseid === 'power') { portal.toast(m.result === 'ok' ? 'Power command delivered to ' + dev.name : 'Power command failed'); setTimeout(() => portal.toast(''), 4000); off() } })
+    client.send({ action: 'poweraction', nodeids: [dev.id], actiontype, responseid: 'power' })
+    setPendingPower(null)
+  }
+
+  return (
+    <div class="grid gap-[var(--gap)]">
+      <div class="max-w-md relative">
+        <input ref={searchRef} value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)}
+          placeholder="Search devices, groups, OS, IP…  (⌘K)"
+          class="w-full h-[var(--input-h)] pl-3 pr-3 rounded-md bg-raised border border-line text-[13px] placeholder:text-ink-dim focus:outline-none focus:border-accent" />
+      </div>
+
+      <div class="rounded-card border border-line bg-surface overflow-hidden">
+        <table class="w-full text-[13px]">
+          <thead>
+            <tr class="text-ink-dim text-left border-b border-line">
+              <th class="px-3 font-medium h-[var(--row-h)]">Device</th>
+              <th class="px-3 font-medium">Group</th>
+              <th class="px-3 font-medium">OS</th>
+              <th class="px-3 font-medium">Address</th>
+              <th class="px-3 font-medium text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && <tr><td colspan={5} class="px-3 text-center text-ink-dim py-8">No devices match.</td></tr>}
+            {rows.map(d => (
+              <tr key={d.id} onClick={() => setSelected(d)}
+                class={`h-[var(--row-h)] border-b border-line/50 last:border-0 cursor-pointer ${selected?.id === d.id ? 'bg-hover' : 'hover:bg-hover'} transition-colors`}>
+                <td class="px-3">
+                  <span class="flex items-center gap-2.5">
+                    <span class={`w-2 h-2 rounded-full shrink-0 ${d.online ? 'bg-ok' : 'bg-bad'}`} />
+                    <span class="flex items-center gap-2"><span class="text-ink-dim">{(() => { const I = iconFor(d); return <I size={16} /> })()}</span><span class="font-medium">{d.name}</span></span>
+                  </span>
+                </td>
+                <td class="px-3 text-ink-dim">{d.group}</td>
+                <td class="px-3 text-ink-dim">{d.os}</td>
+                <td class="px-3 text-ink-dim font-mono text-[12px]">{d.ip}</td>
+                <td class="px-3">
+                  <span class="flex justify-end gap-1 text-ink-dim">
+                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Power"
+                      onClick={(ev) => { ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect()
+                        powerMenuPosRef.current = { x: Math.min(r.right - 176, window.innerWidth - 200), y: r.bottom + 6 }
+                        setPowerMenuFor(d) }}><Power size={15} /></button>
+                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Terminal"
+                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setTermDev(d) }}><Terminal size={15} /></button>
+                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Files"
+                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setFilesDev(d) }}><Files size={15} /></button>
+                    <ChevronRight size={15} />
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {selected && (
+        <div class="rounded-card border border-line bg-surface p-[var(--pad-card)]">
+          <DetailPane dev={selected} detail={details[selected.id]} />
+        </div>
+      )}
+
+      {powerMenuFor && (
+        <div class="fixed inset-0 z-20" onClick={() => setPowerMenuFor(null)}>
+          <div ref={(el: any) => { if (el) { el.style.left = powerMenuPosRef.current.x + 'px'; el.style.top = powerMenuPosRef.current.y + 'px' } }}
+            class="absolute rounded-card border border-line bg-surface shadow-lg py-1 text-[13px] min-w-[11rem]" onClick={(ev) => ev.stopPropagation()}>
+            <div class="px-3 py-1.5 text-[11px] uppercase tracking-wide text-ink-dim">{powerMenuFor.name}</div>
+            <PowerItem label="Sleep" icon={MoonStar} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 4, label: 'Sleep' }); setPowerMenuFor(null) }} />
+            <PowerItem label="Restart" icon={RotateCcw} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 8, label: 'Restart' }); setPowerMenuFor(null) }} />
+            <PowerItem label="Reset (hard)" icon={Power} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 3, label: 'Reset (hard)' }); setPowerMenuFor(null) }} />
+            <PowerItem label="Power off" icon={OctagonX} danger onClick={() => { setPendingPower({ dev: powerMenuFor, type: 2, label: 'Power off' }); setPowerMenuFor(null) }} />
+          </div>
+        </div>
+      )}
+
+      {pendingPower && (
+        <div class="fixed inset-0 z-30 bg-black/40 flex items-center justify-center" onClick={() => setPendingPower(null)}>
+          <div class="rounded-card border border-line bg-surface p-5 max-w-sm grid gap-3" onClick={(ev) => ev.stopPropagation()}>
+            <div class="flex items-center gap-2 font-semibold text-[14px]"><Power size={16} class="text-warn" /> Confirm {pendingPower.label}</div>
+            <p class="text-[13px] text-ink-dim leading-relaxed">
+              Send <b class="text-ink">{pendingPower.label}</b> to <b class="text-ink">{pendingPower.dev.name}</b>?
+              {!pendingPower.dev.online && ' This device is offline — the command may be dropped.'}
+            </p>
+            <div class="flex justify-end gap-2">
+              <button onClick={() => setPendingPower(null)} class="h-[var(--input-h)] px-3 rounded-md border border-line text-[13px] hover:bg-hover">Cancel</button>
+              <button onClick={() => sendPower(pendingPower.dev, pendingPower.type)}
+                class={`h-[var(--input-h)] px-3 rounded-md text-[13px] font-medium text-white ${pendingPower.type === 2 ? 'bg-bad hover:opacity-90' : 'bg-accent hover:bg-accent-hi'}`}>{pendingPower.label}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {termDev && (
+        <div class="fixed inset-3 z-30 rounded-card border border-line bg-surface overflow-hidden flex flex-col">
+          <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0">
+            <Terminal size={14} class="text-accent-hi" /><span class="font-medium">{termDev.name}</span>
+            <span class="text-ink-dim text-[12px]">agent terminal</span>
+            <button class="ml-auto p-1 rounded hover:bg-hover" onClick={() => setTermDev(null)}>Close</button>
+          </div>
+          <div ref={termHolder} class="flex-1 min-h-0" />
+        </div>
+      )}
+
+      {filesDev && (
+        <div class="fixed inset-3 z-30 rounded-card border border-line bg-surface overflow-hidden flex flex-col">
+          <div class="h-10 px-3 flex items-center gap-1 border-b border-line bg-raised text-[13px] shrink-0">
+            <Files size={14} class="text-accent-hi mr-1" /><span class="font-medium mr-2">{filesDev.name}</span>
+            <button class="px-1.5 rounded hover:bg-hover" onClick={() => { if (filePath.length > 1) navFiles(filePath.slice(0, -1)) }}>:..</button>
+            {filePath.map((seg, i) => (
+              <span class="flex items-center"><span class="text-ink-dim">/</span>
+                <button class="px-1 rounded hover:bg-hover text-ink-soft" onClick={() => navFiles(filePath.slice(0, i + 1))}>{seg || 'root'}</button></span>
+            ))}
+            {fileBusy && <span class="ml-3 text-accent-hi text-[12px]">{fileBusy}</span>}
+            <button class="ml-auto p-1 rounded hover:bg-hover" onClick={() => setFilesDev(null)}>Close</button>
+          </div>
+          <div class="flex-1 overflow-auto">
+            {!fileList && <div class="p-4 text-ink-dim text-[13px]">Opening file session…</div>}
+            {fileList && fileList.length > 0 && (
+              <table class="w-full text-[13px]">
+                <tbody>
+                  {fileList.map(f => (
+                    <tr class="border-b border-line/50 last:border-0 hover:bg-hover">
+                      <td class="px-3 py-1.5 cursor-pointer" onClick={() => f.d && navFiles([...filePath, f.n])}>
+                        <span class="flex items-center gap-2"><Boxes size={14} class={f.d ? 'text-accent-hi' : 'text-ink-dim'} /><span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
+                      </td>
+                      <td class="px-3 py-1.5 text-right text-ink-dim tabular-nums">{f.s != null ? fmtSize(f.s) : ''}</td>
+                      <td class="px-3 py-1.5 text-right">
+                        {!f.d && <button class="text-ink-soft mr-2 hover:text-ink" onClick={() => downloadFile(f)}>Download</button>}
+                        <button class="text-bad hover:opacity-80" onClick={() => deleteFile(f)}>Delete</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PowerItem(props: { label: string; icon: any; danger?: boolean; onClick: () => void }) {
+  const I = props.icon
+  return <button onClick={props.onClick} class={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left hover:bg-hover ${props.danger ? 'text-bad' : ''}`}><I size={14} /> {props.label}</button>
+}
+
+function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
+
+function DetailPane(props: { dev: McDevice; detail?: any }) {
+  const { dev, detail } = props
+  const ids = detail?.sys?.hardware?.identifiers
+  const net = detail?.net
+  return (
+    <div class="grid gap-3 text-[13px]">
+      <div class="flex items-center gap-2">
+        <span class={`w-2 h-2 rounded-full ${dev.online ? 'bg-ok' : 'bg-bad'}`} />
+        <h2 class="font-semibold text-[14px]">{dev.name}</h2>
+      </div>
+      <div class="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1">
+        <span class="text-ink-dim">Group</span><span>{dev.group}</span>
+        <span class="text-ink-dim">OS</span><span>{dev.os}</span>
+        <span class="text-ink-dim">IP</span><span class="font-mono text-[12px]">{dev.ip}</span>
+        {ids?.cpu_name && <><span class="text-ink-dim">CPU</span><span>{ids.cpu_name}</span></>}
+        {detail?.last && <><span class="text-ink-dim">Last seen</span><span>{fmtTime(detail.last.time)}</span></>}
+      </div>
+      {net && (
+        <div class="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1">
+          {Object.entries(net).slice(0, 4).map(([name, addrs]: [string, any]) => {
+            const a = Array.isArray(addrs) ? addrs.find((x: any) => x.family === 'IPv4' && x.address !== '127.0.0.1') ?? addrs[0] : null
+            return <span key={name} class="contents"><span class="text-ink-dim">{name}</span><span class="font-mono text-[12px]">{a?.address ?? '—'}</span></span>
+          })}
+        </div>
+      )}
+      {detail?.events?.length > 0 && (
+        <div class="grid gap-1">
+          <div class="text-[11px] uppercase tracking-wide text-ink-dim">Recent events</div>
+          {detail.events.map((e: any, i: number) => (
+            <div key={i} class="flex gap-2 py-0.5 text-[12px]">
+              <span class={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${e.action === 'disconnected' ? 'bg-bad' : e.action === 'connected' ? 'bg-ok' : 'bg-ink-dim'}`} />
+              <span class="text-ink-dim">{(e.msg ?? e.action ?? '').slice(0, 90)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
