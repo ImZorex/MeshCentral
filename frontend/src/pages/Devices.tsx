@@ -331,6 +331,44 @@ function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
 
 function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void; groups?: { id: string; name: string }[] }) {
   const { dev, detail, client, toast } = props
+  const [shares, setShares] = useState<any[] | null>(null)
+  const [gName, setGName] = useState('')
+  const [gMins, setGMins] = useState(60)
+  const [gProto, setGProto] = useState<number>(2) // 1 terminal, 2 desktop, 4 files
+  function toggleProto(bit: number) { setGProto(p => (p & bit) ? p & ~bit : p | bit) }
+  useEffect(() => {
+    if (!client) return
+    const off = client.on('deviceShares', (m: any) => { if (m.nodeid === dev.id) setShares(m.deviceShares ?? []) })
+    client.send({ action: 'deviceShares', nodeid: dev.id })
+    return () => off()
+  }, [client, dev.id])
+  function createShare() {
+    if (!gName.trim() || gProto === 0) return
+    const off = client.on('createDeviceShareLink', (m: any) => {
+      if (m.responseid === 'spa-share') {
+        if (m.result === 'ok' || m.url) { toast('Share link created'); client.send({ action: 'deviceShares', nodeid: dev.id }) }
+        else toast('Share failed: ' + (m.result ?? ''))
+        off()
+      }
+    })
+    client.send({ action: 'createDeviceShareLink', nodeid: dev.id, guestname: gName.trim(), expire: gMins, p: gProto, consent: 0, responseid: 'spa-share' })
+    setTimeout(() => off(), 8000)
+  }
+  function deleteShare(publicid: string) {
+    // removeDeviceShare acks on several paths (some without echoing responseid) — accept any of them + deviceShareUpdate as confirmation.
+    let done = false
+    const done2 = (m: any) => {
+      if (done) return
+      if (m.responseid && m.responseid !== 'spa-share') return
+      done = true; off()
+      toast(m.result === undefined || m.result === 'ok' ? 'Share revoked' : 'Revoke: ' + m.result)
+      client.send({ action: 'deviceShares', nodeid: dev.id })
+    }
+    const off = client.on('removeDeviceShare', (m: any) => done2(m))
+    const off2 = client.on('deviceShareUpdate', (m: any) => { if (!m.nodeid || m.nodeid === dev.id) done2({}) })
+    client.send({ action: 'removeDeviceShare', nodeid: dev.id, publicid, responseid: 'spa-share' })
+    setTimeout(() => { off(); off2() }, 8000)
+  }
   function moveTo(meshid: string) {
     if (meshid === dev.groupId) return
     const off = client.on('changeDeviceMesh', (m: any) => {
@@ -389,6 +427,33 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
           })}
         </div>
       )}
+      <div class="grid gap-2 border-t border-line pt-3">
+        <div class="text-[11px] uppercase tracking-wide text-ink-dim">Guest sharing</div>
+        {(shares ?? []).map((sh: any) => (
+          <div key={sh.publicid} class="flex items-center gap-2 text-[12px]">
+            <span class="w-32 truncate">{sh.shareName ?? sh.visitorName ?? 'guest'}</span>
+            <span class="text-ink-dim w-24">{[sh.p & 1 ? 'term' : null, sh.p & 2 ? 'desk' : null, sh.p & 4 ? 'files' : null].filter(Boolean).join('+')}</span>
+            {sh.url && <a class="text-accent-hi underline truncate flex-1" href={sh.url} target="_blank" rel="noreferrer" title={sh.url}>open link</a>}
+            <span class="text-ink-dim">{sh.expireTime ? 'expires ' + new Date(sh.expireTime).toLocaleTimeString() : 'no expiry'}</span>
+            <button class="p-1 rounded text-ink-dim hover:text-bad" title="Revoke share" onClick={() => deleteShare(sh.publicid)}><X size={13} /></button>
+          </div>
+        ))}
+        <div class="flex items-center gap-2 text-[12px]">
+          <input value={gName} onInput={(e) => setGName((e.target as HTMLInputElement).value)} placeholder="Guest name"
+            class="h-7 px-2 rounded-md bg-raised border border-line text-[12px] w-36 focus:outline-none focus:border-accent" />
+          <select value={gMins} onInput={(e) => setGMins(Number((e.target as HTMLSelectElement).value))}
+            class="h-7 px-1.5 rounded-md bg-raised border border-line text-[12px] text-ink">
+            <option value={15}>15 min</option><option value={60}>1 hour</option><option value={240}>4 hours</option><option value={1440}>24 hours</option>
+          </select>
+          {([[1, 'term'], [2, 'desk'], [4, 'files']] as const).map(([bit, lbl]) => (
+            <label key={lbl} class="flex items-center gap-1 text-ink-dim cursor-pointer">
+              <input type="checkbox" checked={(gProto & bit) !== 0} onChange={() => toggleProto(bit)} class="accent-[var(--accent)]" />{lbl}
+            </label>
+          ))}
+          <button disabled={!gName.trim() || gProto === 0} onClick={createShare}
+            class="h-7 px-2.5 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium">Create link</button>
+        </div>
+      </div>
       <div class="flex gap-2">
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
           disabled={!dev.online || busy} onClick={loadProcs}>{busy ? 'Loading…' : 'Processes'}</button>
