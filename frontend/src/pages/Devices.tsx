@@ -7,6 +7,7 @@ import type { McClient, McDevice } from '../mcclient'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
 import { openFileSession, fmtSize, type FileEntry } from '../files'
 import { openAgentDesktop } from '../desktop'
+import { runConsole, parsePs } from '../console'
 
 export interface Portal {
   client: McClient | null
@@ -202,7 +203,7 @@ export function DevicesPage(props: { portal: Portal }) {
 
       {selected && (
         <div class="rounded-card border border-line bg-surface p-[var(--pad-card)]">
-          <DetailPane dev={selected} detail={details[selected.id]} />
+          <DetailPane dev={selected} detail={details[selected.id]} client={client!} toast={portal.toast} />
         </div>
       )}
 
@@ -306,8 +307,28 @@ function PowerItem(props: { label: string; icon: any; danger?: boolean; onClick:
 
 function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
 
-function DetailPane(props: { dev: McDevice; detail?: any }) {
-  const { dev, detail } = props
+function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void }) {
+  const { dev, detail, client, toast } = props
+  const [procs, setProcs] = useState<{ pid: string; user?: string; cmd: string }[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function loadProcs() {
+    setBusy(true)
+    try {
+      const chunks = await runConsole(client, dev.id, 'ps')
+      const list = parsePs(chunks)
+      setProcs(list)
+      if (!list.length) toast('No process reply from the agent')
+    } catch { toast('Process query failed') }
+    setBusy(false)
+  }
+  async function killProc(pid: string) {
+    await runConsole(client, dev.id, `kill ${pid}`, 1500)
+    toast(`Killed ${pid} — reload to refresh`)
+  }
+  function notify() {
+    client.send({ action: 'deviceaction', nodeid: dev.id, actiontype: 400, time: 5000 })
+    toast('Flash notification sent')
+  }
   const ids = detail?.sys?.hardware?.identifiers
   const net = detail?.net
   return (
@@ -329,6 +350,27 @@ function DetailPane(props: { dev: McDevice; detail?: any }) {
             const a = Array.isArray(addrs) ? addrs.find((x: any) => x.family === 'IPv4' && x.address !== '127.0.0.1') ?? addrs[0] : null
             return <span key={name} class="contents"><span class="text-ink-dim">{name}</span><span class="font-mono text-[12px]">{a?.address ?? '—'}</span></span>
           })}
+        </div>
+      )}
+      <div class="flex gap-2">
+        <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
+          disabled={!dev.online || busy} onClick={loadProcs}>{busy ? 'Loading…' : 'Processes'}</button>
+        <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px]"
+          disabled={!dev.online} onClick={notify}>Send notification</button>
+      </div>
+      {procs && (
+        <div class="grid gap-0.5 max-h-64 overflow-auto rounded-md border border-line">
+          <div class="px-2 py-1 text-[11px] uppercase tracking-wide text-ink-dim sticky top-0 bg-surface">
+            Processes ({procs.length})</div>
+          {procs.map((p, i) => (
+            <div key={i} class="flex items-center gap-2 px-2 py-0.5 text-[12px] hover:bg-hover group">
+              <span class="font-mono text-ink-dim w-16 shrink-0">{p.pid}</span>
+              <span class="text-ink-dim w-28 shrink-0 truncate">{p.user ?? ''}</span>
+              <span class="truncate flex-1">{p.cmd}</span>
+              {p.pid && <button class="opacity-0 group-hover:opacity-100 text-bad text-[11px] shrink-0"
+                onClick={() => killProc(p.pid)}>kill</button>}
+            </div>
+          ))}
         </div>
       )}
       {detail?.events?.length > 0 && (
