@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay,
+  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
@@ -31,6 +31,21 @@ export function DevicesPage(props: { portal: Portal }) {
   const [termDev, setTermDev] = useState<McDevice | null>(null)
   const [deskDev, setDeskDev] = useState<McDevice | null>(null)
   const deskStop = useRef<(() => void) | null>(null)
+  const deskWin = useRef<HTMLDivElement | null>(null)
+
+  // Header drag-to-move (window uses explicit left/top once moved; CSS resize stays on the corner)
+  function deskDragStart(e: any) {
+    if ((e.target as HTMLElement).closest('button')) return
+    const el = deskWin.current
+    if (!el) return
+    const startX = e.clientX, startY = e.clientY
+    const rect = el.getBoundingClientRect()
+    el.style.left = rect.left + 'px'; el.style.top = rect.top + 'px'; el.style.right = 'auto'
+    const move = (ev: MouseEvent) => { el.style.left = rect.left + (ev.clientX - startX) + 'px'; el.style.top = rect.top + (ev.clientY - startY) + 'px' }
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+    e.preventDefault()
+  }
   const termHolder = useRef<HTMLDivElement | null>(null)
   const termHandle = useRef<TerminalHandle | null>(null)
   const [filesDev, setFilesDev] = useState<McDevice | null>(null)
@@ -46,7 +61,7 @@ export function DevicesPage(props: { portal: Portal }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
-      if (e.key === 'Escape') { if (deskDev) { setDeskDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
+      if (e.key === 'Escape') { if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -137,6 +152,8 @@ export function DevicesPage(props: { portal: Portal }) {
         .then(s => { if (cancelled) s(); else { stop = s; deskStop.current = s } })
         .catch(() => portal.toast('Desktop session failed'))
     }, 150) // let the canvas mount before the viewer binds to its id
+    // NOTE: no Esc-to-close here on purpose — Escape is a heavily used remote key
+    // (dialogs, games, VS Code, browsers). Close via the header X button instead.
     return () => { cancelled = true; clearTimeout(id); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
   }, [deskDev])
 
@@ -238,14 +255,16 @@ export function DevicesPage(props: { portal: Portal }) {
       )}
 
       {deskDev && (
-        <div class="fixed inset-3 z-30 rounded-card border border-line bg-black overflow-hidden flex flex-col">
-          <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0">
+        <div ref={deskWin} class="fixed z-30 rounded-card border border-line bg-black shadow-2xl flex flex-col overflow-hidden"
+          style={{ top: '8vh', left: '12vw', width: '70vw', height: '74vh', resize: 'both', minWidth: '360px', minHeight: '220px', maxWidth: '96vw', maxHeight: '92vh' }}>
+          <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0 select-none" style={{ cursor: 'move' }}
+            onMouseDown={deskDragStart}>
             <MonitorPlay size={14} class="text-accent-hi" /><span class="font-medium">{deskDev.name}</span>
-            <span class="text-ink-dim text-[12px]">agent remote desktop</span>
-            <button class="ml-auto p-1 rounded hover:bg-hover" onClick={() => setDeskDev(null)}>Close</button>
+            <span class="text-ink-dim text-[12px]">agent remote desktop — drag header to move</span>
+            <button class="ml-auto p-1 rounded hover:bg-hover" title="Close" onClick={() => setDeskDev(null)}><X size={15} /></button>
           </div>
-          <div class="flex-1 min-h-0 flex items-center justify-center overflow-auto">
-            <canvas id="mc-desktop-canvas" width={1280} height={800} class="max-w-full max-h-full" />
+          <div class="flex-1 min-h-0 flex items-center justify-center">
+            <canvas id="mc-desktop-canvas" width={1280} height={800} style={{ width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '100%', cursor: 'crosshair' }} tabIndex={0} />
           </div>
         </div>
       )}

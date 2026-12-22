@@ -11,22 +11,49 @@ export function runConsole(client: McClient, nodeid: string, cmd: string, quietM
     let silence: any = 0
     let armed = true
     const settle = () => { clearTimeout(deadline); resolve(parts.length ? parts : null) }
-    const off = client.on('msg', (m: any) => {
-      if (!armed || !m || (m.type !== 'console' && m.type !== 'ps')) return
-      // The server also echoes audit lines through this channel — not agent output:
-      if (typeof m.value === 'string' && m.value.startsWith('Processing console command')) return
-      parts.push(m.value)
+    const push = (v: any) => {
+      if (typeof v !== 'string' || v.startsWith('Processing console command')) return
+      parts.push(v)
       clearTimeout(silence)
       silence = setTimeout(() => { armed = false; off(); settle() }, quietMs)
-    })
-    const deadline = setTimeout(() => { off(); settle() }, 15000)
-    client.send({ action: 'msg', type: 'console', nodeid, value: cmd })
+    }
+    // Two legitimate reply shapes: sessionid-routed console frames, and the runcommands
+    // dispatch/error acks (meshuser.js stamps responseid on them). The 'OK' ack is not
+    // output — pushing it pollutes parts and breaks JSON parsing in getServices/getProcesses
+    // (meshctrl.js:2337 drops it the same way). Error results ARE surfaced: the console
+    // reply never arrives in those cases, so without this the user sees nothing at all.
+    const off = client.on('msg', (m: any) => { if (armed && m && (m.type === 'console' || m.type === 'ps')) push(m.value) })
+    const off2 = client.on('runcommands', (m: any) => { if (armed && m && m.responseid === 'spa-console' && m.result && m.result !== 'OK') push(typeof m.result === 'string' ? m.result : JSON.stringify(m.result)) })
+    const deadline = setTimeout(() => { off(); off2(); settle() }, 15000)
+    client.send({ action: 'runcommands', nodeids: [nodeid], type: 4, cmds: cmd, reply: true, responseid: 'spa-console' })
   })
 }
 
 export type Proc = { pid: string; user?: string; cmd: string; mem?: number }
+export type Svc = { name: string; display: string; running: boolean }
 
 // Accepts either the JSON plist replies ({pid,name,cmd,user,mem}) or legacy text lines.
+// Services over the WORKING channel (text console): 'listservices' replies with a JSON
+// blob; start/stop ride console 'eval' (the JSON-type serviceStart/Stop replies die in
+// routing because that path lacks sessionid stamping — verified against the lab agent).
+export async function getServices(client: McClient, nodeid: string): Promise<Svc[]> {
+  const chunks = await runConsole(client, nodeid, 'listservices', 3000)
+  const txt = (chunks || []).join('')
+  const v = (() => { try { return JSON.parse(txt) } catch { return null } })()
+  if (!v) return []
+  const list: Svc[] = []
+  for (const [k, s] of Object.entries<any>(Array.isArray(v) ? Object.fromEntries(v.map((x: any, i: number) => [x.name ?? i, x])) : v))
+    list.push({ name: s?.name ?? k, display: s?.displayName ?? s?.name ?? k, running: !!s?.running })
+  return list.sort((a, b) => (b.running as any) - (a.running as any) || a.display.localeCompare(b.display))
+}
+
+export async function serviceToggle(client: McClient, nodeid: string, svc: Svc): Promise<boolean> {
+  const js = 'try{var s=require(`service-manager`).manager.getService(`' + svc.name + '`);if(!s){`nosuch`}else{if(s.running){s.stop();`stopping`}else{s.start();`starting`}}}catch(e){`err`}'
+  const chunks = await runConsole(client, nodeid, 'eval "' + js + '"', 2000)
+  const out = (chunks || []).join('')
+  return /starting|stopping/.test(out)
+}
+
 export function parsePs(chunks: any): Proc[] {
   const items: any[] = []
   for (const c of (Array.isArray(chunks) ? chunks : [chunks])) {

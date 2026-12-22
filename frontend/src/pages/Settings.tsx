@@ -12,7 +12,7 @@ export function SettingsPage(props: { portal: Portal }) {
     fetch('/loginpolicy', { credentials: 'include' }).then(r => r.ok ? r.json() : null).then(setPolicy).catch(() => {})
     if (!client) return
     const off = client.on('serverinfo', (m) => setSinfo(m.serverinfo ?? null))
-    client.request('serverinfo')
+    // serverinfo has no request form on the user socket; rely on the welcome push.
     return () => off()
   }, [client])
 

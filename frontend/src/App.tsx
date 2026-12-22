@@ -69,7 +69,9 @@ export function App() {
     ;(async () => {
       const ok = await c.connect()
       if (!ok) { setConnected(false); return }
-      c.request('serverinfo'); c.request('meshes')
+      // 'serverinfo' is not a user-socket action (server logs "Unknown action") — the
+      // welcome push carries it; nothing to request.
+      c.request('meshes')
       setTimeout(() => { if (!gotData.current) setConnected(false) }, 4000)
       poll = setInterval(() => { if (gotData.current) c.request('meshes') }, 60000)
     })()
