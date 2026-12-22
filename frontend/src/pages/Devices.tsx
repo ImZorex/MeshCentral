@@ -20,7 +20,7 @@ export interface Portal {
 const iconFor = (d: McDevice) =>
   d.agentId === 17 ? Smartphone : (d.icon === 1 ? Server : d.icon === 2 ? Laptop : Monitor)
 
-export function DevicesPage(props: { portal: Portal }) {
+export function DevicesPage(props: { portal: Portal; groups?: { id: string; name: string }[] }) {
   const { portal } = props
   const { client, devices } = portal
   const [q, setQ] = useState('')
@@ -223,7 +223,7 @@ export function DevicesPage(props: { portal: Portal }) {
 
       {selected && (
         <div class="rounded-card border border-line bg-surface p-[var(--pad-card)]">
-          <DetailPane dev={selected} detail={details[selected.id]} client={client!} toast={portal.toast} />
+          <DetailPane dev={selected} detail={details[selected.id]} client={client!} toast={portal.toast} groups={props.groups} />
         </div>
       )}
 
@@ -329,8 +329,16 @@ function PowerItem(props: { label: string; icon: any; danger?: boolean; onClick:
 
 function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
 
-function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void }) {
+function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void; groups?: { id: string; name: string }[] }) {
   const { dev, detail, client, toast } = props
+  function moveTo(meshid: string) {
+    if (meshid === dev.groupId) return
+    const off = client.on('changeDeviceMesh', (m: any) => {
+      if (m.responseid === 'spa-move') { toast(m.result === 'ok' ? 'Device moved to group' : 'Move failed: ' + (m.result ?? '')); off() }
+    })
+    client.send({ action: 'changeDeviceMesh', nodeids: [dev.id], meshid, responseid: 'spa-move' })
+    setTimeout(() => off(), 8000)
+  }
   const [procs, setProcs] = useState<{ pid: string; user?: string; cmd: string }[] | null>(null)
   const [busy, setBusy] = useState(false)
   async function loadProcs() {
@@ -360,7 +368,14 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
         <h2 class="font-semibold text-[14px]">{dev.name}</h2>
       </div>
       <div class="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1">
-        <span class="text-ink-dim">Group</span><span>{dev.group}</span>
+        <span class="text-ink-dim">Group</span>
+        {props.groups && props.groups.length > 0 ? (
+          <select class="h-6 px-1.5 rounded-md bg-raised border border-line text-[12px] text-ink" value={dev.groupId ?? ''}
+            onInput={(e: any) => moveTo((e.target as HTMLSelectElement).value)}>
+            {!dev.groupId && <option value="">(none)</option>}
+            {props.groups.map(g => <option value={g.id}>{g.name}</option>)}
+          </select>
+        ) : <span>{dev.group}</span>}
         <span class="text-ink-dim">OS</span><span>{dev.os}</span>
         <span class="text-ink-dim">IP</span><span class="font-mono text-[12px]">{dev.ip}</span>
         {ids?.cpu_name && <><span class="text-ink-dim">CPU</span><span>{ids.cpu_name}</span></>}

@@ -56,6 +56,8 @@ export function App() {
     c.on('meshes', (m) => { setMeshes(m.meshes ?? []); c.request('nodes'); c.request('users') })
     c.on('nodes', (m) => { gotData.current = true; setDevices(normalizeDevices(m.nodes ?? {}, m.meshes ?? meshesRef.current)); setConnected(true) })
     c.on('users', (m) => setUsers(normalizeUsers(m.users)))
+    // Server-pushed user notifications (userbroadcast/notifyuser deliver {action:'msg',type:'notify'})
+    c.on('msg', (m: any) => { if (m.type === 'notify') toast((m.title ? m.title + ': ' : '') + String(m.value ?? '')) })
     c.on('event', (m) => {
       const e = m.event
       if (!e) return
@@ -63,7 +65,7 @@ export function App() {
         setDevices(ds => ds.map(d => d.id === e.nodeid ? { ...d, online: e.action === 'connected', power: (e.pwr != null) ? e.pwr : d.power } : d))
       } else if (e.nodeid && (e.action === 'agentpower' || (e.action === 'power' && e.pwr != null))) {
         setDevices(ds => ds.map(d => d.id === e.nodeid ? { ...d, power: e.pwr } : d))
-      } else if (e.action === 'addchange' || e.action === 'deleted' || e.action === 'meshchange' || e.action === 'userchange' || e.newmesh || e.deletemesh) {
+      } else if (e.action === 'addchange' || e.action === 'deleted' || e.action === 'meshchange' || e.action === 'userchange' || e.action === 'nodemeshchange' || e.newmesh || e.deletemesh) {
         c.request('meshes') // roster changed -> reconcile (meshes re-request also refreshes users)
       }
     })
@@ -150,7 +152,7 @@ export function App() {
 
         {connected && (
           <main class="p-[var(--pad-card)]">
-            {route.startsWith('/devices') && <DevicesPage portal={portal} />}
+            {route.startsWith('/devices') && <DevicesPage portal={portal} groups={groups} />}
             {route.startsWith('/dashboard') && <DashboardPage portal={portal} groups={groups} users={users} />}
             {route.startsWith('/groups') && <GroupsPage portal={portal} groups={groups} devices={devices} users={users} refresh={refreshGroups} />}
             {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}

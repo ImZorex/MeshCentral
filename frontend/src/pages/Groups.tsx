@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { useSort, SortHeader } from '../sort'
-import { Plus, Trash2, Users2, ChevronDown, ChevronRight, UserPlus, X } from 'lucide-preact'
+import { Plus, Trash2, Users2, ChevronDown, ChevronRight, UserPlus, X, Bell } from 'lucide-preact'
 import { MR, FULL } from '../roles'
 import type { Portal } from './Devices'
 import type { McUser } from './Users'
@@ -72,6 +72,16 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
     setTimeout(() => off(), 8000)
   }
 
+  function notifyGroup(g: McGroup, msg: string) {
+    if (!client || !msg.trim()) return
+    const off = client.on('userbroadcast', (m: any) => {
+      if (m.responseid === 'spa-members') { props.portal.toast(m.result === 'ok' ? 'Notification sent to group' : 'Send failed: ' + (m.result ?? '')); off() }
+    })
+    // userbroadcast targets exactly the members of one mesh (meshuser.js:1452-1478)
+    client.send({ action: 'userbroadcast', msg: msg.trim(), target: g.id, maxtime: 15, responseid: 'spa-members' })
+    setTimeout(() => off(), 8000)
+  }
+
   function removeMember(g: McGroup, uid: string) {
     if (!client) return
     const off = client.on('removemeshuser', (m: any) => {
@@ -99,7 +109,8 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
                 onToggle={() => setOpen(open === g.id ? null : g.id)}
                 users={props.users} onDelete={() => setConfirmDel(g)}
                 onAdd={addMember} addUser={addUser} setAddUser={setAddUser} addRights={addRights} setAddRights={setAddRights}
-                onSetRights={setRights} onRemoveMember={removeMember} devices={props.devices} />
+                onSetRights={setRights} onRemoveMember={removeMember} devices={props.devices}
+                onNotify={notifyGroup} />
             ))}
           </tbody>
         </table>
@@ -129,6 +140,7 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
 
 function FragmentGroup(p: any) {
   const g: McGroup = p.g
+  const [notifyMsg, setNotifyMsg] = useState('')
   const members = Object.keys(g.links || {}).filter(k => k.startsWith('user//'))
   const candidates = p.users.filter((u: McUser) => !members.includes(u.id))
   return (
@@ -179,6 +191,13 @@ function FragmentGroup(p: any) {
                   class="h-7 px-2.5 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium flex items-center gap-1"><UserPlus size={13} /> Add</button>
               </div>
             )}
+            <div class="flex items-center gap-2 pt-1 border-t border-line/40" onClick={(e: any) => e.stopPropagation()}>
+              <input value={notifyMsg} placeholder="Notify all group members…"
+                onInput={(e: any) => setNotifyMsg((e.target as HTMLInputElement).value)}
+                class="flex-1 h-7 px-2 rounded-md bg-raised border border-line text-[12px] text-ink focus:outline-none focus:border-accent" />
+              <button disabled={!notifyMsg.trim()} onClick={() => { p.onNotify(g, notifyMsg); setNotifyMsg('') }}
+                class="h-7 px-2.5 rounded-md border border-line hover:bg-hover disabled:opacity-40 text-[12px] font-medium flex items-center gap-1"><Bell size={13} /> Send</button>
+            </div>
           </div>
         </td></tr>
       )}
