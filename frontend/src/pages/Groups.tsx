@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { Plus, Trash2, Users2 } from 'lucide-preact'
 import type { Portal } from './Devices'
 
-export interface McGroup { id: string; name: string; mtype: number; users: number; devices: number }
+export interface McGroup { id: string; name: string; mtype: number; users: number; devices: number; links?: Record<string, { rights?: number; name?: string }> }
 
 export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: any[]; refresh: () => void }) {
   const { client } = props.portal

@@ -87,6 +87,7 @@ export function App() {
       id: m._id, name: m.name ?? m._id.split('/').pop()!, mtype: m.mtype ?? 2,
       users: users.filter(u => u.groupIds.includes(m._id)).length,
       devices: devices.filter(d => d.groupId === m._id).length,
+      links: m.links,
     })), [meshes, users, devices])
 
   const portal: Portal = { client: clientRef.current, devices, connected, toast }
