@@ -5,9 +5,10 @@ import { MR, FULL } from '../roles'
 import type { Portal } from './Devices'
 import type { McUser } from './Users'
 
-export interface McGroup { id: string; name: string; mtype: number; users: number; devices: number; links?: Record<string, { rights?: number; name?: string }>; consent?: number; flags?: number; expireDevs?: number }
+export interface McGroup { id: string; name: string; mtype: number; users: number; devices: number; links?: Record<string, { rights?: number; name?: string }>; consent?: number; flags?: number; expireDevs?: number; amt?: { type: number; password?: string | number; badpass?: number; ccm?: number; cirasetup?: number } }
 
 // Mesh-right presets mirror the server's MESHRIGHT_* semantics (agents/meshcore.js).
+const AMT_TYPES = ['No policy', 'Deactivate', 'Simple Client Control Mode (CCM)', 'Enterprise Activation (ACM)', 'Fully automatic']
 const PRESETS: { label: string; v: number }[] = [
   { label: 'View only', v: MR.VIEWONLY },
   { label: 'Operator', v: MR.REMOTECONTROL | MR.WAKE },
@@ -72,6 +73,15 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
     setTimeout(() => off(), 8000)
   }
 
+  function setAmtPolicy(g: McGroup, pol: any) {
+    if (!client) return
+    const off = client.on('meshchange', (m: any) => {
+      if ((m.meshid === g.id || m.id === g.id)) { props.portal.toast('AMT policy saved — connected agents will apply it'); props.refresh(); off() }
+    })
+    client.send({ action: 'meshamtpolicy', meshid: g.id, amtpolicy: pol, responseid: 'spa-amt' })
+    setTimeout(() => off(), 8000)
+  }
+
   function notifyGroup(g: McGroup, msg: string) {
     if (!client || !msg.trim()) return
     const off = client.on('userbroadcast', (m: any) => {
@@ -110,7 +120,7 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
                 users={props.users} onDelete={() => setConfirmDel(g)}
                 onAdd={addMember} addUser={addUser} setAddUser={setAddUser} addRights={addRights} setAddRights={setAddRights}
                 onSetRights={setRights} onRemoveMember={removeMember} devices={props.devices}
-                onNotify={notifyGroup} />
+                onNotify={notifyGroup} onAmtPolicy={setAmtPolicy} />
             ))}
           </tbody>
         </table>
@@ -134,6 +144,55 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function AmtEditor({ g, onSave }: { g: McGroup; onSave: (pol: any) => void }) {
+  const cur = g.amt
+  const [type, setType] = useState(cur?.type ?? 0)
+  const [fixedOn, setFixedOn] = useState(false)
+  const [fixed, setFixed] = useState('')
+  const [badpass, setBadpass] = useState(cur?.badpass ?? 0)
+  const [ccm, setCcm] = useState(cur?.ccm ?? 0)
+  const [cira, setCira] = useState(cur?.cirasetup ?? 2)
+  const creds = type === 2 || type === 3
+  const sel = 'h-7 px-2 rounded-md bg-raised border border-line text-[12px] text-ink'
+  return (
+    <div class="grid gap-1.5">
+      <div class="text-[11px] uppercase tracking-wide text-ink-dim">Intel AMT policy{cur?.type ? ` — current: ${AMT_TYPES[cur.type] ?? cur.type}${cur.password != null ? ' (password stored)' : ''}` : ''}</div>
+      <div class="flex flex-wrap items-center gap-2 text-[12px]">
+        <select class={sel} value={type} onInput={(e: any) => setType(Number((e.target as HTMLSelectElement).value))}>
+          {AMT_TYPES.map((l, i) => <option value={i}>{l}</option>)}
+        </select>
+        {creds && <>
+          <select class={sel} value={fixedOn ? 'fixed' : 'gen'} onInput={(e: any) => setFixedOn((e.target as HTMLSelectElement).value === 'fixed')}>
+            <option value="gen">Generate / keep password</option>
+            <option value="fixed">Fixed password…</option>
+          </select>
+          {fixedOn && <input type="password" class={sel + ' w-36'} value={fixed} placeholder="8-32 chars" onInput={(e: any) => setFixed((e.target as HTMLInputElement).value)} />}
+          <select class={sel} value={badpass} onInput={(e: any) => setBadpass(Number((e.target as HTMLSelectElement).value))}>
+            <option value={0}>Unknown password: do nothing</option>
+            <option value={1}>Unknown password: set new</option>
+          </select>
+          {type === 3 && <select class={sel} value={ccm} onInput={(e: any) => setCcm(Number((e.target as HTMLSelectElement).value))}>
+            <option value={0}>CCM: keep if setup</option>
+            <option value={1}>CCM: deactivate if setup</option>
+            <option value={2}>CCM: activate if ACM fails</option>
+          </select>}
+          <select class={sel} value={cira} onInput={(e: any) => setCira(Number((e.target as HTMLSelectElement).value))}>
+            <option value={0}>CIRA: do nothing</option>
+            <option value={1}>CIRA: don't connect</option>
+            <option value={2}>CIRA: connect to server</option>
+          </select>
+        </>}
+        <button disabled={creds && fixedOn && fixed.length < 8} onClick={() => {
+          const pol: any = { type }
+          if (creds) { pol.badpass = badpass; pol.cirasetup = cira; if (type === 3) pol.ccm = ccm; if (fixedOn) pol.password = fixed }
+          onSave(pol)
+        }} class="h-7 px-2.5 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium">Save policy</button>
+      </div>
+      <div class="text-[11px] text-ink-dim">Windows agents apply this automatically: the agent tunnels its local Intel AMT to the server, which programs the CIRA profile (new CCM machines self-activate; see meshagent.js sendUpdatedIntelAmtPolicy).</div>
     </div>
   )
 }
@@ -197,6 +256,9 @@ function FragmentGroup(p: any) {
                 class="flex-1 h-7 px-2 rounded-md bg-raised border border-line text-[12px] text-ink focus:outline-none focus:border-accent" />
               <button disabled={!notifyMsg.trim()} onClick={() => { p.onNotify(g, notifyMsg); setNotifyMsg('') }}
                 class="h-7 px-2.5 rounded-md border border-line hover:bg-hover disabled:opacity-40 text-[12px] font-medium flex items-center gap-1"><Bell size={13} /> Send</button>
+            </div>
+            <div class="pt-2 border-t border-line/40" onClick={(e: any) => e.stopPropagation()}>
+              <AmtEditor g={g} onSave={(pol: any) => p.onAmtPolicy(g, pol)} />
             </div>
           </div>
         </td></tr>
