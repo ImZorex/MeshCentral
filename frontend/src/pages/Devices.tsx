@@ -61,7 +61,7 @@ export function DevicesPage(props: { portal: Portal }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
-      if (e.key === 'Escape') { if (deskDev) { setDeskDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
+      if (e.key === 'Escape') { if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -152,13 +152,9 @@ export function DevicesPage(props: { portal: Portal }) {
         .then(s => { if (cancelled) s(); else { stop = s; deskStop.current = s } })
         .catch(() => portal.toast('Desktop session failed'))
     }, 150) // let the canvas mount before the viewer binds to its id
-    // ESC closes the overlay. Capture phase so it wins against the viewer's
-    // window-level key grab (otherwise ESC would just reach the remote machine).
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setDeskDev(null) }
-    }
-    window.addEventListener('keydown', esc, true)
-    return () => { cancelled = true; clearTimeout(id); window.removeEventListener('keydown', esc, true); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
+    // NOTE: no Esc-to-close here on purpose — Escape is a heavily used remote key
+    // (dialogs, games, VS Code, browsers). Close via the header X button instead.
+    return () => { cancelled = true; clearTimeout(id); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
   }, [deskDev])
 
   function sendPower(dev: McDevice, actiontype: number) {
@@ -264,7 +260,7 @@ export function DevicesPage(props: { portal: Portal }) {
           <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0 select-none" style={{ cursor: 'move' }}
             onMouseDown={deskDragStart}>
             <MonitorPlay size={14} class="text-accent-hi" /><span class="font-medium">{deskDev.name}</span>
-            <span class="text-ink-dim text-[12px]">agent remote desktop — drag header to move, Esc to close</span>
+            <span class="text-ink-dim text-[12px]">agent remote desktop — drag header to move</span>
             <button class="ml-auto p-1 rounded hover:bg-hover" title="Close" onClick={() => setDeskDev(null)}><X size={15} /></button>
           </div>
           <div class="flex-1 min-h-0 flex items-center justify-center">
