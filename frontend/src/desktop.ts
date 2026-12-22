@@ -22,7 +22,7 @@ if (typeof window.Q === 'undefined') {
 // survive because they ride a different serializer).
 ;(window as any).ShortToStr ??= (b: number) => String.fromCharCode((b >> 8) & 255, b & 255)
 
-export async function openAgentDesktop(client: McClient, nodeid: string, canvasId: string): Promise<() => void> {
+export async function openAgentDesktop(client: McClient, nodeid: string, canvasId: string): Promise<{ stop: () => void, m: any }> {
   if (!window.CreateAgentRedirect || !window.CreateAgentRemoteDesktop) {
     throw new Error('viewer modules not loaded (agent-desktop/agent-redir-ws script includes missing)')
   }
@@ -41,5 +41,5 @@ export async function openAgentDesktop(client: McClient, nodeid: string, canvasI
   // (the module saves & later restores any pre-existing handlers — Stop() ungrabs).
   desk.m.GrabMouseInput()
   desk.m.GrabKeyInput()
-  return () => { try { desk.Stop() } catch { /* already closed */ } }
+  return { stop: () => { try { desk.Stop() } catch { /* already closed */ } }, m: desk.m }
 }

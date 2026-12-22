@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
-  Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files,
+  Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock,
   ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
@@ -32,6 +32,8 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   const [termDev, setTermDev] = useState<McDevice | null>(null)
   const [deskDev, setDeskDev] = useState<McDevice | null>(null)
   const deskStop = useRef<(() => void) | null>(null)
+  const deskM = useRef<any>(null)
+  const [deskLocked, setDeskLocked] = useState<boolean | null>(null)
   const deskWin = useRef<HTMLDivElement | null>(null)
 
   // Header drag-to-move (window uses explicit left/top once moved; CSS resize stays on the corner)
@@ -152,12 +154,15 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
     let cancelled = false
     const id = window.setTimeout(() => {
       openAgentDesktop(client, deskDev.id, 'mc-desktop-canvas')
-        .then(s => { if (cancelled) s(); else { stop = s; deskStop.current = s } })
+        .then(r => { if (cancelled) r.stop(); else { stop = r.stop; deskStop.current = r.stop; deskM.current = r.m
+          r.m.onRemoteInputLockChanged = (_: any, locked: boolean) => setDeskLocked(locked)
+          r.m.SendRemoteInputLock(2) // query current state (agent replies via the callback above)
+        } })
         .catch(() => portal.toast('Desktop session failed'))
     }, 150) // let the canvas mount before the viewer binds to its id
     // NOTE: no Esc-to-close here on purpose — Escape is a heavily used remote key
     // (dialogs, games, VS Code, browsers). Close via the header X button instead.
-    return () => { cancelled = true; clearTimeout(id); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
+    return () => { cancelled = true; clearTimeout(id); deskM.current = null; setDeskLocked(null); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
   }, [deskDev])
 
   function sendPower(dev: McDevice, actiontype: number) {
@@ -268,8 +273,15 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
           <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0 select-none" style={{ cursor: 'move' }}
             onMouseDown={deskDragStart}>
             <MonitorPlay size={14} class="text-accent-hi" /><span class="font-medium">{deskDev.name}</span>
-            <span class="text-ink-dim text-[12px]">agent remote desktop — drag header to move</span>
-            <button class="ml-auto p-1 rounded hover:bg-hover" title="Close" onClick={() => setDeskDev(null)}><X size={15} /></button>
+            <span class="text-ink-dim text-[12px]">agent remote desktop</span>
+            <button class="ml-auto h-7 px-2 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1 disabled:opacity-40"
+              title="Send Ctrl-Alt-Del to the remote machine"
+              onClick={() => { try { deskM.current && deskM.current.sendcad() } catch { /* tunnel closing */ } }}><Keyboard size={13} /> Ctrl-Alt-Del</button>
+            <button class="h-7 px-2 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1"
+              title="Lock/unlock the remote user's keyboard and mouse"
+              onClick={() => { const m = deskM.current; if (m) { m.SendRemoteInputLock(deskLocked ? 0 : 1) } }}>
+              {deskLocked ? <><LockIcon size={13} /> Input locked</> : <><Unlock size={13} /> Input live</>}</button>
+            <button class="p-1 rounded hover:bg-hover" title="Close" onClick={() => setDeskDev(null)}><X size={15} /></button>
           </div>
           <div class="flex-1 min-h-0 flex items-center justify-center">
             <canvas id="mc-desktop-canvas" width={1280} height={800} style={{ width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '100%', cursor: 'crosshair' }} tabIndex={0} />
