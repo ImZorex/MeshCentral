@@ -96,11 +96,11 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
       <div class="rounded-card border border-line bg-surface overflow-hidden">
         <table class="w-full text-[13px]">
           <thead><tr class="text-ink-dim text-left border-b border-line">
-            <th class="px-3 font-medium w-8"></th>
+            <th class="px-3 font-medium w-8 h-[var(--row-h)]"></th>
             <SortHeader u={su} col="name" label="Group" />
             <SortHeader u={su} col="devices" label="Devices" cls="w-24" />
             <SortHeader u={su} col="users" label="Members" cls="w-24" />
-            <th class="px-3 font-medium w-20"></th>
+            <th class="px-3 font-medium w-20 h-[var(--row-h)]"></th>
           </tr></thead>
           <tbody>
             {props.groups.length === 0 && <tr><td colspan={5} class="p-6 text-center text-ink-dim">No device groups yet.</td></tr>}

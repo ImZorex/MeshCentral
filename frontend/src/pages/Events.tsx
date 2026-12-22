@@ -93,10 +93,10 @@ export function EventsPage(props: { portal: Portal; users: McUser[] }) {
             <tbody>
               {su.sorted.length === 0 && <tr><td colspan={4} class="p-6 text-center text-ink-dim">No events match the filters.</td></tr>}
               {su.sorted.map((e, i) => (
-                <tr key={i} class="border-b border-line/40 last:border-0 hover:bg-hover">
+                <tr key={i} class="h-[var(--row-h)] border-b border-line/40 last:border-0 hover:bg-hover">
                   <td class="px-3 py-1 text-ink-dim whitespace-nowrap">{ts(e) ? new Date(ts(e)).toLocaleString() : '—'}</td>
                   <td class={`px-3 py-1 font-mono ${tone(e.action)}`}>{e.action ?? '—'}</td>
-                  <td class="px-3 py-1 text-ink-soft">{(e.msg ?? JSON.stringify(e).slice(0, 120))}</td>
+                  <td class="px-3 py-1 text-ink-soft max-w-0"><div class="truncate" title={(e.msg ?? JSON.stringify(e))}>{(e.msg ?? JSON.stringify(e).slice(0, 120))}</div></td>
                   <td class="px-3 py-1 text-ink-dim">{uname(e) || '—'}</td>
                 </tr>
               ))}

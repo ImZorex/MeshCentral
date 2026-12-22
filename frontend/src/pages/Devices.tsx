@@ -183,7 +183,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
               <SortHeader u={su} col="group" label="Group" />
               <SortHeader u={su} col="os" label="OS" />
               <SortHeader u={su} col="ip" label="Address" />
-              <th class="px-3 font-medium text-right">Actions</th>
+              <th class="px-3 font-medium text-right h-[var(--row-h)]">Actions</th>
             </tr>
           </thead>
           <tbody>
