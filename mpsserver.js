@@ -667,7 +667,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                     const meshIdStart = ('/' + username).replace(/\@/g, 'X').replace(/\$/g, 'X');
                     if (obj.parent.webserver.meshes) {
                         for (var i in obj.parent.webserver.meshes) {
-                            if (obj.parent.webserver.meshes[i]._id.replace(/\@/g, 'X').replace(/\$/g, 'X').indexOf(meshIdStart) > 0) {
+                            if (obj.parent.webserver.meshes[i]._id.replace(/\@/g, 'X').replace(/\$/g, 'X').indexOf(meshIdStart) >= 0) {
                                 initialMesh = obj.parent.webserver.meshes[i]; break;
                             }
                         }
