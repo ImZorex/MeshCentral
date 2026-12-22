@@ -1312,16 +1312,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 }
 
             // Lockout guard: an EFFECTIVE admin = user-management bit (2) set and not locked (32).
-            function otherEffectiveAdminExists(targetUserid, domainid) {
+            // Lockout anchor: only a FULL site admin (0xFFFFFFFF) can re-grant admin rights to others,
+            // so the 'last administrator' guard must anchor on FULL holders specifically — a bare
+            // user-manager (siteadmin bit 2) cannot recover the server (verified: they cannot self-grant FULL).
+            function otherFullAdminExists(targetUserid, domainid) {
                 for (var i in parent.users) {
                     const u = parent.users[i];
                     if ((u == null) || (u._id === targetUserid) || (u.domain !== domainid)) continue;
-                    const sa = (u.siteadmin != null) ? u.siteadmin : 0;
-                    if (sa === 0xFFFFFFFF) return true; if (((sa & 2) != 0) && ((sa & 32) == 0)) return true;
+                    if (u.siteadmin === 0xFFFFFFFF) return true;
                 }
                 return false;
             }
-            function isEffectiveAdmin(sa) { sa = (sa != null) ? sa : 0; if (sa === 0xFFFFFFFF) return true; return ((sa & 2) != 0) && ((sa & 32) == 0); }
+            function grantsAdminRecovery(sa) { return (sa != null && sa === 0xFFFFFFFF); }
 
             case 'deleteuser':
                 {
@@ -1336,7 +1338,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             deluserid = command.userid;
                             deluser = parent.users[deluserid];
                             if (deluser == null) { err = 'User does not exists'; }
-                            else if ((isEffectiveAdmin(deluser.siteadmin) == true) && (otherEffectiveAdminExists(deluser._id, deluser.domain) == false)) { err = 'Cannot remove the last administrator.'; }
+                            else if ((grantsAdminRecovery(deluser.siteadmin) == true) && (otherFullAdminExists(deluser._id, deluser.domain) == false)) { err = 'Cannot remove the last administrator.'; }
                             else if ((obj.crossDomain !== true) && ((delusersplit.length != 3) || (delusersplit[1] != domain.id))) { err = 'Invalid domain'; } // Invalid domain, operation only valid for current domain
                             else if ((deluser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin != SITERIGHT_ADMIN)) { err = 'Permission denied'; } // Need full admin to remote another administrator
                             else if ((obj.crossDomain !== true) && (user.groups != null) && (user.groups.length > 0) && ((deluser.groups == null) || (findOne(deluser.groups, user.groups) == false))) { err = 'Invalid user group'; } // Can only perform this operation on other users of our group.
@@ -1584,7 +1586,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         // Site admins can change any server rights, user managers can only change AccountLock, NoMeshCmd and NoNewGroups
                         if (common.validateInt(command.siteadmin) && (chguser._id !== user._id) && (chguser.siteadmin != command.siteadmin)) { // We can't change our own siteadmin permissions.
                             // Lockout guard: refuse edits that would demote or lock the last effective administrator.
-                            if ((isEffectiveAdmin(chguser.siteadmin) == true) && (isEffectiveAdmin(command.siteadmin) == false) && (otherEffectiveAdminExists(chguser._id, chguser.domain) == false)) {
+                            if ((grantsAdminRecovery(chguser.siteadmin) == true) && (grantsAdminRecovery(command.siteadmin) == false) && (otherFullAdminExists(chguser._id, chguser.domain) == false)) {
                                 if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'edituser', responseid: command.responseid, result: 'lastAdmin', err: 'Cannot remove the last administrator.' })); } catch (ex) { } }
                                 break;
                             }
