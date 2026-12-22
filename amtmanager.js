@@ -589,6 +589,20 @@ module.exports.CreateAmtManager = function (parent) {
             }
             dev.acctry = acctry2;
 
+            // Intel AMT digest accounts almost always include the built-in 'admin' username (CCM/ACM activation
+            // uses it, it can only be renamed by an explicit AddUserAclEntry operation). The stored node tuple
+            // (dev.intelamt.user/pass) can drift apart after a device changes management servers: the username
+            // may reflect an installer account (for example 'EMA-user') while the password reflects the value
+            // last known to work for 'admin'. To keep initial contact from failing with a 401 on a perfectly
+            // valid password, also queue each candidate password under the 'admin' username.
+            var acctryAdminPairs = [];
+            for (var i in dev.acctry) { if (dev.acctry[i][0] != 'admin') { acctryAdminPairs.push(['admin', dev.acctry[i][1]]); } }
+            for (var i in acctryAdminPairs) {
+                var found = false;
+                for (var j in dev.acctry) { if ((acctryAdminPairs[i][0] == dev.acctry[j][0]) && (acctryAdminPairs[i][1] == dev.acctry[j][1])) { found = true; } }
+                if (found == false && dev.acctry.length < 10) { dev.acctry.push(acctryAdminPairs[i]); }
+            }
+
             // If we have passwords to try, try the first one now.
             if (dev.acctry.length == 0) {
                 dev.consoleMsg("No admin login passwords to try, stopping now.");
