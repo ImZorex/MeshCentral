@@ -7479,11 +7479,29 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             if (user.siteadmin !== SITERIGHT_ADMIN) { ack('Permission denied'); return; }
             var parsed = null;
             try { parsed = JSON.parse(command.set); } catch (ex) { ack('Invalid JSON: ' + ex); return; }
-            if (parsed == null || typeof parsed !== 'object') { ack('Invalid configuration'); return; }
+            if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) { ack('Invalid configuration'); return; }
+            var writeIt = function (final) { try { fs.writeFileSync(configFilePath, JSON.stringify(final, null, 2)); } catch (ex3) { ack('Write failed: ' + ex3); return; } ack('ok'); };
             fs.readFile(configFilePath, 'utf8', function (err, data) {
                 if (!err && data != null) { try { fs.writeFileSync(common.joinPath(parent.parent.datapath, 'config.json.bak'), data); } catch (ex2) { } }
-                try { fs.writeFileSync(configFilePath, JSON.stringify(parsed, null, 2)); } catch (ex3) { ack('Write failed: ' + ex3); return; }
-                ack('ok');
+                if (command.merge === true) {
+                    // Partial patch: deep-merge onto the on-disk config (null values delete keys). Structured forms use this.
+                    var deepMerge = function (target, patch) {
+                        if (patch == null) return null; // caller removes
+                        if (typeof patch !== 'object' || Array.isArray(patch)) return patch;
+                        if (target == null || typeof target !== 'object' || Array.isArray(target)) target = {};
+                        for (var k in patch) {
+                            if (patch[k] === null) { delete target[k]; }
+                            else if (typeof patch[k] === 'object' && !Array.isArray(patch[k])) { target[k] = deepMerge(target[k], patch[k]); }
+                            else target[k] = patch[k];
+                        }
+                        return target;
+                    };
+                    var current = null;
+                    try { current = (data != null) ? JSON.parse(data) : {}; } catch (ex4) { ack('Existing config unreadable, use full write: ' + ex4); return; }
+                    writeIt(deepMerge(current, parsed));
+                } else {
+                    writeIt(parsed);
+                }
             });
         }
     }
