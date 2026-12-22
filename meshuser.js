@@ -1140,7 +1140,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         var actionfilter = null;
                         if (command.filter != null) {
-                            if (['agentlog','batchupload','changenode','manual','relaylog','removenode','runcommands'].includes(command.filter)) actionfilter = command.filter;
+                            if (common.validateString(command.filter, 1, 64)) actionfilter = command.filter;
                         }
 
                         if ((command.limit == null) || (typeof command.limit != 'number')) {
@@ -1172,7 +1172,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                             var filter = null;
                             if (command.filter != null) {
-                                if (['agentlog','batchupload','changenode','manual','relaylog','removenode','runcommands'].includes(command.filter)) filter = command.filter;
+                                if (common.validateString(command.filter, 1, 64)) filter = command.filter;
                             }
 
                             if (((rights & MESHRIGHT_LIMITEVENTS) != 0) && (rights != MESHRIGHT_ADMIN)) {
@@ -1205,7 +1205,21 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         var actionfilter = null;
                         if (command.filter != null) {
-                            if (['agentlog','batchupload','changenode','manual','relaylog','removenode','runcommands'].includes(command.filter)) actionfilter = command.filter;
+                            if (common.validateString(command.filter, 1, 64)) actionfilter = command.filter;
+                        }
+
+                        // Server-side paging: { skip, limit } (+ filter / userfilter / from / to) returns exactly
+                        // one page plus totalcount — the archived-event store is queried, not shipped whole.
+                        if ((typeof command.skip == 'number') && (typeof command.limit == 'number') && (command.limit >= 1) && (command.limit <= 1000)) {
+                            var pageOpts = {};
+                            if (typeof command.userfilter == 'string' && command.userfilter.length > 0 && command.userfilter.length < 128) { pageOpts.user = command.userfilter; }
+                            if (typeof command.from == 'string') { pageOpts.from = command.from; }
+                            if (typeof command.to == 'string') { pageOpts.to = command.to; }
+                            db.GetEventsPage(filter, domain.id, command.skip, command.limit, actionfilter, pageOpts, function (err, docs, total) {
+                                if (err != null) return;
+                                try { ws.send(JSON.stringify({ action: 'events', events: docs, totalcount: total, skip: command.skip, limit: command.limit, tag: command.tag })); } catch (ex) { }
+                            });
+                            break;
                         }
 
                         if ((command.limit == null) || (typeof command.limit != 'number')) {

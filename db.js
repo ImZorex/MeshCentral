@@ -1558,6 +1558,24 @@ module.exports.CreateDB = function (parent, func) {
                 dataarray.push(limit);
                 sqlDbQuery(query, dataarray, func);                
             };
+            // Server-side event paging with total count: opts = { user, from, to } (all optional)
+            obj.GetEventsPage = function (ids, domain, skip, limit, filter, opts, func) {
+                opts = opts || {};
+                var where = ['domain = $1'], data = [domain], n = 2;
+                if (ids.indexOf('*') < 0) { where.push('id IN (SELECT fkid FROM eventids WHERE target IN (' + dbMergeSqlArray(ids) + '))'); }
+                if (filter != null) { where.push('action = $' + n); data.push(filter); n++; }
+                if (typeof opts.user == 'string') { where.push('userid = $' + n); data.push(opts.user); n++; }
+                if (opts.from != null) { where.push('time >= $' + n); data.push(new Date(opts.from)); n++; }
+                if (opts.to != null) { where.push('time <= $' + n); data.push(new Date(opts.to)); n++; }
+                var w = 'WHERE (' + where.join(' AND ') + ')';
+                sqlDbQuery('SELECT doc FROM events ' + w + ' ORDER BY time DESC LIMIT $' + n + ' OFFSET $' + (n + 1), data.concat([limit, skip]), function (err, docs) {
+                    if (err != null) { func(err); return; }
+                    sqlDbQuery('SELECT COUNT(*) AS cnt FROM events ' + w, data, function (err2, cnt) {
+                        var total = (err2 == null && cnt != null && cnt[0] != null) ? (cnt[0].cnt != null ? cnt[0].cnt : Object.values(cnt[0])[0]) : 0;
+                        func(err, docs, total);
+                    });
+                });
+            };
             obj.GetUserEvents = function (ids, domain, userid, filter, func) {
                 var query = "SELECT doc FROM events ";
                 var dataarray = [domain, userid];
@@ -1816,6 +1834,23 @@ module.exports.CreateDB = function (parent, func) {
                 }
                 dataarray.push(limit);
                 sqlDbQuery(query, dataarray, func);
+            };
+            obj.GetEventsPage = function (ids, domain, skip, limit, filter, opts, func) {
+                opts = opts || {};
+                var where = ['domain = $1'], data = [domain], n = 2;
+                if (ids.indexOf('*') < 0) { where.push('id IN (SELECT fkid FROM eventids WHERE target = ANY ($' + n + '))'); data.push(ids); n++; }
+                if (filter != null) { where.push('action = $' + n); data.push(filter); n++; }
+                if (typeof opts.user == 'string') { where.push('userid = $' + n); data.push(opts.user); n++; }
+                if (opts.from != null) { where.push('time >= $' + n); data.push(new Date(opts.from)); n++; }
+                if (opts.to != null) { where.push('time <= $' + n); data.push(new Date(opts.to)); n++; }
+                var w = 'WHERE (' + where.join(' AND ') + ')';
+                sqlDbQuery('SELECT doc FROM events ' + w + ' ORDER BY time DESC LIMIT $' + n + ' OFFSET $' + (n + 1), data.concat([limit, skip]), function (err, docs) {
+                    if (err != null) { func(err); return; }
+                    sqlDbQuery('SELECT COUNT(*) AS cnt FROM events ' + w, data, function (err2, cnt) {
+                        var total = (err2 == null && cnt != null && cnt[0] != null) ? (cnt[0].cnt != null ? cnt[0].cnt : Object.values(cnt[0])[0]) : 0;
+                        func(err, docs, total);
+                    });
+                });
             };
             obj.GetUserEvents = function (ids, domain, userid, filter, func) {
                 var query = "SELECT doc FROM events ";
@@ -2079,6 +2114,23 @@ module.exports.CreateDB = function (parent, func) {
                 }
                 dataarray.push(limit);
                 sqlDbQuery(query, dataarray, func);
+            };
+            obj.GetEventsPage = function (ids, domain, skip, limit, filter, opts, func) {
+                opts = opts || {};
+                var where = ['domain = ?'], data = [domain];
+                if (ids.indexOf('*') < 0) { if (ids.length == 0) { ids = ''; } where.push('id IN (SELECT fkid FROM eventids WHERE target IN (?))'); data.push(ids); }
+                if (filter != null) { where.push('action = ?'); data.push(filter); }
+                if (typeof opts.user == 'string') { where.push('userid = ?'); data.push(opts.user); }
+                if (opts.from != null) { where.push('time >= ?'); data.push(new Date(opts.from)); }
+                if (opts.to != null) { where.push('time <= ?'); data.push(new Date(opts.to)); }
+                var w = 'WHERE (' + where.join(' AND ') + ')';
+                sqlDbQuery('SELECT doc FROM events ' + w + ' ORDER BY time DESC LIMIT ? OFFSET ?', data.concat([limit, skip]), function (err, docs) {
+                    if (err != null) { func(err); return; }
+                    sqlDbQuery('SELECT COUNT(*) AS cnt FROM events ' + w, data, function (err2, cnt) {
+                        var total = (err2 == null && cnt != null && cnt[0] != null) ? (cnt[0].cnt != null ? cnt[0].cnt : Object.values(cnt[0])[0]) : 0;
+                        func(err, docs, total);
+                    });
+                });
             };
             obj.GetUserEvents = function (ids, domain, userid, filter, func) {
                 var query = "SELECT doc FROM events ";
@@ -2394,6 +2446,23 @@ module.exports.CreateDB = function (parent, func) {
                 var finddata = { domain: domain, ids: { $in: ids } };
                 if (filter != null) finddata.action = filter;
                 obj.eventsfile.find(finddata).project({ type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit).toArray(func);
+            };
+            obj.GetEventsPage = function (ids, domain, skip, limit, filter, opts, func) {
+                opts = opts || {};
+                var finddata = { domain: domain };
+                if (ids.indexOf('*') < 0) finddata.ids = { $in: ids };
+                if (filter != null) finddata.action = filter;
+                if (typeof opts.user == 'string') finddata.userid = opts.user;
+                if (opts.from != null || opts.to != null) {
+                    finddata.time = {};
+                    if (opts.from != null) finddata.time.$gte = new Date(opts.from);
+                    if (opts.to != null) finddata.time.$lte = new Date(opts.to);
+                }
+                obj.eventsfile.countDocuments(finddata, function (err2, total) {
+                    obj.eventsfile.find(finddata).project({ type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).skip(skip).limit(limit).toArray(function (err, docs) {
+                        func(err, docs, (err2 == null && typeof total == 'number') ? total : 0);
+                    });
+                });
             };
             obj.GetUserEvents = function (ids, domain, userid, filter, func) {
                 var finddata = { domain: domain, $or: [{ ids: { $in: ids } }, { userid: userid }] };
