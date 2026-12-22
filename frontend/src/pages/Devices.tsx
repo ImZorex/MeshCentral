@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files,
-  ChevronRight, MoonStar, RotateCcw, OctagonX,
+  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
 import { openFileSession, fmtSize, type FileEntry } from '../files'
+import { openAgentDesktop } from '../desktop'
 
 export interface Portal {
   client: McClient | null
@@ -27,6 +28,8 @@ export function DevicesPage(props: { portal: Portal }) {
   const powerMenuPosRef = useRef({ x: 0, y: 0 })
   const [pendingPower, setPendingPower] = useState<{ dev: McDevice, type: number, label: string } | null>(null)
   const [termDev, setTermDev] = useState<McDevice | null>(null)
+  const [deskDev, setDeskDev] = useState<McDevice | null>(null)
+  const deskStop = useRef<(() => void) | null>(null)
   const termHolder = useRef<HTMLDivElement | null>(null)
   const termHandle = useRef<TerminalHandle | null>(null)
   const [filesDev, setFilesDev] = useState<McDevice | null>(null)
@@ -42,11 +45,11 @@ export function DevicesPage(props: { portal: Portal }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
-      if (e.key === 'Escape') { if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
+      if (e.key === 'Escape') { if (deskDev) { setDeskDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [termDev, filesDev])
+  }, [termDev, filesDev, deskDev])
 
   useEffect(() => {
     if (!selected || !client) return
@@ -124,6 +127,18 @@ export function DevicesPage(props: { portal: Portal }) {
     return () => { termHandle.current?.dispose(); termHandle.current = null }
   }, [termDev])
 
+  useEffect(() => {
+    if (!deskDev || !client) return
+    let stop: (() => void) | null = null
+    let cancelled = false
+    const id = window.setTimeout(() => {
+      openAgentDesktop(client, deskDev.id, 'mc-desktop-canvas')
+        .then(s => { if (cancelled) s(); else { stop = s; deskStop.current = s } })
+        .catch(() => portal.toast('Desktop session failed'))
+    }, 150) // let the canvas mount before the viewer binds to its id
+    return () => { cancelled = true; clearTimeout(id); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
+  }, [deskDev])
+
   function sendPower(dev: McDevice, actiontype: number) {
     if (!client) return
     const off = client.on('poweraction', (m) => { if (m.responseid === 'power') { portal.toast(m.result === 'ok' ? 'Power command delivered to ' + dev.name : 'Power command failed'); setTimeout(() => portal.toast(''), 4000); off() } })
@@ -170,6 +185,8 @@ export function DevicesPage(props: { portal: Portal }) {
                       onClick={(ev) => { ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect()
                         powerMenuPosRef.current = { x: Math.min(r.right - 176, window.innerWidth - 200), y: r.bottom + 6 }
                         setPowerMenuFor(d) }}><Power size={15} /></button>
+                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Remote desktop"
+                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setDeskDev(d) }}><MonitorPlay size={15} /></button>
                     <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Terminal"
                       onClick={(ev) => { ev.stopPropagation(); if (d.online) setTermDev(d) }}><Terminal size={15} /></button>
                     <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Files"
@@ -215,6 +232,19 @@ export function DevicesPage(props: { portal: Portal }) {
               <button onClick={() => sendPower(pendingPower.dev, pendingPower.type)}
                 class={`h-[var(--input-h)] px-3 rounded-md text-[13px] font-medium text-white ${pendingPower.type === 2 ? 'bg-bad hover:opacity-90' : 'bg-accent hover:bg-accent-hi'}`}>{pendingPower.label}</button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {deskDev && (
+        <div class="fixed inset-3 z-30 rounded-card border border-line bg-black overflow-hidden flex flex-col">
+          <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0">
+            <MonitorPlay size={14} class="text-accent-hi" /><span class="font-medium">{deskDev.name}</span>
+            <span class="text-ink-dim text-[12px]">agent remote desktop</span>
+            <button class="ml-auto p-1 rounded hover:bg-hover" onClick={() => setDeskDev(null)}>Close</button>
+          </div>
+          <div class="flex-1 min-h-0 flex items-center justify-center overflow-auto">
+            <canvas id="mc-desktop-canvas" width={1280} height={800} class="max-w-full max-h-full" />
           </div>
         </div>
       )}
