@@ -27,6 +27,8 @@ export class McClient {
   private closing = false
   private outbox: string[] = []
   private retry = 0
+  private welcomed = false
+  private welcomeTimer: any = 0
   /** 'lost' | 'restored' — mirrors the legacy footer connection state */
   onStatus: ((s: 'lost' | 'restored') => void) | null = null
   /** called after a successful RE-connect (not the first open) so the app can re-request data */
@@ -51,21 +53,32 @@ export class McClient {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
     const first = !this.everOpened
     this.ws = new WebSocket(`${proto}://${location.host}/control.ashx`)
-    this.ws.onmessage = (e) => {
-      let m: any
-      try { m = JSON.parse(String(e.data)) } catch { return }
-      if (m && typeof m.action === 'string') {
-        for (const fn of this.handlers.get(m.action) ?? []) fn(m)
-        for (const fn of this.handlers.get('*') ?? []) fn(m)
-      }
-    }
     this.ws.onopen = () => {
       this.retry = 0
       this.everOpened = true
       const st = this.ws!
       for (const s of this.outbox.splice(0)) { try { st.send(s) } catch { /* will requeue on next close */ } }
-      if (!first && this.onStatus) this.onStatus('restored')
-      if (!first && this.onReopen) this.onReopen()
+      if (!first) {
+        if (this.onStatus) this.onStatus('restored')
+        if (this.onReopen) this.onReopen()
+      }
+      // Welcome watchdog: an open socket that never pushes serverinfo means our session was
+      // invalidated (typical after a server restart) — reload once so the login gate renders
+      // instead of looping silent reconnects forever.
+      this.welcomed = false
+      clearTimeout(this.welcomeTimer)
+      this.welcomeTimer = setTimeout(() => {
+        if (!this.welcomed && !this.closing && this.ws === st) { this.closing = true; try { st.close() } catch { } location.reload() }
+      }, 6000)
+    }
+    this.ws.onmessage = (e) => {
+      let m: any
+      try { m = JSON.parse(String(e.data)) } catch { return }
+      if (m && typeof m.action === 'string') {
+        if (m.action === 'serverinfo') { this.welcomed = true }
+        for (const fn of this.handlers.get(m.action) ?? []) fn(m)
+        for (const fn of this.handlers.get('*') ?? []) fn(m)
+      }
     }
     this.ws.onclose = () => { if (!this.closing) this.scheduleReconnect() }
     this.ws.onerror = () => { /* onclose follows and schedules the retry */ }
