@@ -128,7 +128,7 @@ export function App() {
       {connected && (
         <nav class="md:w-52 md:shrink-0 border-b md:border-b-0 md:border-r border-line bg-surface md:min-h-screen flex md:flex-col md:items-stretch items-center gap-1 px-3 py-2 md:py-4 overflow-x-auto">
           <div class="hidden md:flex flex-col gap-0.5 font-semibold text-[14px] px-2 pb-4">
-            <span class="flex items-center gap-2"><Shield size={18} class="text-accent-hi" /> MeshCentral</span>
+            <span class="flex items-center gap-2"><Shield size={18} class="text-accent-hi" /> MeshCentral <span class="text-accent-hi font-semibold">Next</span></span>
             {serverName && <span class="text-[10px] font-normal text-ink-dim leading-tight pl-6">{serverName}</span>}
           </div>
           {NAV.map(n => (
@@ -143,13 +143,13 @@ export function App() {
 
       <div class="flex-1 min-w-0">
         <header class="h-14 border-b border-line bg-surface flex items-center gap-3 px-4 sticky top-0 z-10">
-          <span class="font-semibold text-[15px] md:hidden flex items-center gap-2"><Shield size={18} class="text-accent-hi" /> MeshCentral</span>
-          <span class="hidden md:block text-[15px] font-medium">{(()=>{ const n = NAV.find(v => route.startsWith(v.path)); return n ? n.label : 'MeshCentral' })()}</span>
+          <span class="font-semibold text-[15px] md:hidden flex items-center gap-2"><Shield size={18} class="text-accent-hi" /> MeshCentral <span class="text-accent-hi font-semibold">Next</span></span>
+          <span class="hidden md:block text-[15px] font-medium">{(()=>{ const n = NAV.find(v => route.startsWith(v.path)); return n ? n.label : 'MeshCentral Next' })()}</span>
           <div class="ml-auto flex items-center gap-1.5 text-ink-dim">
           {connected && (() => { const self = users.find(u => u.id === selfIdRef.current); const disp = self?.name ?? (selfIdRef.current ?? '').split('/').pop() ?? ''
             return <span class="flex items-center gap-2 mr-2 text-[13px]">
               <a href="#/profile" class="flex items-center gap-1.5 text-ink-soft hover:text-ink" title="Your account"><UserCircle size={15} /> {disp}</a>
-              <a href="/logout" class="p-1 rounded-md text-ink-dim hover:text-bad hover:bg-hover" title="Sign out of MeshCentral"><LogOut size={14} /></a>
+              <a href="/logout" class="p-1 rounded-md text-ink-dim hover:text-bad hover:bg-hover" title="Sign out of MeshCentral Next"><LogOut size={14} /></a>
             </span> })()}
             <span title={connected ? 'Connected' : booting ? 'Checking session…' : 'Not connected'} class={`p-1.5 ${connected ? 'text-ok' : booting ? 'text-ink-dim' : 'text-bad'}`}>
               {connected || booting ? <Plug size={16} /> : <Unplug size={16} />}
