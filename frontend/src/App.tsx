@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   LayoutDashboard, Monitor, Users, UsersRound, Route, ScrollText, Settings, Download, ServerIcon,
-  Moon, Sun, Rows3, Rows4, Wifi, WifiOff, LogIn, Shield,
+  Moon, Sun, Rows3, Rows4, Wifi, LogIn, Shield,
 } from 'lucide-preact'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
@@ -137,7 +137,7 @@ export function App() {
           <span class="hidden md:block text-[15px] font-medium">{(()=>{ const n = NAV.find(v => route.startsWith(v.path)); return n ? n.label : 'MeshCentral' })()}</span>
           <div class="ml-auto flex items-center gap-1.5 text-ink-dim">
             <span title={connected ? 'Connected' : 'Not connected'} class={`p-1.5 ${connected ? 'text-ok' : 'text-bad'}`}>
-              {connected ? <Wifi size={16} /> : <WifiOff size={16} />}
+              {connected ? <Wifi size={16} /> : null}
             </span>
             <button title="Density" onClick={() => setDensity(density === 'comfortable' ? 'compact' : 'comfortable')} class="p-1.5 rounded-md hover:bg-hover hover:text-ink">
               {density === 'comfortable' ? <Rows4 size={16} /> : <Rows3 size={16} />}

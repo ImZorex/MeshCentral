@@ -28,6 +28,7 @@ export class McClient {
   private outbox: string[] = []
   private retry = 0
   private welcomed = false
+  private welcomedOnce = false
   private welcomeTimer: any = 0
   /** 'lost' | 'restored' — mirrors the legacy footer connection state */
   onStatus: ((s: 'lost' | 'restored') => void) | null = null
@@ -75,7 +76,7 @@ export class McClient {
       let m: any
       try { m = JSON.parse(String(e.data)) } catch { return }
       if (m && typeof m.action === 'string') {
-        if (m.action === 'serverinfo') { this.welcomed = true }
+        if (m.action === 'serverinfo') { this.welcomed = true; this.welcomedOnce = true }
         for (const fn of this.handlers.get(m.action) ?? []) fn(m)
         for (const fn of this.handlers.get('*') ?? []) fn(m)
       }
@@ -93,7 +94,9 @@ export class McClient {
   private everOpened = false
   private scheduleReconnect() {
     if (this.closing) return
-    if (this.onStatus) this.onStatus('lost')
+    // Pre-login the server rightly refuses unauthenticated sockets; looping 'lost' toasts
+    // on the login page are noise. Only announce after a session was once established.
+    if (this.onStatus && this.welcomedOnce) this.onStatus('lost')
     const wait = Math.min(15000, 1000 * Math.pow(2, this.retry++))
     setTimeout(() => { if (!this.closing) this.connect().catch(() => { /* retries via onclose */ }) }, wait)
   }
