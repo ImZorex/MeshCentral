@@ -81,6 +81,10 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
     client.send({ action: 'meshamtpolicy', meshid: g.id, amtpolicy: pol, responseid: 'spa-amt' })
     setTimeout(() => off(), 8000)
   }
+  function setConsent(g: McGroup, consent: number) {
+    if (!client) return
+    client.send({ action: 'editmesh', meshid: g.id, consent, responseid: 'spa-consent' })
+  }
 
   function notifyGroup(g: McGroup, msg: string) {
     if (!client || !msg.trim()) return
@@ -120,7 +124,7 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
                 users={props.users} onDelete={() => setConfirmDel(g)}
                 onAdd={addMember} addUser={addUser} setAddUser={setAddUser} addRights={addRights} setAddRights={setAddRights}
                 onSetRights={setRights} onRemoveMember={removeMember} devices={props.devices}
-                onNotify={notifyGroup} onAmtPolicy={setAmtPolicy} />
+                onNotify={notifyGroup} onAmtPolicy={setAmtPolicy} onConsent={setConsent} />
             ))}
           </tbody>
         </table>
@@ -142,6 +146,32 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
               <button onClick={() => remove(confirmDel)} class="h-[var(--input-h)] px-3 rounded-md bg-bad text-white text-[13px] font-medium">Delete group</button>
             </div>
           </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const CONSENT_ITEMS: [number, string][] = [
+  [1, 'Notify on connect'], [2, 'Notify on disconnect'],
+  [8, 'Prompt: desktop'], [16, 'Prompt: terminal'], [32, 'Prompt: files'], [64, 'Privacy bar'],
+]
+function ConsentEditor({ g, onSave }: { g: McGroup; onSave: (c: number) => void }) {
+  const [open, setOpen] = useState(false)
+  const [bits, setBits] = useState(g.consent ?? 0)
+  const summary = bits === 0 ? 'None (server defaults apply)' : CONSENT_ITEMS.filter(([b]) => (bits & b) !== 0).map(([, l]) => l).join(', ')
+  return (
+    <div class="mt-2">
+      <button onClick={() => setOpen(!open)} class="text-[12px] text-accent-hi hover:underline">User consent</button>
+      {!open && <span class="text-[12px] text-ink-dim ml-2">{summary}</span>}
+      {open && (
+        <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 items-center">
+          {CONSENT_ITEMS.map(([b, l]) => (
+            <label class="text-[12px] flex items-center gap-1.5">
+              <input type="checkbox" checked={(bits & b) !== 0} onChange={(e: any) => setBits(p => e.target.checked ? (p | b) : (p & ~b))} />{l}
+            </label>
+          ))}
+          <button onClick={() => { onSave(bits); setOpen(false) }} class="h-6 px-2.5 rounded-md bg-accent text-white text-[12px]">Save</button>
         </div>
       )}
     </div>
@@ -259,6 +289,7 @@ function FragmentGroup(p: any) {
             </div>
             <div class="pt-2 border-t border-line/40" onClick={(e: any) => e.stopPropagation()}>
               <AmtEditor g={g} onSave={(pol: any) => p.onAmtPolicy(g, pol)} />
+              <ConsentEditor g={g} onSave={(c: number) => p.onConsent(g, c)} />
             </div>
           </div>
         </td></tr>
