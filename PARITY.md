@@ -53,12 +53,15 @@ Legend: ✅ ported & verified · 🟡 ported, limited verification · ⛔ not po
 | Branding name fallback to Host header | serverinfo.name | ✅ (fixes 'un-configured' on dev certs) |
 | Events list, paging, filters, manual entries | events/setDeviceEvent | ✅ (#26; manual 🟡) |
 | Downloads page | static | ✅ |
+| User consent policy (group) | editmesh consent bits (1/2/8/16/32/64) | ✅ live E2E (DB 73) |
+| User consent policy (device) | changedevice consent | ✅ live E2E (DB 48) |
+| Windows user-session listing | msg/userSessions (data = keyed object) | ✅ live on EliteBook (attach-to-session still backlog) |
 
 ## Not ported (deliberate backlog)
 
 ⛔ IDER / one-click recovery (server-side ISO mounts), MQTT publishing, agent-core
 upload/updateAgents, wallpaper control, assistant (openUrl/messenger handshake),
-Windows session picker (userSessions), AMT device scan/import dialogs (scan
+AMT device scan/import dialogs (scan
 results UI), direct AMT host-mode (mode 1) pages, powertimeline full chart page.
 Wire specs for all of these exist in the recon table (see repo history of
 this doc's parent effort); each is additive and UI-only except scan/import.

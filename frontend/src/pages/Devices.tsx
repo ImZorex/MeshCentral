@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, SquareTerminal, Cpu,
+  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, SquareTerminal, Cpu, Users,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
@@ -60,6 +60,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   const [regDev, setRegDev] = useState<McDevice | null>(null)
   const [svcDev, setSvcDev] = useState<McDevice | null>(null)
   const [consoleDev, setConsoleDev] = useState<McDevice | null>(null)
+  const [sessDev, setSessDev] = useState<McDevice | null>(null)
   const [amtDev, setAmtDev] = useState<McDevice | null>(null)
   const [swDev, setSwDev] = useState<McDevice | null>(null)
   const [fileList, setFileList] = useState<FileEntry[] | null>(null)
@@ -76,7 +77,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
-      if (e.key === 'Escape') { if (amtDev) { setAmtDev(null); return } if (consoleDev) { setConsoleDev(null); return } if (svcDev) { setSvcDev(null); return } if (regDev) { setRegDev(null); return } if (swDev) { setSwDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
+      if (e.key === 'Escape') { if (amtDev) { setAmtDev(null); return } if (sessDev) { setSessDev(null); return } if (consoleDev) { setConsoleDev(null); return } if (svcDev) { setSvcDev(null); return } if (regDev) { setRegDev(null); return } if (swDev) { setSwDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -261,6 +262,8 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
                       onClick={(ev) => { ev.stopPropagation(); if (d.online) setSvcDev(d) }}><Settings2 size={15} /></button>
                     <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Agent console"
                       onClick={(ev) => { ev.stopPropagation(); if (d.online) setConsoleDev(d) }}><SquareTerminal size={15} /></button>
+                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="User sessions"
+                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setSessDev(d) }}><Users size={15} /></button>
                     {d.amt === 2 && <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Intel AMT (CIRA wsman)"
                       onClick={(ev) => { ev.stopPropagation(); setAmtDev(d) }}><Cpu size={15} />
                     </button>}
@@ -392,6 +395,9 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
       {consoleDev && client && (
         <ConsolePanel client={client} nodeid={consoleDev.id} toast={portal.toast} onClose={() => setConsoleDev(null)} />
       )}
+      {sessDev && (
+        <SessionsPanel client={client} nodeid={sessDev.id} name={sessDev.name} onClose={() => setSessDev(null)} />
+      )}
       {amtDev && client && (
         <AmtPanel client={client} nodeid={amtDev.id} onClose={() => setAmtDev(null)} />
       )}
@@ -443,6 +449,7 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
   const [eName, setEName] = useState(dev.name)
   const [eTags, setETags] = useState(dev.tags ?? '')
   const [eDesc, setEDesc] = useState(dev.desc ?? '')
+  const [eConsent, setEConsent] = useState<number>(dev.consent ?? 0)
   const [lastSeen, setLastSeen] = useState<string | null>(null)
   useEffect(() => {
     setEditing(false); setEName(dev.name); setETags(dev.tags ?? ''); setEDesc(dev.desc ?? ''); setLastSeen(null)
@@ -456,7 +463,7 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
   }, [dev.id])
   function saveEdit() {
     const off = client.on('changedevice', (m: any) => { if (m.responseid === 'spa-edit') { toast(m.result === 'ok' ? 'Device updated' : 'Update failed: ' + (m.result ?? '')); off() } })
-    client.send({ action: 'changedevice', nodeid: dev.id, name: eName, tags: eTags, desc: eDesc, responseid: 'spa-edit' })
+    client.send({ action: 'changedevice', nodeid: dev.id, name: eName, tags: eTags, desc: eDesc, consent: eConsent, responseid: 'spa-edit' })
     setTimeout(() => off(), 8000)
     setEditing(false)
   }
@@ -580,6 +587,11 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
           <input class="h-8 px-2 rounded-md bg-raised border border-line text-[13px]" value={eName} onInput={(e) => setEName((e.target as HTMLInputElement).value)} placeholder="Name" />
           <input class="h-8 px-2 rounded-md bg-raised border border-line text-[13px]" value={eTags} onInput={(e) => setETags((e.target as HTMLInputElement).value)} placeholder="Tags (comma separated)" />
           <input class="h-8 px-2 rounded-md bg-raised border border-line text-[13px]" value={eDesc} onInput={(e) => setEDesc((e.target as HTMLInputElement).value)} placeholder="Description" />
+          <div class="flex flex-wrap gap-x-4 gap-y-1 items-center text-[12px]">
+            {([[1, 'Notify connect'], [2, 'Notify disconnect'], [8, 'Desktop prompt'], [16, 'Terminal prompt'], [32, 'Files prompt'], [64, 'Privacy bar']] as [number, string][]).map(([b, l]) => (
+              <label class="flex items-center gap-1.5"><input type="checkbox" checked={(eConsent & b) !== 0} onChange={(e: any) => setEConsent(p => e.target.checked ? (p | b) : (p & ~b))} />{l}</label>
+            ))}
+          </div>
           <div class="flex justify-end gap-2">
             <button onClick={() => setEditing(false)} class="h-7 px-2.5 rounded-md border border-line text-[12px] hover:bg-hover">Cancel</button>
             <button onClick={saveEdit} class="h-7 px-2.5 rounded-md bg-accent hover:bg-accent-hi text-white text-[12px] font-medium">Save</button>
@@ -595,6 +607,9 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
             {props.groups.map(g => <option value={g.id}>{g.name}</option>)}
           </select>
         ) : <span>{dev.group}</span>}
+        <span class="text-ink-dim">Consent</span>
+        <span class="text-[12px]">{(() => { const c = dev.consent ?? 0; if (c === 0) return 'Server / group policy';
+          return ([[1, 'Notify connect'], [2, 'Notify disconnect'], [8, 'Desktop prompt'], [16, 'Terminal prompt'], [32, 'Files prompt'], [64, 'Privacy bar']] as [number, string][]).filter(([b]) => (c & b) !== 0).map(([, l]) => l).join(', ') })()}</span>
         <span class="text-ink-dim">OS</span><span>{dev.os}</span>
         <span class="text-ink-dim">IP</span><span class="font-mono text-[12px]">{dev.ip}</span>
         {ids?.cpu_name && <><span class="text-ink-dim">CPU</span><span>{ids.cpu_name}</span></>}
@@ -707,6 +722,46 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+function SessionsPanel({ client, nodeid, name, onClose }: { client: any; nodeid: string; name: string; onClose: () => void }) {
+  const [rows, setRows] = useState<any[] | null>(null)
+  useEffect(() => {
+    const off = client.on('msg', (m: any) => {
+      if (m.type === 'userSessions' && m.nodeid === nodeid && m.data != null) {
+        setRows(Array.isArray(m.data) ? m.data : Object.values(m.data))
+      }
+    })
+    client.send({ action: 'msg', type: 'userSessions', nodeid })
+    const t = setTimeout(() => { setRows(r => r ?? []) }, 8000) // empty = treat as no answer/no sessions
+    return () => { off(); clearTimeout(t) }
+  }, [nodeid])
+  return (
+    <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center" onClick={onClose}>
+      <div class="w-[540px] max-w-[92vw] rounded-lg border border-line bg-surface p-4" onClick={(e: any) => e.stopPropagation()}>
+        <div class="flex items-center mb-3">
+          <span class="text-[14px] font-semibold">Active user sessions — {name}</span>
+          <button class="ml-auto p-1 text-ink-dim hover:text-ink" onClick={onClose}><X size={16} /></button>
+        </div>
+        {rows === null ? <div class="text-[13px] text-ink-dim py-4">Querying agent…</div> : (
+          <table class="w-full text-[12px]">
+            <thead><tr class="text-left text-ink-dim border-b border-line">
+              <th class="py-1 font-medium">Session</th><th class="py-1 font-medium">State</th><th class="py-1 font-medium">User</th></tr></thead>
+            <tbody>
+              {rows.map((r: any, i: number) => (
+                <tr key={i} class="border-b border-line/40">
+                  <td class="py-1 font-mono">{r.SessionId ?? r.sessionId}</td>
+                  <td class="py-1">{r.State ?? r.state}</td>
+                  <td class="py-1">{[r.Username ?? r.username, r.Domain ?? r.domain].filter(Boolean).join('\\')}</td>
+                </tr>
+              ))}
+              {rows.length === 0 && <tr><td class="py-3 text-ink-dim" colSpan={3}>No active sessions reported (or agent unsupported).</td></tr>}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   )
 }
