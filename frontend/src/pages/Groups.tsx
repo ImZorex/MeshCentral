@@ -205,7 +205,7 @@ function ConsentEditor({ g, onSave }: { g: McGroup; onSave: (c: number, f: numbe
       </button>
       {open && (
         <div class="px-3 pb-3 grid gap-2">
-          <div class="flex flex-wrap gap-x-4 gap-y-1 items-center">
+          <div class="grid grid-cols-2 gap-x-6 gap-y-1.5 items-center">
             {CONSENT_ITEMS.map(([b, l]) => (
               <label class="text-[12px] flex items-center gap-1.5">
                 <input type="checkbox" checked={(bits & b) !== 0} onChange={(e: any) => setBits(p => e.target.checked ? (p | b) : (p & ~b))} />{l}
@@ -241,8 +241,8 @@ function AmtTools({ onSetupBin, onScan, onImport }: { onSetupBin: (a: { oldmebxp
         {!open && <span class="ml-2 text-[11px] font-normal text-ink-dim">setup.bin · wired scan · DSM import</span>}
       </button>
       {open && (
-        <div class="px-3 pb-3 grid gap-2">
-          <div class="flex flex-wrap items-center gap-2 text-[12px]">
+        <div class="px-3 pb-3 grid grid-cols-2 gap-x-6 gap-y-2 text-[12px]">
+          <div class="flex flex-wrap items-center gap-2">
             <input value={oldpw} onInput={(e: any) => setOldpw(e.target.value)} placeholder="Current MEBx password" class="h-6 px-2 rounded-md bg-raised border border-line w-40" />
             <input value={newpw} onInput={(e: any) => setNewpw(e.target.value)} placeholder="New MEBx password (8–16)" class="h-6 px-2 rounded-md bg-raised border border-line w-40" />
             <label class="flex items-center gap-1"><input type="checkbox" checked={bare} onChange={(e: any) => setBare(e.target.checked)} />bare-metal</label>
