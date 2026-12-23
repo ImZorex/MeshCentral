@@ -173,6 +173,14 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
     return () => { cancelled = true; clearTimeout(id); deskM.current = null; setDeskLocked(null); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
   }, [deskDev])
 
+  function wakeLan(dev: McDevice) {
+    if (!client) return
+    const off = client.on('wakedevices', () => { portal.toast('WoL magic packets dispatched'); off() })
+    client.send({ action: 'wakedevices', nodeids: [dev.id] })
+    portal.toast('Wake-on-LAN sent via LAN peers')
+    setTimeout(() => off(), 6000)
+  }
+
   function sendPower(dev: McDevice, actiontype: number) {
     if (!client) return
     const off = client.on('poweraction', (m) => { if (m.responseid === 'power') { portal.toast(m.result === 'ok' ? 'Power command delivered to ' + dev.name : 'Power command failed'); setTimeout(() => portal.toast(''), 4000); off() } })
@@ -280,6 +288,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
               <PowerItem label="Wake (AMT)" icon={Power} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 302, label: 'wake (AMT)' }); setPowerMenuFor(null) }} />
               <PowerItem label="Boot to BIOS (AMT)" icon={RotateCcw} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 311, label: 'boot to BIOS' }); setPowerMenuFor(null) }} />
             </>}
+            {!powerMenuFor.online && <PowerItem label="Wake (Wake-on-LAN)" icon={Power} onClick={() => { wakeLan(powerMenuFor); setPowerMenuFor(null) }} />}
           </div>
         </div>
       )}
@@ -394,6 +403,32 @@ function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
 
 function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void; groups?: { id: string; name: string }[] }) {
   const { dev, detail, client, toast } = props
+  const [tl, setTl] = useState<number[] | null>(null)
+  useEffect(() => {
+    setTl(null)
+    const off = client.on('powertimeline', (m: any) => {
+      if (m.nodeid === dev.id && Array.isArray(m.timeline)) {
+        // [startPwr, startTimeUTC_s, pwr, [dsec,pwr]...] -> 96 x 15min buckets over last 24h
+        const start = m.timeline[1] ?? 0
+        let t = start, cur = m.timeline[2] ?? 0
+        const buckets = new Array(96).fill(0)
+        const now = Date.now() / 1000
+        for (const ev of m.timeline.slice(3)) {
+          if (!Array.isArray(ev)) continue
+          t += ev[0]
+          cur = ev[1]
+          const idx = Math.floor((96 * (t - (now - 86400))) / 86400)
+          if (idx >= 0 && idx < 96) { for (let i = idx; i < 96; i++) buckets[i] = cur }
+        }
+        if (cur && now - t < 86400) { const idx = Math.floor((96 * (t - (now - 86400))) / 86400); for (let i = Math.max(0, idx); i < 96; i++) buckets[i] = cur }
+        setTl(buckets)
+        off()
+      }
+    })
+    client.send({ action: 'powertimeline', nodeid: dev.id })
+    setTimeout(() => off(), 8000)
+    return off
+  }, [dev.id])
   const [shares, setShares] = useState<any[] | null>(null)
   const [notes, setNotes] = useState('')
   const [editing, setEditing] = useState(false)
@@ -511,6 +546,11 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
         <button class="p-1 rounded hover:bg-hover text-ink-dim" title="Edit device" onClick={() => setEditing(!editing)}><Pencil size={13} /></button>
         {lastSeen && <span class="ml-auto text-[11px] text-ink-dim" title="Last connectivity seen by the server">last seen {lastSeen}</span>}
       </div>
+      {tl && (
+        <div class="flex h-1.5 rounded-sm overflow-hidden gap-px" title="Power state — last 24h, 15 min per slot (green on · amber sleep · gray off)">
+          {tl.map((p, i) => <div key={i} class="flex-1" style={{ background: p === 1 ? 'var(--color-ok, #3fb950)' : (p >= 2 && p <= 5) ? '#d29922' : p === 7 ? 'var(--color-ok, #3fb950)' : 'rgba(128,128,128,.25)' }} />)}
+        </div>
+      )}
       {editing && (
         <div class="grid gap-2 rounded-md border border-line bg-raised/40 p-3">
           <input class="h-8 px-2 rounded-md bg-raised border border-line text-[13px]" value={eName} onInput={(e) => setEName((e.target as HTMLInputElement).value)} placeholder="Name" />
