@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, SquareTerminal,
+  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, SquareTerminal, Cpu,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
@@ -10,6 +10,7 @@ import { openFileSession, fmtSize, type FileEntry } from '../files'
 import { openAgentDesktop } from '../desktop'
 import { ServicesPanel } from '../ServicesPanel'
 import { ConsolePanel } from '../ConsolePanel'
+import { AmtPanel } from '../AmtPanel'
 import { runConsole, parsePs } from '../console'
 import { RegistryPanel } from '../RegistryPanel'
 import { SoftwarePanel } from '../SoftwarePanel'
@@ -59,6 +60,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   const [regDev, setRegDev] = useState<McDevice | null>(null)
   const [svcDev, setSvcDev] = useState<McDevice | null>(null)
   const [consoleDev, setConsoleDev] = useState<McDevice | null>(null)
+  const [amtDev, setAmtDev] = useState<McDevice | null>(null)
   const [swDev, setSwDev] = useState<McDevice | null>(null)
   const [fileList, setFileList] = useState<FileEntry[] | null>(null)
   const [filePath, setFilePath] = useState<string[]>([])
@@ -74,7 +76,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
-      if (e.key === 'Escape') { if (consoleDev) { setConsoleDev(null); return } if (svcDev) { setSvcDev(null); return } if (regDev) { setRegDev(null); return } if (swDev) { setSwDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
+      if (e.key === 'Escape') { if (amtDev) { setAmtDev(null); return } if (consoleDev) { setConsoleDev(null); return } if (svcDev) { setSvcDev(null); return } if (regDev) { setRegDev(null); return } if (swDev) { setSwDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -259,6 +261,9 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
                       onClick={(ev) => { ev.stopPropagation(); if (d.online) setSvcDev(d) }}><Settings2 size={15} /></button>
                     <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Agent console"
                       onClick={(ev) => { ev.stopPropagation(); if (d.online) setConsoleDev(d) }}><SquareTerminal size={15} /></button>
+                    {d.amt === 2 && <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Intel AMT (CIRA wsman)"
+                      onClick={(ev) => { ev.stopPropagation(); setAmtDev(d) }}><Cpu size={15} />
+                    </button>}
                     <ChevronRight size={15} />
                   </span>
                 </td>
@@ -386,6 +391,9 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
       )}
       {consoleDev && client && (
         <ConsolePanel client={client} nodeid={consoleDev.id} toast={portal.toast} onClose={() => setConsoleDev(null)} />
+      )}
+      {amtDev && client && (
+        <AmtPanel client={client} nodeid={amtDev.id} onClose={() => setAmtDev(null)} />
       )}
       {swDev && client && (
         <SoftwarePanel client={client} dev={{ id: swDev.id, name: swDev.name }} toast={portal.toast} onClose={() => setSwDev(null)} />
