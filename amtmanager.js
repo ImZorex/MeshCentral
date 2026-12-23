@@ -2646,7 +2646,9 @@ module.exports.CreateAmtManager = function (parent) {
                     }
 
                     // If this is Intel AMT 14 or better and allowed, we are going to attempt a host-based end-to-end TLS activation.
-                    if (TlsAcmActivation && (dev.aquired.majorver >= 14)) {
+                    // Starting with Intel CSME 19.0, the AdminSetup method is removed and TLS is enforced on the local interface,
+                    // so the host-based TLS ACM (Secure Host-Based / Local-PKI) flow is the only valid activation on that firmware.
+                    if ((dev.aquired.majorver >= 19) || (TlsAcmActivation && (dev.aquired.majorver >= 14))) {
                         // Perform host-based TLS ACM activation
                         activateIntelAmtTlsAcm(dev, mesh.amt.password, acminfo);
                     } else {
@@ -2659,13 +2661,32 @@ module.exports.CreateAmtManager = function (parent) {
         return false;
     }
 
+    // Return the Intel AMT firmware major version from the agent MEI state, or -1 if unknown.
+    function getAmtFirmwareMajor(dev) {
+        var verStr = null;
+        if ((dev.mpsConnection != null) && (dev.mpsConnection.tag != null) && (dev.mpsConnection.tag.meiState != null) && (typeof dev.mpsConnection.tag.meiState['Versions'] == 'object') && (typeof dev.mpsConnection.tag.meiState['Versions']['AMT'] == 'string')) { verStr = dev.mpsConnection.tag.meiState['Versions']['AMT']; }
+        if ((verStr == null) && (dev.intelamt != null) && (typeof dev.intelamt.ver == 'string')) { verStr = dev.intelamt.ver; }
+        if (verStr == null) return -1;
+        var v = parseInt(verStr.split('.')[0]);
+        return isNaN(v) ? -1 : v;
+    }
+
     function activateIntelAmtCcm(dev, password) {
         // Generate a random Intel AMT password if needed
         if ((password == null) || (password == '')) { password = getRandomAmtPassword(); }
         dev.temp = { pass: password };
 
-        // Setup the WSMAN stack, no TLS
-        var comm = CreateWsmanComm(dev.nodeid, 16992, dev.mpsConnection.tag.meiState.OsAdmin.user, dev.mpsConnection.tag.meiState.OsAdmin.pass, 0, null, dev.mpsConnection); // No TLS
+        // Setup the WSMAN stack. Starting with Intel CSME 19.0, TLS is enforced on the local
+        // interface: all host-based WS-Man commands must go over port 16993 TLS (the Intel AMT
+        // TLS certificate at this stage is the on-die CA (ODCA) leaf). Older firmware uses 16992.
+        var comm;
+        if (getAmtFirmwareMajor(dev) >= 19) {
+            dev.temp.tlsconnect = 1;
+            comm = CreateWsmanComm(dev.nodeid, 16993, dev.mpsConnection.tag.meiState.OsAdmin.user, dev.mpsConnection.tag.meiState.OsAdmin.pass, 1, null, dev.mpsConnection); // TLS
+            comm.xtlsFingerprint = 0; // No certificate check within the CIRA tunnel (ODCA validation is a future hardening step)
+        } else {
+            comm = CreateWsmanComm(dev.nodeid, 16992, dev.mpsConnection.tag.meiState.OsAdmin.user, dev.mpsConnection.tag.meiState.OsAdmin.pass, 0, null, dev.mpsConnection); // No TLS
+        }
         var wsstack = WsmanStackCreateService(comm);
         dev.amtstack = AmtStackCreateService(wsstack);
         dev.amtstack.dev = dev;
@@ -2694,7 +2715,33 @@ module.exports.CreateAmtManager = function (parent) {
         if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
         if (status != 200) { dev.consoleMsg("Failed to activate Intel AMT to CCM."); removeAmtDevice(dev, 43); return; }
 
+        // Starting with Intel CSME 19.0, a CommitChanges is required after Setup in order for
+        // Intel AMT to move to post-provisioning state.
+        if ((dev.temp != null) && (dev.temp.tlsconnect == 1)) {
+            dev.consoleMsg("Committing changes...");
+            dev.amtstack.AMT_SetupAndConfigurationService_CommitChanges(null, activateIntelAmtCcmEx3);
+            return;
+        }
+
+        // Complete the activation
+        activateIntelAmtCcmEx4(stack, name, responses, status);
+    }
+
+    function activateIntelAmtCcmEx3(stack, name, responses, status) {
+        const dev = stack.dev;
+        if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
+        if (status != 200) { dev.consoleMsg("Failed to commit Intel AMT changes."); removeAmtDevice(dev, 55); return; }
+
+        // Complete the activation
+        activateIntelAmtCcmEx4(stack, name, responses, status);
+    }
+
+    function activateIntelAmtCcmEx4(stack, name, responses, status) {
+        const dev = stack.dev;
+        if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
+
         // Update the device
+        var tlsconnect = ((dev.temp != null) && (dev.temp.tlsconnect == 1)) ? 1 : 0;
         dev.aquired = {};
         dev.aquired.controlMode = 1; // 1 = CCM, 2 = ACM
         if (typeof dev.amtstack.wsman.comm.amtVersion == 'string') {
@@ -2715,7 +2762,7 @@ module.exports.CreateAmtManager = function (parent) {
         dev.aquired.realm = dev.amtstack.wsman.comm.digestRealm;
         dev.intelamt.user = dev.aquired.user = 'admin';
         dev.intelamt.pass = dev.aquired.pass = dev.temp.pass;
-        dev.intelamt.tls = dev.aquired.tls = 0;
+        dev.intelamt.tls = dev.aquired.tls = tlsconnect; // CSME 19+ devices are TLS-only on the local interface
         dev.aquired.lastContact = Date.now();
         dev.aquired.state = 2; // Activated
         dev.aquired.warn = 0; // Clear all warnings
@@ -2936,6 +2983,14 @@ module.exports.CreateAmtManager = function (parent) {
 
     // Attempt Intel AMT ACM activation
     function activateIntelAmtAcm(dev, password, acminfo) {
+        // The IPS_HostBasedSetupService.AdminSetup method used by this flow was removed starting
+        // with Intel CSME 19.0, and TLS is enforced on the local interface. Do not attempt this
+        // activation path on that firmware, the host-based TLS ACM (Local-PKI) flow is required.
+        if ((dev.aquired != null) && (typeof dev.aquired.majorver == 'number') && (dev.aquired.majorver >= 19)) {
+            dev.consoleMsg("ACM activation using AdminSetup is not supported on Intel CSME 19+ firmware, enable TLSACMActivation in the domain amtmanager settings.");
+            removeAmtDevice(dev, 56);
+            return;
+        }
         // Check if MeshAgent/MeshCMD can support the stopConfiguration() call.
         if ((dev.mpsConnection != null) && (dev.mpsConnection.tag != null) && (dev.mpsConnection.tag.meiState != null) && (typeof dev.mpsConnection.tag.meiState['core-ver'] == 'number') && (dev.mpsConnection.tag.meiState['core-ver'] > 0)) {
             // Generate a random Intel AMT password if needed
