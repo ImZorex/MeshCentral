@@ -35,6 +35,8 @@ export class McClient {
   onStatus: ((s: 'lost' | 'restored') => void) | null = null
   /** called after a successful RE-connect (not the first open) so the app can re-request data */
   onReopen: (() => void) | null = null
+  /** called on every failed connect attempt (refusal close), event-driven — for login-gate reveal */
+  onAttemptFail: (() => void) | null = null
 
   on(action: string, fn: Handler) {
     if (!this.handlers.has(action)) this.handlers.set(action, new Set())
@@ -91,12 +93,15 @@ export class McClient {
       if (w.readyState === 1) { resolve(true); return }
       const ok = w.onopen
       w.onopen = (e) => { if (ok) ok.call(w, e as any); resolve(true) }
+      const oc = w.onclose
+      w.onclose = (e) => { if (oc) oc.call(w, e as any); resolve(false) } // refusal closes must settle the promise too
       w.onerror = () => resolve(false)
     })
   }
   private everOpened = false
   private scheduleReconnect() {
     if (this.closing) return
+    if (this.onAttemptFail) this.onAttemptFail()
     // Pre-login the server rightly refuses unauthenticated sockets; looping 'lost' toasts
     // on the login page are noise. Only announce after a session was once established.
     if (this.onStatus && this.welcomedOnce) this.onStatus('lost')

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   LayoutDashboard, Monitor, Users, UsersRound, Route, ScrollText, Settings, Download, ServerIcon,
-  Moon, Sun, Rows3, Rows4, Plug, Unplug, LogIn, Shield,
+  Moon, Sun, Rows3, Rows4, Plug, Unplug, LogIn, Shield, RefreshCw,
 } from 'lucide-preact'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
@@ -35,6 +35,7 @@ export function App() {
 
   const route = useHashRoute('/dashboard')
   const [connected, setConnected] = useState(false)
+  const [booting, setBooting] = useState(true) // session state not yet known — no login card flash
   const [devices, setDevices] = useState<McDevice[]>([])
   const [meshes, setMeshes] = useState<any[]>([])
   const [users, setUsers] = useState<McUser[]>([])
@@ -54,12 +55,13 @@ export function App() {
   useEffect(() => {
     const c = new McClient()
     clientRef.current = c
-    c.onStatus = (s) => { if (s === 'lost') { setConnected(false); toast('Connection to server lost — reconnecting…') } }
+    c.onStatus = (s) => { if (s === 'lost') toast('Connection to server lost — reconnecting…') } // shell stays up; watchdog reloads if the session proves stale
+    c.onAttemptFail = () => { if (!gotData.current) { setConnected(false); setBooting(false) } } // refusal closes reveal login instantly, no timer wait
     c.onReopen = () => { location.reload() } // legacy-equivalent: after a reconnect gap, reload for a clean state machine
     let poll: any = 0
     c.on('serverinfo', (m) => { setServerName(m.serverinfo?.name ?? ''); setServerInfo(m.serverinfo ?? {}) })
     c.on('meshes', (m) => { setMeshes(m.meshes ?? []); c.request('nodes'); c.request('users') })
-    c.on('nodes', (m) => { gotData.current = true; setDevices(normalizeDevices(m.nodes ?? {}, m.meshes ?? meshesRef.current)); setConnected(true) })
+    c.on('nodes', (m) => { gotData.current = true; setDevices(normalizeDevices(m.nodes ?? {}, m.meshes ?? meshesRef.current)); setConnected(true); setBooting(false) })
     c.on('users', (m) => setUsers(normalizeUsers(m.users)))
     // Server-pushed user notifications (userbroadcast/notifyuser deliver {action:'msg',type:'notify'})
     c.on('msg', (m: any) => { if (m.type === 'notify') toast((m.title ? m.title + ': ' : '') + String(m.value ?? '')) })
@@ -76,11 +78,11 @@ export function App() {
     })
     ;(async () => {
       const ok = await c.connect()
-      if (!ok) { setConnected(false); return }
+      if (!ok) { setConnected(false); setBooting(false); return }
       // 'serverinfo' is not a user-socket action (server logs "Unknown action") — the
       // welcome push carries it; nothing to request.
       c.request('meshes')
-      setTimeout(() => { if (!gotData.current) setConnected(false) }, 15000) // cold-boot grace; polls below re-upgrade once data lands
+      setTimeout(() => { if (!gotData.current) { setConnected(false); setBooting(false) } }, 6000) // grace for slow welcomes; late data still upgrades
       poll = setInterval(() => { if (gotData.current) c.request('meshes') }, 60000)
     })()
     return () => { clearInterval(poll); c.close() }
@@ -136,8 +138,8 @@ export function App() {
           <span class="font-semibold text-[15px] md:hidden flex items-center gap-2"><Shield size={18} class="text-accent-hi" /> MeshCentral</span>
           <span class="hidden md:block text-[15px] font-medium">{(()=>{ const n = NAV.find(v => route.startsWith(v.path)); return n ? n.label : 'MeshCentral' })()}</span>
           <div class="ml-auto flex items-center gap-1.5 text-ink-dim">
-            <span title={connected ? 'Connected' : 'Not connected'} class={`p-1.5 ${connected ? 'text-ok' : 'text-bad'}`}>
-              {connected ? <Plug size={16} /> : <Unplug size={16} />}
+            <span title={connected ? 'Connected' : booting ? 'Checking session…' : 'Not connected'} class={`p-1.5 ${connected ? 'text-ok' : booting ? 'text-ink-dim' : 'text-bad'}`}>
+              {connected || booting ? <Plug size={16} /> : <Unplug size={16} />}
             </span>
             <button title="Density" onClick={() => setDensity(density === 'comfortable' ? 'compact' : 'comfortable')} class="p-1.5 rounded-md hover:bg-hover hover:text-ink">
               {density === 'comfortable' ? <Rows4 size={16} /> : <Rows3 size={16} />}
@@ -148,11 +150,14 @@ export function App() {
           </div>
         </header>
 
-        {!connected && (
+        {!connected && !booting && (
           <div class="max-w-sm mx-auto mt-24 p-6 rounded-card border border-line bg-surface grid gap-3">
             <h2 class="text-[15px] font-semibold flex items-center gap-2"><LogIn size={16} class="text-accent-hi" /> Sign in</h2>
             <LoginForm onLogin={doLogin} />
           </div>
+        )}
+        {!connected && booting && (
+          <div class="max-w-sm mx-auto mt-24 text-[13px] text-ink-dim flex items-center justify-center gap-2"><RefreshCw size={14} class="animate-spin" />Checking session…</div>
         )}
 
         {connected && (
