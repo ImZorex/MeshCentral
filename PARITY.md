@@ -58,12 +58,14 @@ Legend: ✅ ported & verified · 🟡 ported, limited verification · ⛔ not po
 | User consent policy (group) | editmesh consent bits (1/2/8/16/32/64) | ✅ live E2E (DB 73) |
 | User consent policy (device) | changedevice consent | ✅ live E2E (DB 48) |
 | Windows user-session listing | msg/userSessions (data = keyed object) | ✅ live on EliteBook (attach-to-session still backlog) |
+| CIRA setup.bin wizard | amtsetupbin (file = base64 reply) | ✅ live (1402-byte reply, download wired) |
+| Wired AMT scan | scanamtdevice → results in wrapped {action:'event'} | ✅ live (RMCP range scan + toast) |
+| Intel DSM import | importamtdevices {meshid, amtdevices} | 🟡 (wire verified in code; needs a DSM export to exercise) |
 
 ## Not ported (deliberate backlog)
 
 ⛔ IDER / one-click recovery (server-side ISO mounts), MQTT publishing, agent-core
-upload/updateAgents, wallpaper control,
-AMT device scan/import dialogs (scan
-results UI), direct AMT host-mode (mode 1) pages, powertimeline full chart page.
+upload/updateAgents, wallpaper control, direct AMT host-mode (mode 1) pages,
+powertimeline full chart page.
 Wire specs for all of these exist in the recon table (see repo history of
 this doc's parent effort); each is additive and UI-only except scan/import.
