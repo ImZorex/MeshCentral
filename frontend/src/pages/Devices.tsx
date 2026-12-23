@@ -399,7 +399,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
         <SessionsPanel client={client} nodeid={sessDev.id} name={sessDev.name} onClose={() => setSessDev(null)} />
       )}
       {amtDev && client && (
-        <AmtPanel client={client} nodeid={amtDev.id} onClose={() => setAmtDev(null)} />
+        <AmtPanel client={client} nodeid={amtDev.id} amtflags={amtDev.amtflags} toast={portal.toast} onClose={() => setAmtDev(null)} />
       )}
       {swDev && client && (
         <SoftwarePanel client={client} dev={{ id: swDev.id, name: swDev.name }} toast={portal.toast} onClose={() => setSwDev(null)} />
