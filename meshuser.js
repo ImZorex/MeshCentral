@@ -4998,6 +4998,31 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 });
                 break;
             }
+            case 'amtoperation': {
+                // User-initiated Intel AMT state operations: 'decommission' (unprovision) and 'upgradetoacm' (CCM to ACM)
+                if (common.validateString(command.nodeid, 1, 1024) == false) break; // Check nodeid
+                const amtOp = command.op;
+                if ((amtOp != 'decommission') && (amtOp != 'upgradetoacm')) break;
+                var amtOpNodeId = command.nodeid;
+                if (amtOpNodeId.indexOf('/') == -1) { amtOpNodeId = 'node/' + domain.id + '/' + amtOpNodeId; }
+                else if ((amtOpNodeId.split('/').length != 3) || (amtOpNodeId.split('/')[1] != domain.id)) { break; } // Invalid domain, operation only valid for current domain
+                parent.GetNodeWithRights(domain, user, amtOpNodeId, function (node, rights, visible) {
+                    if ((node == null) || (visible == false)) { try { ws.send(JSON.stringify({ action: 'amtoperation', nodeid: command.nodeid, responseid: command.responseid, result: 'notfound' })); } catch (ex) { } return; }
+                    if ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_RESETOFF) == 0)) { try { ws.send(JSON.stringify({ action: 'amtoperation', nodeid: command.nodeid, responseid: command.responseid, result: 'denied' })); } catch (ex) { } return; }
+
+                    // A live Intel AMT connection must be held by this server (direct CIRA or agent held LMS relay)
+                    const amtManager = parent.parent.amtManager;
+                    if ((amtManager == null) || (amtManager.amtDevices[node._id] == null)) { try { ws.send(JSON.stringify({ action: 'amtoperation', nodeid: command.nodeid, responseid: command.responseid, result: 'notconnected' })); } catch (ex) { } return; }
+
+                    // Audited event, also consumed by amtmanager on the server holding the device connection
+                    var event = { etype: 'node', userid: user._id, username: user.name, nodeid: node._id, meshid: node.meshid, action: 'amtoperation', op: amtOp, msg: ((amtOp == 'decommission') ? 'Intel AMT decommission requested for ' : 'Intel AMT CCM to ACM upgrade requested for ') + node.name, domain: domain.id };
+                    if (user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) { event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser; }
+                    parent.parent.DispatchEvent(['*', node.meshid, node._id], obj, event);
+
+                    try { ws.send(JSON.stringify({ action: 'amtoperation', nodeid: command.nodeid, responseid: command.responseid, result: 'ok' })); } catch (ex) { }
+                });
+                break;
+            }
             case 'distributeCore': {
                 // This is only available when plugins are enabled since it could cause stress on the server
                 if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled

@@ -359,6 +359,17 @@ module.exports.CreateAmtManager = function (parent) {
                 if (Array.isArray(event.nodeids)) { for (var i in event.nodeids) { performPowerAction(event.nodeids[i], event.actiontype); } }
                 break;
             }
+            case 'amtoperation': {
+                if (event.noact == 1) return; // Take no action on these events. We are likely in peering mode and need to only act when the database signals the change in state.
+                if (typeof event.nodeid != 'string') return;
+                var opdevices = obj.amtDevices[event.nodeid], opdev = null;
+                if (opdevices == null) return; // Connection to this Intel AMT device is held by a different server
+                for (var i in opdevices) { if (opdevices[i].state == 1) { opdev = opdevices[i]; } }
+                if (opdev == null) return;
+                if (event.op == 'decommission') { amtUserDecommission(opdev); }
+                else if (event.op == 'upgradetoacm') { amtUserUpgradeClientToAdmin(opdev); }
+                break;
+            }
             case 'changenode': { // React to changes in a device
                 var devices = obj.amtDevices[event.nodeid], rescan = false;
                 if (devices != null) {
@@ -3116,6 +3127,9 @@ module.exports.CreateAmtManager = function (parent) {
 
     // This is called after the deactivation call
     function deactivateIntelAmtCCMEx(dev, state) {
+        const userDeactivate = (dev.userDeactivate == 1);
+        delete dev.userDeactivate;
+        if (userDeactivate == true) { if (dev.amtOpPending != null) { delete dev.amtOpPending.decommission; } }
         if (state != 0) {
             dev.consoleMsg("Failed to deactivate Intel AMT CCM.");
             removeAmtDevice(dev, 53);
@@ -3128,7 +3142,7 @@ module.exports.CreateAmtManager = function (parent) {
             delete dev.amtstack;
             UpdateDevice(dev);
 
-            if (dev.policy.amtPolicy == 1) { // Deactivation policy, we are done.
+            if ((dev.policy.amtPolicy == 1) || (userDeactivate == true)) { // Deactivation policy or user-requested decommission, we are done.
                 dev.consoleMsg("Deactivation successful.");
                 dev.consoleMsg("Done.");
                 removeAmtDevice(dev, 54);
@@ -3142,6 +3156,149 @@ module.exports.CreateAmtManager = function (parent) {
                 f.dev = dev;
                 setTimeout(f, 60000);
             }
+        }
+    }
+
+
+    //
+    // User-initiated Intel AMT operations (decommission, CCM to ACM upgrade)
+    //
+
+    // Decommission a device: use the agent MEI deactivation when a CIRA-LMS relay is held, else WS-Man Unprovision over direct CIRA.
+    function amtUserDecommission(dev) {
+        if (dev.amtOpPending == null) dev.amtOpPending = {};
+        if (dev.amtOpPending.decommission == 1) return; // An operation is already in progress on this device
+        if ((dev.connType == 2) && (dev.mpsConnection != null) && (dev.mpsConnection.tag != null) && (dev.mpsConnection.tag.meiState != null)) {
+            // Agent held LMS relay, ask the agent to deactivate Intel AMT using MEI (works for CCM, will fail for ACM devices that do not hand out credentials)
+            dev.consoleMsg('User requested Intel AMT decommission, deactivating using the agent...');
+            dev.amtOpPending.decommission = 1;
+            dev.userDeactivate = 1;
+            deactivateIntelAmtCCM(dev);
+        } else if ((dev.connType == 0) && (dev.amtstack != null)) {
+            // Direct CIRA connection, deactivate over WS-Man. Only possible in client control mode.
+            if ((dev.aquired != null) && (dev.aquired.controlMode == 2)) {
+                dev.consoleMsg('Unable to decommission an Intel AMT device activated in Admin Control Mode over CIRA, use a device with an agent connection.');
+                return;
+            }
+            dev.consoleMsg('User requested Intel AMT decommission, unprovisioning over WS-Man...');
+            dev.amtOpPending.decommission = 1;
+            dev.amtstack.AMT_SetupAndConfigurationService_Unprovision(0, function (stack, name, responses, status) {
+                const dev = stack.dev;
+                if (dev.amtOpPending != null) delete dev.amtOpPending.decommission;
+                if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
+                if (status != 200) { dev.consoleMsg('Failed to unprovision Intel AMT, status ' + status + '.'); return; }
+                dev.consoleMsg('Intel AMT unprovision started, device will reset to factory state.');
+
+                // Update the device, the Intel AMT connection will close shortly after.
+                dev.aquired = {};
+                dev.aquired.controlMode = 0;
+                dev.aquired.state = 0; // Not activated
+                delete dev.acctry;
+                UpdateDevice(dev);
+                removeAmtDevice(dev, 54);
+            });
+        } else {
+            dev.consoleMsg('Unable to decommission, no agent or WS-Man connection is available.');
+        }
+    }
+
+    // Upgrade a device activated in client control mode (CCM) to admin control mode (ACM) using a signed UpgradeClientToAdmin.
+    function amtUserUpgradeClientToAdmin(dev) {
+        if ((dev.connType != 2) || (dev.mpsConnection == null) || (dev.mpsConnection.tag == null) || (dev.mpsConnection.tag.meiState == null)) {
+            dev.consoleMsg('Unable to upgrade to ACM, an agent held LMS connection is required.');
+            return;
+        }
+        if ((dev.aquired == null) || (dev.aquired.controlMode != 1)) {
+            dev.consoleMsg('Unable to upgrade to ACM, this device is not activated in client control mode.');
+            return;
+        }
+        var acminfo = checkAcmActivation(dev);
+        if ((acminfo == null) || (acminfo.err != null)) {
+            dev.consoleMsg('No opportunity to upgrade to ACM: ' + ((acminfo == null) ? 'unknown' : acminfo.err));
+            return;
+        }
+        if (dev.amtOpPending == null) dev.amtOpPending = {};
+        if (dev.amtOpPending.upgradetoacm == 1) return; // An operation is already in progress on this device
+        if (dev.temp != null) { dev.consoleMsg('Unable to upgrade to ACM, another operation is in progress.'); return; }
+        dev.amtOpPending.upgradetoacm = 1;
+        dev.consoleMsg('Starting Intel AMT upgrade from CCM to ACM...');
+        dev.temp = { acminfo: acminfo };
+        dev.amtstack.BatchEnum(null, ['*AMT_GeneralSettings', '*IPS_HostBasedSetupService'], amtUserUpgradeClientToAdminEx1);
+    }
+
+    function amtUserUpgradeClientToAdminEx1(stack, name, responses, status) {
+        const dev = stack.dev;
+        if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
+        if (dev.amtOpPending != null) delete dev.amtOpPending.upgradetoacm;
+        if (status != 200) { dev.consoleMsg('Failed to get Intel AMT state.'); delete dev.temp; return; }
+        if ((responses['IPS_HostBasedSetupService'] == null) || (responses['IPS_HostBasedSetupService'].response == null) || (responses['IPS_HostBasedSetupService'].response['CurrentControlMode'] != 1)) {
+            dev.consoleMsg('Unable to upgrade to ACM, Intel AMT is not in client control mode.');
+            delete dev.temp;
+            return;
+        }
+
+        // Sign the upgrade request, the signature covers the configuration nonce and a fresh random nonce
+        var info = { nonce: responses['IPS_HostBasedSetupService'].response['ConfigurationNonce'], realm: responses['AMT_GeneralSettings'].response['DigestRealm'], fqdn: dev.temp.acminfo.fqdn, hash: dev.temp.acminfo.hash, uuid: dev.mpsConnection.tag.meiState.UUID };
+        var acmdata = parent.certificateOperations.signAcmRequest(parent.config.domains[dev.domainid], info, 'admin', dev.aquired.pass, dev.mpsConnection.remoteAddr + ':' + dev.mpsConnection.remotePort, dev.nodeid, dev.meshid, dev.name, 0);
+        if ((acmdata == null) || (acmdata.error != null)) {
+            dev.consoleMsg((acmdata == null) ? 'Failed to sign ACM upgrade request.' : acmdata.errorText);
+            delete dev.temp;
+            return;
+        }
+        if (dev.amtOpPending != null) dev.amtOpPending.upgradetoacm = 1;
+        dev.temp.acmdata = acmdata;
+        dev.temp.acmdata.index = 0;
+        amtUserUpgradeClientToAdminEx2(dev);
+    }
+
+    // Recursive function to inject the provisioning certificates into AMT in the proper order and complete the CCM to ACM upgrade
+    function amtUserUpgradeClientToAdminEx2(dev) {
+        var acmdata = dev.temp.acmdata;
+        var leaf = (acmdata.index == 0), root = (acmdata.index == (acmdata.certs.length - 1));
+        if ((acmdata.index < acmdata.certs.length) && (acmdata.certs[acmdata.index] != null)) {
+            dev.amtstack.IPS_HostBasedSetupService_AddNextCertInChain(acmdata.certs[acmdata.index], leaf, root,
+                function (stack, name, responses, status) {
+                    const dev = stack.dev;
+                    if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
+                    if ((dev.temp == null) || (dev.temp.acmdata == null)) return;
+                    if ((status != 200) || (responses['Body']['ReturnValue'] != 0)) {
+                        dev.consoleMsg('Failed to set ACM certificate chain (ERR/' + ((status != 200) ? status : responses['Body']['ReturnValue']) + ').');
+                        if (dev.amtOpPending != null) delete dev.amtOpPending.upgradetoacm;
+                        delete dev.temp;
+                        return;
+                    }
+                    dev.temp.acmdata.index++;
+                    amtUserUpgradeClientToAdminEx2(dev);
+                }
+            );
+        } else {
+            dev.amtstack.IPS_HostBasedSetupService_UpgradeClientToAdmin(acmdata.nonce, 2, acmdata.signature,
+                function (stack, name, responses, status) {
+                    const dev = stack.dev;
+                    if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
+                    if (dev.amtOpPending != null) delete dev.amtOpPending.upgradetoacm;
+                    if ((status != 200) || ((responses['Body'] != null) && (responses['Body']['ReturnValue'] != 0))) {
+                        dev.consoleMsg('Failed to complete the CCM to ACM upgrade (ERR/' + ((status != 200) ? status : responses['Body']['ReturnValue']) + ').');
+                        delete dev.temp;
+                        return;
+                    }
+                    dev.consoleMsg('Successfully upgraded Intel AMT from CCM to ACM, holding 10 seconds...');
+                    if (dev.aquired != null) { dev.aquired.controlMode = 2; dev.aquired.lastContact = Date.now(); }
+                    delete dev.temp;
+                    delete dev.acctry;
+                    UpdateDevice(dev);
+
+                    // Refresh the MEI state, the response triggers attemptInitialContact with post-upgrade Intel AMT flags
+                    var f = function doManage() {
+                        if (isAmtDeviceValid(doManage.dev)) {
+                            doManage.dev.pendingUpdatedMeiState = 1;
+                            obj.parent.mpsserver.SendJsonControl(doManage.dev.mpsConnection, { action: 'mestate' });
+                        }
+                    }
+                    f.dev = dev;
+                    setTimeout(f, 10000);
+                }
+            );
         }
     }
 
