@@ -85,6 +85,40 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
     if (!client) return
     client.send({ action: 'editmesh', meshid: g.id, consent, responseid: 'spa-consent' })
   }
+  function downloadSetupBin(args: { oldmebxpass: string; newmebxpass: string; baremetal?: boolean }) {
+    if (!client) return
+    let done = false
+    const off = client.on('amtsetupbin', (m: any) => {
+      done = true; off()
+      if (m.file) {
+        const bin = atob(m.file); const arr = new Uint8Array(bin.length)
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i)
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([arr])); a.download = 'setup.bin'; a.click()
+        props.portal.toast('setup.bin downloaded')
+      } else props.portal.toast('setup.bin failed — check MEBx passwords (8–16 chars)')
+    })
+    client.send({ action: 'amtsetupbin', responseid: 'spa-bin', ...args })
+    setTimeout(() => { if (!done) { off(); props.portal.toast('No setup.bin reply — server lacks an AMT activation certificate') } }, 9000)
+  }
+  function scanAmt(range: string) {
+    if (!client) return
+    // Results arrive wrapped: {action:'event', event:{action:'scanamtdevice', results}} — not a top-level frame
+    const off = client.on('event', (m: any) => {
+      const e: any = m.event || {}
+      if (e.action !== 'scanamtdevice') return
+      const found = Object.keys(e.results ?? {}).length
+      props.portal.toast(found ? `AMT scan found ${found} device(s)` : 'AMT scan finished — no unconfigured devices in range')
+      off()
+    })
+    client.send({ action: 'scanamtdevice', range })
+    props.portal.toast('Wired AMT (RMCP) scan requested')
+    setTimeout(() => off(), 30000)
+  }
+  function importAmt(g: McGroup, amtdevices: any) {
+    if (!client) return
+    client.send({ action: 'importamtdevices', meshid: g.id, amtdevices })
+    props.portal.toast('AMT device import sent')
+  }
 
   function notifyGroup(g: McGroup, msg: string) {
     if (!client || !msg.trim()) return
@@ -124,7 +158,8 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
                 users={props.users} onDelete={() => setConfirmDel(g)}
                 onAdd={addMember} addUser={addUser} setAddUser={setAddUser} addRights={addRights} setAddRights={setAddRights}
                 onSetRights={setRights} onRemoveMember={removeMember} devices={props.devices}
-                onNotify={notifyGroup} onAmtPolicy={setAmtPolicy} onConsent={setConsent} />
+                onNotify={notifyGroup} onAmtPolicy={setAmtPolicy} onConsent={setConsent}
+                onSetupBin={downloadSetupBin} onScan={(_g: McGroup, r: string) => scanAmt(r)} onImport={(g: McGroup, d: any) => importAmt(g, d)} />
             ))}
           </tbody>
         </table>
@@ -172,6 +207,42 @@ function ConsentEditor({ g, onSave }: { g: McGroup; onSave: (c: number) => void 
             </label>
           ))}
           <button onClick={() => { onSave(bits); setOpen(false) }} class="h-6 px-2.5 rounded-md bg-accent text-white text-[12px]">Save</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AmtTools({ onSetupBin, onScan, onImport }: { onSetupBin: (a: { oldmebxpass: string; newmebxpass: string; baremetal?: boolean }) => void; onScan: (r: string) => void; onImport: (d: any) => void }) {
+  const [open, setOpen] = useState(false)
+  const [oldpw, setOldpw] = useState('admin')
+  const [newpw, setNewpw] = useState('')
+  const [bare, setBare] = useState(false)
+  const [range, setRange] = useState('')
+  return (
+    <div class="mt-2">
+      <button onClick={() => setOpen(!open)} class="text-[12px] text-accent-hi hover:underline">Advanced AMT tools</button>
+      {open && (
+        <div class="mt-1.5 grid gap-2">
+          <div class="flex flex-wrap items-center gap-2 text-[12px]">
+            <input value={oldpw} onInput={(e: any) => setOldpw(e.target.value)} placeholder="Current MEBx password" class="h-6 px-2 rounded-md bg-raised border border-line w-40" />
+            <input value={newpw} onInput={(e: any) => setNewpw(e.target.value)} placeholder="New MEBx password (8–16)" class="h-6 px-2 rounded-md bg-raised border border-line w-40" />
+            <label class="flex items-center gap-1"><input type="checkbox" checked={bare} onChange={(e: any) => setBare(e.target.checked)} />bare-metal</label>
+            <button disabled={newpw.length < 8 || newpw.length > 16} onClick={() => onSetupBin({ oldmebxpass: oldpw, newmebxpass: newpw, baremetal: bare || undefined })}
+              class="h-6 px-2.5 rounded-md bg-accent text-white disabled:opacity-40">Download setup.bin</button>
+          </div>
+          <div class="flex items-center gap-2 text-[12px]">
+            <input value={range} onInput={(e: any) => setRange(e.target.value)} placeholder="192.168.1.1-192.168.1.254" class="h-6 px-2 rounded-md bg-raised border border-line w-52 font-mono" />
+            <button disabled={!range.trim()} onClick={() => onScan(range.trim())} class="h-6 px-2.5 rounded-md border border-line hover:bg-hover disabled:opacity-40">Scan wired AMT</button>
+          </div>
+          <label class="text-[12px] flex items-center gap-2">Import Intel DSM export (JSON):
+            <input type="file" accept=".json" onChange={(e: any) => {
+              const f = e.target.files && e.target.files[0]; if (!f) return
+              const r = new FileReader()
+              r.onload = () => { try { onImport(JSON.parse(String(r.result))) } catch { /* bad file — silent */ } }
+              r.readAsText(f)
+            }} class="text-[12px]" />
+          </label>
         </div>
       )}
     </div>
@@ -290,6 +361,7 @@ function FragmentGroup(p: any) {
             <div class="pt-2 border-t border-line/40" onClick={(e: any) => e.stopPropagation()}>
               <AmtEditor g={g} onSave={(pol: any) => p.onAmtPolicy(g, pol)} />
               <ConsentEditor g={g} onSave={(c: number) => p.onConsent(g, c)} />
+              <AmtTools onSetupBin={p.onSetupBin} onScan={(r: string) => p.onScan(g, r)} onImport={(d: any) => p.onImport(g, d)} />
             </div>
           </div>
         </td></tr>
