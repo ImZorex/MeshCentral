@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
-  LayoutDashboard, Monitor, Users, UsersRound, Route, ScrollText, Settings, Download, ServerIcon,
+  LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon,
   Moon, Sun, Rows3, Rows4, Plug, Unplug, LogIn, Shield, RefreshCw,
 } from 'lucide-preact'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
@@ -13,14 +13,12 @@ import { EventsPage } from './pages/Events'
 import { SettingsPage } from './pages/Settings'
 import { ServerPage } from './pages/Server'
 import { DownloadsPage } from './pages/Downloads'
-import { PoliciesPage } from './pages/Policies'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/devices', label: 'Devices', icon: Monitor },
   { path: '/groups', label: 'Device groups', icon: UsersRound },
   { path: '/users', label: 'Users', icon: Users },
-  { path: '/policies', label: 'Policies', icon: Route },
   { path: '/events', label: 'Events', icon: ScrollText },
   { path: '/settings', label: 'Settings', icon: Settings },
   { path: '/server', label: 'Server', icon: ServerIcon },
@@ -168,7 +166,6 @@ export function App() {
             {route.startsWith('/dashboard') && <DashboardPage portal={portal} groups={groups} users={users} />}
             {route.startsWith('/groups') && <GroupsPage portal={portal} groups={groups} devices={devices} users={users} refresh={refreshGroups} />}
             {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}
-            {route.startsWith('/policies') && <PoliciesPage portal={portal} groups={groups} refresh={refreshGroups} />}
             {route.startsWith('/events') && <EventsPage portal={portal} users={users} />}
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}
             {route.startsWith('/server') && <ServerPage portal={portal} serverinfo={serverInfo} />}

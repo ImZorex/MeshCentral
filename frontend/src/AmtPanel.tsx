@@ -3,7 +3,8 @@
 // failure replies as a bare {error} frame (no action) and no-reply at all means the
 // device has no CIRA connection right now.
 import { useEffect, useState } from 'preact/hooks'
-import { X, RefreshCw, ShieldCheck, Trash2 } from 'lucide-preact'
+import { RefreshCw, ShieldCheck, Trash2 } from 'lucide-preact'
+import { FloatingWindow } from './FloatingWindow'
 import type { McClient } from './mcclient'
 
 export function AmtPanel(props: { client: McClient; nodeid: string; toast: (s: string) => void; amtflags?: number; onClose: () => void }) {
@@ -56,13 +57,8 @@ export function AmtPanel(props: { client: McClient; nodeid: string; toast: (s: s
   }
 
   return (
-    <div class="fixed inset-0 z-30 bg-black/40 flex items-center justify-center" onClick={props.onClose}>
-      <div class="rounded-card border border-line bg-surface w-[40rem] max-h-[75vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <div class="h-10 px-3 flex items-center gap-2 border-b border-line text-[13px] shrink-0">
-          <span class="font-medium">Intel AMT — general settings (wsman over CIRA)</span>
-          <button class="ml-auto p-1 rounded hover:bg-hover" title="Refresh" onClick={load}><RefreshCw size={14} /></button>
-          <button class="p-1 rounded hover:bg-hover" title="Close" onClick={props.onClose}><X size={15} /></button>
-        </div>
+    <FloatingWindow name="Intel AMT" tool={props.nodeid.slice(-8)} onClose={props.onClose} width="40rem" height="75vh"
+      header={<button class="p-1 rounded hover:bg-hover" title="Refresh" onClick={load}><RefreshCw size={14} /></button>}>
         <div class="border-t border-line px-3 py-2 flex items-center gap-2 shrink-0">
           <span class="text-[11px] uppercase tracking-wide text-ink-dim mr-auto">AMT operations</span>
           {(props.amtflags != null) && ((props.amtflags & 2) != 0) && (
@@ -90,7 +86,6 @@ export function AmtPanel(props: { client: McClient; nodeid: string; toast: (s: s
               </table>
             )}
         </div>
-      </div>
-    </div>
+    </FloatingWindow>
   )
 }
