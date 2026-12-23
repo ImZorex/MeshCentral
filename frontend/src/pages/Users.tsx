@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { UserCog, UserPlus, Trash2, ShieldCheck, KeyRound, UserX, Eye, MousePointerClick } from 'lucide-preact'
+import { UserCog, UserPlus, Trash2, ShieldCheck, KeyRound, UserX, Eye, MousePointerClick, MessageSquare } from 'lucide-preact'
 import type { Portal } from './Devices'
 import { useSort, SortHeader } from '../sort'
 import { ROLES, ROLE_ORDER, deriveRole, type RoleId } from '../roles'
@@ -152,6 +152,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
                 <td class="px-3 text-ink-dim truncate" title={u.groupIds.map(id => props.groups.find(g => g.id === id)?.name ?? id).join(', ')}>{u.groupIds.map(id => props.groups.find(g => g.id === id)?.name ?? id.split('/').pop()?.slice(0, 8)).join(', ') || '—'}</td>
                 <td class="px-3">
                   <span class="flex justify-end gap-1 text-ink-dim">
+                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Chat" onClick={() => { if (!client) return; client.send({ action: 'meshmessenger', userid: u.id }); window.open('/messenger?id=meshmessenger/' + (props.portal.selfId || '') + '/' + u.id + '&title=' + encodeURIComponent(u.name), 'messenger:' + u.id, 'width=560,height=620') }}><MessageSquare size={15} /></button>
                     <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Reset 2FA" onClick={() => resetMfa(u)}><KeyRound size={14} /></button>
                     <button class="p-1.5 rounded-md hover:bg-raised hover:text-bad" title="Remove user" onClick={() => setConfirmDel(u)}><Trash2 size={14} /></button>
                   </span>

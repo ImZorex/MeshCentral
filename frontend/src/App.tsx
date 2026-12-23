@@ -44,6 +44,7 @@ export function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const clientRef = useRef<McClient | null>(null)
   const gotData = useRef(false)
+  const selfIdRef = useRef<string | undefined>(undefined)
   const toastTimer = useRef<any>(0)
 
   const toast = (s: string) => {
@@ -60,6 +61,7 @@ export function App() {
     c.onReopen = () => { location.reload() } // legacy-equivalent: after a reconnect gap, reload for a clean state machine
     let poll: any = 0
     c.on('serverinfo', (m) => { setServerName(m.serverinfo?.name ?? ''); setServerInfo(m.serverinfo ?? {}) })
+    c.on('userinfo', (m) => { selfIdRef.current = m.userinfo?._id })
     c.on('meshes', (m) => { setMeshes(m.meshes ?? []); c.request('nodes'); c.request('users') })
     c.on('nodes', (m) => { gotData.current = true; setDevices(normalizeDevices(m.nodes ?? {}, m.meshes ?? meshesRef.current)); setConnected(true); setBooting(false) })
     c.on('users', (m) => setUsers(normalizeUsers(m.users)))
@@ -104,7 +106,7 @@ export function App() {
     ...u, groupIds: meshes.filter(m => m.links && m.links[u.id]).map(m => m._id),
   })), [users, meshes])
 
-  const portal: Portal = { client: clientRef.current, devices, connected, toast }
+  const portal: Portal = { client: clientRef.current, devices, connected, toast, selfId: selfIdRef.current }
   const refreshUsers = () => clientRef.current?.request('users')
   const refreshGroups = () => clientRef.current?.request('meshes')
 

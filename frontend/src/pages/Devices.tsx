@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, SquareTerminal, Cpu, Users,
+  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, SquareTerminal, Cpu, Users, MessageSquare,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
@@ -20,6 +20,7 @@ export interface Portal {
   devices: McDevice[]
   connected: boolean
   toast: (s: string) => void
+  selfId?: string
 }
 
 const iconFor = (d: McDevice) =>
@@ -278,7 +279,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
 
       {selected && (
         <div class="rounded-card border border-line bg-surface p-[var(--pad-card)]">
-          <DetailPane dev={selected} detail={details[selected.id]} client={client!} toast={portal.toast} groups={props.groups} />
+          <DetailPane dev={selected} detail={details[selected.id]} client={client!} toast={portal.toast} groups={props.groups} selfId={portal.selfId} />
         </div>
       )}
 
@@ -415,7 +416,7 @@ function PowerItem(props: { label: string; icon: any; danger?: boolean; onClick:
 
 function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
 
-function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void; groups?: { id: string; name: string }[] }) {
+function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void; groups?: { id: string; name: string }[]; selfId?: string }) {
   const { dev, detail, client, toast } = props
   const [tl, setTl] = useState<number[] | null>(null)
   useEffect(() => {
@@ -483,6 +484,14 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
     // the direct ack listener above overrides it if the server responds with a failure.
     setTimeout(() => { if (!acked) toast('Event logged'); off() }, 1500)
     setMEvent('')
+  }
+  function requestChat() {
+    if (!client) return
+    client.send({ action: 'meshmessenger', nodeid: dev.id }) // opens chat page on the device
+    // Server splits the id on RAW slashes (legacy encodeURIComponentEx keeps them):
+    // meshmessenger/<nodeid(3 segs)>/<userid(3 segs)> = 7 parts
+    const u = '/messenger?id=meshmessenger/' + (dev.id || '') + '/' + (props.selfId || '') + '&title=' + encodeURIComponent(dev.name)
+    try { window.open(u, 'meshmessenger:' + dev.id, 'width=560,height=620') } catch { toast('Popup blocked — allow popups to chat') }
   }
   function delDevice() {
     const off = client.on('removedevices', () => { toast('Device removed'); off() })
@@ -661,7 +670,8 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
             onInput={(e) => setMEvent((e.target as HTMLInputElement).value)}
             onKeyDown={(e) => { if ((e as any).key === 'Enter') logManualEvent() }}
             class="flex-1 h-7 px-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent" />
-          <button disabled={!mEvent.trim()} onClick={logManualEvent} class="h-7 px-2.5 rounded-md border border-line hover:bg-hover text-[12px]">Log event</button>
+          <button disabled={!mEvent.trim()} onClick={logManualEvent} class="h-7 px-2.5 rounded-md border border-line hover:bg-hover text-[12px] disabled:opacity-40">Log event</button>
+          <button onClick={requestChat} disabled={!dev.online} title="Open chat with this device" class="h-7 px-2.5 rounded-md border border-line hover:bg-hover text-[12px] disabled:opacity-40 flex items-center gap-1.5"><MessageSquare size={13} />Chat</button>
         </div>
       </div>
       <div class="flex items-center gap-2 border-t border-line pt-3">
