@@ -3840,7 +3840,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                     // Get the node and the rights for this node
                     parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
-                        if (rights == 0) return;
+                        if (rights == 0) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'setDeviceEvent', responseid: command.responseid, result: 'Access denied' })); } catch (ex) { } } return; }
 
                         // Add an event for this device
                         var targets = parent.CreateNodeDispatchTargets(node.meshid, node._id, ['server-users', user._id]);
@@ -3849,6 +3849,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                         }
                         parent.parent.DispatchEvent(targets, obj, event);
+                        if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'setDeviceEvent', responseid: command.responseid, result: 'ok' })); } catch (ex) { } }
                     });
                     break;
                 }
@@ -3870,7 +3871,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 } else {
                                     db.Set({ _id: 'nt' + node._id, type: 'note', value: command.notes }); // Set the note for this node
                                 }
-                            }
+                                if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'setNotes', responseid: command.responseid, result: 'ok' })); } catch (ex) { } }
+                            } else if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'setNotes', responseid: command.responseid, result: 'Access denied' })); } catch (ex) { } }
                         });
                     } else if (idtype == 'mesh') {
                         // Get the mesh for this device
@@ -3885,6 +3887,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             } else {
                                 db.Set({ _id: 'nt' + command.id, type: 'note', value: command.notes }); // Set the note for this mesh
                             }
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'setNotes', responseid: command.responseid, result: 'ok' })); } catch (ex) { } }
                         }
                     } else if ((idtype == 'user') && ((user.siteadmin & 2) != 0)) {
                         // Set the id's notes

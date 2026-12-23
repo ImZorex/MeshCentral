@@ -54,6 +54,8 @@ export function App() {
   useEffect(() => {
     const c = new McClient()
     clientRef.current = c
+    c.onStatus = (s) => { if (s === 'lost') { setConnected(false); toast('Connection to server lost — reconnecting…') } }
+    c.onReopen = () => { location.reload() } // legacy-equivalent: after a reconnect gap, reload for a clean state machine
     let poll: any = 0
     c.on('serverinfo', (m) => { setServerName(m.serverinfo?.name ?? ''); setServerInfo(m.serverinfo ?? {}) })
     c.on('meshes', (m) => { setMeshes(m.meshes ?? []); c.request('nodes'); c.request('users') })

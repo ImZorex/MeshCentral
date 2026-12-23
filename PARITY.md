@@ -1,0 +1,64 @@
+# Legacy → SPA Feature Parity
+
+Status of the classic MeshCentral UI (`views/default.handlebars`) as ported to the
+modern Preact portal (`frontend/src`). Verified by static wire recon + lab E2E.
+Legend: ✅ ported & verified · 🟡 ported, limited verification · ⛔ not ported (niche / deferred)
+
+## Devices
+
+| Legacy feature | Verb(s) | SPA status |
+|---|---|---|
+| List, sort, search, group filter | meshinfo | ✅ |
+| AMT state badge (pre-prov/activated) | node.intelamt.state/flags | ✅ |
+| Console-based live facts (CPU/mem, ps, kill) | msg ps/pskill/cpuinfo | ✅ (Processes panel) |
+| Agent remote desktop | tunnel p=2 (agent-redir-ws) | ✅ viewer-module reuse |
+| Desktop toolbar: Ctrl-Alt-Del | opcode 10 | 🟡 (needs Windows-online window) |
+| Desktop toolbar: input lock/unlock | opcode 87 + state query | 🟡 (same) |
+| Terminal (SSH/serial/console p=1) | tunnel p=1 | ✅ |
+| Files (p=5/10) | tunnel p=5 | ✅ |
+| Registry editor (p=4) | listroots/list/setvalue(kind) | ✅ live E2E |
+| Software inventory + uninstall | software/installedapps, uninstallapp | ✅ 109 apps E2E |
+| Services (list/start/stop/restart) | msg services/service* | ✅ 614 units E2E |
+| Agent console (full verb catalog) | msg console + agentdisconnect | ✅ help E2E |
+| Device messages: toast / message box / alert | toast, msg messagebox | ✅ delivery-ack E2E |
+| Notes | getNotes/setNotes | ✅ DB round-trip |
+| Tags / description / name edit | changedevice | ✅ DB-verified |
+| Last seen | lastconnect(s) | ✅ |
+| Power: sleep/reset/off, AMT wake/BIOS, WoL | poweraction (2/3/4, 302/311), wakedevices | ✅ codes per meshcore ExecPowerState |
+| Power history (24h strip) | powertimeline | ✅ 96-slot render |
+| Move device between groups | changeDeviceMesh | ✅ + nodemeshchange reconcile |
+| Delete device / uninstall agent | removedevices / uninstallagent | ✅ with confirms |
+| Guest sharing links | createDeviceShareLink/deviceShares/removeDeviceShare | ✅ |
+| AMT general settings over CIRA wsman | amt mode=2 Get-GeneralSettings | 🟡 error-path verified; CIRA-positive needs MPS-bound host |
+| Notifications (agent notify ops) | agentreboot etc. | 🟡 |
+
+## Groups
+
+| Legacy feature | Verb | Status |
+|---|---|---|
+| Create / rename / delete | createmesh/editmesh/deletemesh | ✅ |
+| Members: add/remove/rights | addmeshuser/removemeshuser | ✅ |
+| Notify all members | userbroadcast (target=mesh) | ✅ E2E |
+| Intel AMT policy (CCM/ACM/auto, CIRA setup, password) | meshamtpolicy | ✅ DB-verified; drives meshagent.js sendUpdatedIntelAmtPolicy |
+| Consent / recording / expiry flags | editmesh | ✅ (policies slice) |
+
+## Users / Server / Events
+
+| Legacy feature | Verb | Status |
+|---|---|---|
+| User CRUD + roles + site-admin matrix | adduser/edituser/removeuser | ✅ (#21/#22 + guards #27/#29) |
+| Last-admin lockout guard | server-side | ✅ (#29, live matrix) |
+| Server config viewer + editor + merge-patch | serverconfig | ✅ disk-verified E2E |
+| Structured settings (name, SMTP, LE, scan ranges) | serverconfig merge | ✅ |
+| Branding name fallback to Host header | serverinfo.name | ✅ (fixes 'un-configured' on dev certs) |
+| Events list, paging, filters, manual entries | events/setDeviceEvent | ✅ (#26; manual 🟡) |
+| Downloads page | static | ✅ |
+
+## Not ported (deliberate backlog)
+
+⛔ IDER / one-click recovery (server-side ISO mounts), MQTT publishing, agent-core
+upload/updateAgents, wallpaper control, assistant (openUrl/messenger handshake),
+Windows session picker (userSessions), AMT device scan/import dialogs (scan
+results UI), direct AMT host-mode (mode 1) pages, powertimeline full chart page.
+Wire specs for all of these exist in the recon table (see repo history of
+this doc's parent effort); each is additive and UI-only except scan/import.
