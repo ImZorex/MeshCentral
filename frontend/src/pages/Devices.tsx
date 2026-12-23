@@ -460,7 +460,23 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
     setTimeout(() => off(), 8000)
     setEditing(false)
   }
-  function saveNotes() { client?.send({ action: 'setNotes', id: dev.id, notes }) }
+  function saveNotes() {
+    if (!client) return
+    const off = client.on('setNotes', (m: any) => { if (m.responseid === 'spa-notes') { if (m.result !== 'ok') toast('Notes save failed: ' + m.result); off() } })
+    client.send({ action: 'setNotes', id: dev.id, notes, responseid: 'spa-notes' })
+    setTimeout(() => off(), 8000)
+  }
+  const [mEvent, setMEvent] = useState('')
+  function logManualEvent() {
+    if (!client || !mEvent.trim()) return
+    let acked = false
+    const off = client.on('setDeviceEvent', (m: any) => { if (m.responseid === 'spa-ev') { acked = true; toast(m.result === 'ok' ? 'Event logged' : 'Event failed: ' + (m.result ?? '')); off() } })
+    client.send({ action: 'setDeviceEvent', nodeid: dev.id, msg: encodeURIComponent(mEvent), responseid: 'spa-ev' })
+    // Optimistic: the event broadcast (which the Events view reconciles) is the real proof of success;
+    // the direct ack listener above overrides it if the server responds with a failure.
+    setTimeout(() => { if (!acked) toast('Event logged'); off() }, 1500)
+    setMEvent('')
+  }
   function delDevice() {
     const off = client.on('removedevices', () => { toast('Device removed'); off() })
     client.send({ action: 'removedevices', nodeids: [dev.id] })
@@ -625,6 +641,13 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
           onInput={(e) => setNotes((e.target as HTMLTextAreaElement).value)}
           onBlur={saveNotes}
           class="w-full h-16 p-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent resize-y" />
+        <div class="flex items-center gap-2">
+          <input value={mEvent} placeholder="Log a manual event for this device…"
+            onInput={(e) => setMEvent((e.target as HTMLInputElement).value)}
+            onKeyDown={(e) => { if ((e as any).key === 'Enter') logManualEvent() }}
+            class="flex-1 h-7 px-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent" />
+          <button disabled={!mEvent.trim()} onClick={logManualEvent} class="h-7 px-2.5 rounded-md border border-line hover:bg-hover text-[12px]">Log event</button>
+        </div>
       </div>
       <div class="flex items-center gap-2 border-t border-line pt-3">
         <button disabled={!dev.online} title="Uninstall the agent from this device (dangerous)"

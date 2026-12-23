@@ -24,6 +24,13 @@ type Handler = (msg: any) => void
 export class McClient {
   private ws: WebSocket | null = null
   private handlers = new Map<string, Set<Handler>>()
+  private closing = false
+  private outbox: string[] = []
+  private retry = 0
+  /** 'lost' | 'restored' — mirrors the legacy footer connection state */
+  onStatus: ((s: 'lost' | 'restored') => void) | null = null
+  /** called after a successful RE-connect (not the first open) so the app can re-request data */
+  onReopen: (() => void) | null = null
 
   on(action: string, fn: Handler) {
     if (!this.handlers.has(action)) this.handlers.set(action, new Set())
@@ -42,6 +49,7 @@ export class McClient {
 
   connect() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
+    const first = !this.everOpened
     this.ws = new WebSocket(`${proto}://${location.host}/control.ashx`)
     this.ws.onmessage = (e) => {
       let m: any
@@ -51,15 +59,39 @@ export class McClient {
         for (const fn of this.handlers.get('*') ?? []) fn(m)
       }
     }
+    this.ws.onopen = () => {
+      this.retry = 0
+      this.everOpened = true
+      const st = this.ws!
+      for (const s of this.outbox.splice(0)) { try { st.send(s) } catch { /* will requeue on next close */ } }
+      if (!first && this.onStatus) this.onStatus('restored')
+      if (!first && this.onReopen) this.onReopen()
+    }
+    this.ws.onclose = () => { if (!this.closing) this.scheduleReconnect() }
+    this.ws.onerror = () => { /* onclose follows and schedules the retry */ }
     return new Promise<boolean>((resolve) => {
-      this.ws!.onopen = () => resolve(true)
-      this.ws!.onerror = () => resolve(false)
+      const w = this.ws!
+      if (w.readyState === 1) { resolve(true); return }
+      const ok = w.onopen
+      w.onopen = (e) => { if (ok) ok.call(w, e as any); resolve(true) }
+      w.onerror = () => resolve(false)
     })
   }
+  private everOpened = false
+  private scheduleReconnect() {
+    if (this.closing) return
+    if (this.onStatus) this.onStatus('lost')
+    const wait = Math.min(15000, 1000 * Math.pow(2, this.retry++))
+    setTimeout(() => { if (!this.closing) this.connect().catch(() => { /* retries via onclose */ }) }, wait)
+  }
 
-  send(obj: any) { this.ws?.send(JSON.stringify(obj)) }
+  send(obj: any) {
+    const s = JSON.stringify(obj)
+    if (this.ws && this.ws.readyState === 1) this.ws.send(s)
+    else if (this.outbox.length < 100) this.outbox.push(s) // queue until the socket is back (legacy parity: no silent command loss)
+  }
   request(action: string, extra: any = {}) { this.send({ action, responseid: 'spa', ...extra }) }
-  close() { this.ws?.close() }
+  close() { this.closing = true; this.ws?.close() }
 }
 
 // devices message normalization: {action:'devices'|'nodes', nodes: {meshid: [node...]}, meshes:[...]}
