@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
-  LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle,
+  LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
   Moon, Sun, Rows3, Rows4, Plug, Unplug, LogIn, Shield, RefreshCw,
 } from 'lucide-preact'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
@@ -149,7 +149,7 @@ export function App() {
           {connected && (() => { const self = users.find(u => u.id === selfIdRef.current); const disp = self?.name ?? (selfIdRef.current ?? '').split('/').pop() ?? ''
             return <span class="flex items-center gap-2 mr-2 text-[13px]">
               <a href="#/profile" class="flex items-center gap-1.5 text-ink-soft hover:text-ink" title="Your account"><UserCircle size={15} /> {disp}</a>
-              <a href="/logout" class="text-[12px] text-ink-dim hover:text-bad" title="Sign out of MeshCentral">Sign out</a>
+              <a href="/logout" class="p-1 rounded-md text-ink-dim hover:text-bad hover:bg-hover" title="Sign out of MeshCentral"><LogOut size={14} /></a>
             </span> })()}
             <span title={connected ? 'Connected' : booting ? 'Checking session…' : 'Not connected'} class={`p-1.5 ${connected ? 'text-ok' : booting ? 'text-ink-dim' : 'text-bad'}`}>
               {connected || booting ? <Plug size={16} /> : <Unplug size={16} />}
