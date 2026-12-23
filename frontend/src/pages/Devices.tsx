@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2,
+  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, SquareTerminal,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
@@ -9,6 +9,7 @@ import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../te
 import { openFileSession, fmtSize, type FileEntry } from '../files'
 import { openAgentDesktop } from '../desktop'
 import { ServicesPanel } from '../ServicesPanel'
+import { ConsolePanel } from '../ConsolePanel'
 import { runConsole, parsePs } from '../console'
 import { RegistryPanel } from '../RegistryPanel'
 import { SoftwarePanel } from '../SoftwarePanel'
@@ -57,6 +58,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   const [filesDev, setFilesDev] = useState<McDevice | null>(null)
   const [regDev, setRegDev] = useState<McDevice | null>(null)
   const [svcDev, setSvcDev] = useState<McDevice | null>(null)
+  const [consoleDev, setConsoleDev] = useState<McDevice | null>(null)
   const [swDev, setSwDev] = useState<McDevice | null>(null)
   const [fileList, setFileList] = useState<FileEntry[] | null>(null)
   const [filePath, setFilePath] = useState<string[]>([])
@@ -72,7 +74,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
-      if (e.key === 'Escape') { if (svcDev) { setSvcDev(null); return } if (regDev) { setRegDev(null); return } if (swDev) { setSwDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
+      if (e.key === 'Escape') { if (consoleDev) { setConsoleDev(null); return } if (svcDev) { setSvcDev(null); return } if (regDev) { setRegDev(null); return } if (swDev) { setSwDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -178,12 +180,30 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
     setPendingPower(null)
   }
 
+  function exportCsv() {
+    if (!client || !rows.length) { portal.toast('No devices to export'); return }
+    const off = client.on('getDeviceDetails', (m: any) => {
+      if (m.type === 'csv' && typeof m.data === 'string') {
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(new Blob([m.data], { type: 'text/csv' }))
+        a.download = 'meshcentral-devices.csv'; a.click(); URL.revokeObjectURL(a.href)
+        portal.toast('Exported ' + rows.length + ' devices'); off()
+      }
+    })
+    client.send({ action: 'getDeviceDetails', nodeids: rows.map(r => r.id), tz: 'd', tf: 'd', l: 'en', type: 'csv' })
+    setTimeout(() => off(), 10000)
+  }
+
   return (
     <div class="grid gap-[var(--gap)]">
-      <div class="max-w-md relative">
+      <div class="flex items-center gap-2 max-w-xl">
+        <div class="flex-1 relative">
         <input ref={searchRef} value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)}
           placeholder="Search devices, groups, OS, IP…  (⌘K)"
           class="w-full h-[var(--input-h)] pl-3 pr-3 rounded-md bg-raised border border-line text-[13px] placeholder:text-ink-dim focus:outline-none focus:border-accent" />
+        </div>
+        <button class="h-[var(--input-h)] px-3 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1.5"
+          title="Export the listed devices to CSV (server-rendered, legacy getDeviceDetails)" onClick={exportCsv}><Download size={14} /> Export CSV</button>
       </div>
 
       <div class="rounded-card border border-line bg-surface overflow-hidden">
@@ -229,6 +249,8 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
                       onClick={(ev) => { ev.stopPropagation(); if (d.online) setSwDev(d) }}><Package size={15} /></button>
                     <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Services"
                       onClick={(ev) => { ev.stopPropagation(); if (d.online) setSvcDev(d) }}><Settings2 size={15} /></button>
+                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Agent console"
+                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setConsoleDev(d) }}><SquareTerminal size={15} /></button>
                     <ChevronRight size={15} />
                   </span>
                 </td>
@@ -352,6 +374,9 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
       )}
       {svcDev && client && (
         <ServicesPanel client={client} nodeid={svcDev.id} toast={portal.toast} onClose={() => setSvcDev(null)} />
+      )}
+      {consoleDev && client && (
+        <ConsolePanel client={client} nodeid={consoleDev.id} toast={portal.toast} onClose={() => setConsoleDev(null)} />
       )}
       {swDev && client && (
         <SoftwarePanel client={client} dev={{ id: swDev.id, name: swDev.name }} toast={portal.toast} onClose={() => setSwDev(null)} />
