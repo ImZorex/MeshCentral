@@ -80,7 +80,7 @@ export function App() {
       // 'serverinfo' is not a user-socket action (server logs "Unknown action") — the
       // welcome push carries it; nothing to request.
       c.request('meshes')
-      setTimeout(() => { if (!gotData.current) setConnected(false) }, 4000)
+      setTimeout(() => { if (!gotData.current) setConnected(false) }, 15000) // cold-boot grace; polls below re-upgrade once data lands
       poll = setInterval(() => { if (gotData.current) c.request('meshes') }, 60000)
     })()
     return () => { clearInterval(poll); c.close() }

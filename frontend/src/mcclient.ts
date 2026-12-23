@@ -69,9 +69,11 @@ export class McClient {
       // instead of looping silent reconnects forever.
       this.welcomed = false
       clearTimeout(this.welcomeTimer)
-      this.welcomeTimer = setTimeout(() => {
-        if (!this.welcomed && !this.closing && this.ws === st) { this.closing = true; try { st.close() } catch { } location.reload() }
-      }, 6000)
+      if (this.welcomedOnce) { // stale-session rescue only; first connect is App's job (its own gate)
+        this.welcomeTimer = setTimeout(() => {
+          if (!this.welcomed && !this.closing && this.ws === st) { this.closing = true; try { st.close() } catch { } location.reload() }
+        }, 6000)
+      }
     }
     this.ws.onmessage = (e) => {
       let m: any
