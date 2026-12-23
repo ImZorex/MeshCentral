@@ -166,7 +166,6 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
         }
         h += 'Host: ' + obj.host + ':' + obj.port + '\r\nContent-Length: ' + postdata.length + '\r\n\r\n' + postdata; // Use Content-Length
         //h += 'Host: ' + obj.host + ':' + obj.port + '\r\nTransfer-Encoding: chunked\r\n\r\n' + postdata.length.toString(16).toUpperCase() + '\r\n' + postdata + '\r\n0\r\n\r\n'; // Use Chunked-Encoding
-        console.log('PROBE-WAMAN SEND ' + JSON.stringify(h.split('\r\n\r\n')[0])); // PROBE
         obj.xxSend(h);
         //console.log('SEND: ' + h); // Display send packet
     }
@@ -199,7 +198,6 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
             if (obj.xtls != 1) {
                 // Setup a new channel using the CIRA/Relay/LMS connection
                 obj.socket = obj.mpsConnection.SetupChannel(obj.port);
-                console.log('PROBE-WAMAN CHAN-OPEN id=' + (obj.socket && obj.socket.channelid) + ' port=' + obj.port); // PROBE
                 if (obj.socket == null) { obj.xxOnSocketClosed(); return; }
 
                 // Connect without TLS
@@ -435,7 +433,6 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
 
         var s = parseInt(header.Directive[1]);
         if (isNaN(s)) s = 500;
-        console.log('PROBE-WAMAN RESP s=' + s + ' authcounter=' + obj.authcounter + ' hdr=' + JSON.stringify(header)); // PROBE
         if (s == 401 && ++(obj.authcounter) < 3) {
             obj.challengeParams = obj.parseDigest(header['www-authenticate']); // Set the digest parameters, after this, the socket will close and we will auto-retry            
             if (obj.challengeParams['qop'] != null) {
@@ -478,7 +475,6 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
         }
         if (obj.pendingAjaxCall.length > 0) {
             var r = obj.pendingAjaxCall.shift(), retry = r[5];
-            console.log('PROBE-WAMAN CHAN-CLOSE retrying, ' + retry + ' left, challengeNonce=' + (obj.challengeParams && obj.challengeParams['nonce'])); // PROBE
             setTimeout(function () { obj.PerformAjaxExNodeJS2(r[0], r[1], r[2], r[3], r[4], --retry) }, 500); // Wait half a second and try again
         }
     }
