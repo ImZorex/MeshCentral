@@ -55,14 +55,17 @@ export class McClient {
 
   connect() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-    const first = !this.everOpened
+
     this.ws = new WebSocket(`${proto}://${location.host}/control.ashx`)
     this.ws.onopen = () => {
       this.retry = 0
+      // A "reopen" worth reloading for = our PROVEN session came back after a gap.
+      // (Refused pre-login sockets also open at handshake level — never treat those as reopens.)
+      const reopen = this.everOpened && this.welcomedOnce
       this.everOpened = true
       const st = this.ws!
       for (const s of this.outbox.splice(0)) { try { st.send(s) } catch { /* will requeue on next close */ } }
-      if (!first) {
+      if (reopen) {
         if (this.onStatus) this.onStatus('restored')
         if (this.onReopen) this.onReopen()
       }
@@ -105,6 +108,8 @@ export class McClient {
     // Pre-login the server rightly refuses unauthenticated sockets; looping 'lost' toasts
     // on the login page are noise. Only announce after a session was once established.
     if (this.onStatus && this.welcomedOnce) this.onStatus('lost')
+    // Pre-login refusals: stop hammering after a few tries; the post-login reload starts fresh.
+    if (!this.welcomedOnce && this.retry > 4) return
     const wait = Math.min(15000, 1000 * Math.pow(2, this.retry++))
     setTimeout(() => { if (!this.closing) this.connect().catch(() => { /* retries via onclose */ }) }, wait)
   }
