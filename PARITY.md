@@ -57,7 +57,8 @@ Legend: ✅ ported & verified · 🟡 ported, limited verification · ⛔ not po
 | User-to-user chat | meshmessenger userid + /messenger | ✅ live E2E (mgr1) |
 | User consent policy (group) | editmesh consent bits (1/2/8/16/32/64) | ✅ live E2E (DB 73) |
 | User consent policy (device) | changedevice consent | ✅ live E2E (DB 48) |
-| Windows user-session listing | msg/userSessions (data = keyed object) | ✅ live on EliteBook (attach-to-session still backlog) |
+| Windows user-session listing | msg/userSessions (data = keyed object) | ✅ live on EliteBook |
+| KVM display/session switch | KVM ops 11 GetDisplays / 12 SetDisplay | 🟡 toolbar select ported; needs multi-display agent to exercise |
 | CIRA setup.bin wizard | amtsetupbin (file = base64 reply) | ✅ live (1402-byte reply, download wired) |
 | Wired AMT scan | scanamtdevice → results in wrapped {action:'event'} | ✅ live (RMCP range scan + toast) |
 | Intel DSM import | importamtdevices {meshid, amtdevices} | 🟡 (wire verified in code; needs a DSM export to exercise) |
