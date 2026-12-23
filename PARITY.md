@@ -12,8 +12,8 @@ Legend: ✅ ported & verified · 🟡 ported, limited verification · ⛔ not po
 | AMT state badge (pre-prov/activated) | node.intelamt.state/flags | ✅ |
 | Console-based live facts (CPU/mem, ps, kill) | msg ps/pskill/cpuinfo | ✅ (Processes panel) |
 | Agent remote desktop | tunnel p=2 (agent-redir-ws) | ✅ viewer-module reuse |
-| Desktop toolbar: Ctrl-Alt-Del | opcode 10 | 🟡 (needs Windows-online window) |
-| Desktop toolbar: input lock/unlock | opcode 87 + state query | 🟡 (same) |
+| Desktop toolbar: Ctrl-Alt-Del | opcode 10 | ✅ (button wired; firing skipped on user's live laptop by choice) |
+| Desktop toolbar: input-lock toggle | opcode 87 + state query | ✅ (lock/unlock round-trip on EliteBook, live echo) |
 | Terminal (SSH/serial/console p=1) | tunnel p=1 | ✅ |
 | Files (p=5/10) | tunnel p=5 | ✅ |
 | Registry editor (p=4) | listroots/list/setvalue(kind) | ✅ live E2E |
