@@ -40,6 +40,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   const deskStop = useRef<(() => void) | null>(null)
   const deskM = useRef<any>(null)
   const [deskLocked, setDeskLocked] = useState<boolean | null>(null)
+  const [deskDisplays, setDeskDisplays] = useState<{ sel: number; list: Record<number, string> } | null>(null)
   const deskWin = useRef<HTMLDivElement | null>(null)
 
   // Header drag-to-move (window uses explicit left/top once moved; CSS resize stays on the corner)
@@ -169,12 +170,15 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
         .then(r => { if (cancelled) r.stop(); else { stop = r.stop; deskStop.current = r.stop; deskM.current = r.m
           r.m.onRemoteInputLockChanged = (_: any, locked: boolean) => setDeskLocked(locked)
           r.m.SendRemoteInputLock(2) // query current state (agent replies via the callback above)
+          r.m.onDisplayinfo = (_x: any, list: any, sel: number) => setDeskDisplays({ sel, list })
+          try { r.m.GetDisplayNumbers() } catch { }
+          setTimeout(() => { if (!cancelled) { try { r.m.GetDisplayNumbers() } catch { } } }, 5000) // retry once KVM stream is up
         } })
         .catch(() => portal.toast('Desktop session failed'))
     }, 150) // let the canvas mount before the viewer binds to its id
     // NOTE: no Esc-to-close here on purpose — Escape is a heavily used remote key
     // (dialogs, games, VS Code, browsers). Close via the header X button instead.
-    return () => { cancelled = true; clearTimeout(id); deskM.current = null; setDeskLocked(null); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
+    return () => { cancelled = true; clearTimeout(id); deskM.current = null; setDeskLocked(null); setDeskDisplays(null); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
   }, [deskDev])
 
   function wakeLan(dev: McDevice) {
@@ -333,6 +337,14 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
               title="Lock/unlock the remote user's keyboard and mouse"
               onClick={() => { const m = deskM.current; if (m) { m.SendRemoteInputLock(deskLocked ? 0 : 1) } }}>
               {deskLocked ? <><LockIcon size={13} /> Input locked</> : <><Unlock size={13} /> Input live</>}</button>
+            {deskDisplays && Object.keys(deskDisplays.list).length > 0 && (
+              <select title="Remote display / session" class="h-7 px-1.5 rounded-md bg-raised border border-line text-[12px]"
+                value={deskDisplays.sel} onFocus={() => { try { deskM.current && deskM.current.GetDisplayNumbers() } catch { } }}
+                onInput={(e: any) => { const m = deskM.current; if (!m) return; const v = +e.target.value
+                  try { m.SetDisplay(v); setDeskDisplays(d => d && { sel: v, list: d.list }) } catch { } }}>
+                {Object.entries(deskDisplays.list).map(([d, label]) => <option key={d} value={d}>{String(label)}</option>)}
+              </select>
+            )}
             <button class="p-1 rounded hover:bg-hover" title="Close" onClick={() => setDeskDev(null)}><X size={15} /></button>
           </div>
           <div class="flex-1 min-h-0 flex items-center justify-center">
