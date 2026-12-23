@@ -1324,12 +1324,13 @@ function server_promise_default(res, rej) {
     this.reject = rej;
 }
 function server_getUserImage(userid) {
+    // UI modernization: host dialogs are OS-themed and no longer render a user avatar, so the
+    // server round-trip for the image is unnecessary. Resolve with an empty image. setImmediate
+    // ensures any .then() the caller registers synchronously is attached before we resolve
+    // (this promise implementation emits 'resolved' exactly once and late handlers are dropped).
     var xpromise = require('promise');
     var ret = new xpromise(server_promise_default);
-
-    if (require('MeshAgent')._promises == null) { require('MeshAgent')._promises = {}; }
-    require('MeshAgent')._promises[ret._hashCode()] = ret;
-    require('MeshAgent').SendCommand({ action: 'getUserImage', userid: userid, promise: ret._hashCode(), sentDefault: true });
+    setImmediate(function () { ret.resolve(''); });
     return ret;
 }
 require('MeshAgent')._consentTimers = {};
