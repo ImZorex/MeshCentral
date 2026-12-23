@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
-  LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon,
+  LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle,
   Moon, Sun, Rows3, Rows4, Plug, Unplug, LogIn, Shield, RefreshCw,
 } from 'lucide-preact'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
@@ -11,6 +11,7 @@ import { GroupsPage, type McGroup } from './pages/Groups'
 import { UsersPage, type McUser } from './pages/Users'
 import { EventsPage } from './pages/Events'
 import { SettingsPage } from './pages/Settings'
+import { ProfilePage } from './pages/Profile'
 import { ServerPage } from './pages/Server'
 import { DownloadsPage } from './pages/Downloads'
 
@@ -59,6 +60,13 @@ export function App() {
     c.onReopen = () => { location.reload() } // legacy-equivalent: after a reconnect gap, reload for a clean state machine
     let poll: any = 0
     c.on('serverinfo', (m) => { setServerName(m.serverinfo?.name ?? ''); setServerInfo(m.serverinfo ?? {}) })
+    // Prefer the operator-configured display name (settings.name) over the cert CN/host fallback.
+    c.on('serverconfig', (m: any) => {
+      if (typeof m.data === 'string' && !m.responseid) {
+        try { const n = JSON.parse(m.data)?.settings?.name; if (typeof n === 'string' && n) setServerName(n) } catch { }
+      }
+    })
+    c.send({ action: 'serverconfig' })
     c.on('userinfo', (m) => { selfIdRef.current = m.userinfo?._id })
     c.on('meshes', (m) => { setMeshes(m.meshes ?? []); c.request('nodes'); c.request('users') })
     c.on('nodes', (m) => { gotData.current = true; setDevices(normalizeDevices(m.nodes ?? {}, m.meshes ?? meshesRef.current)); setConnected(true); setBooting(false) })
@@ -119,9 +127,9 @@ export function App() {
       {/* Sidebar */}
       {connected && (
         <nav class="md:w-52 md:shrink-0 border-b md:border-b-0 md:border-r border-line bg-surface md:min-h-screen flex md:flex-col md:items-stretch items-center gap-1 px-3 py-2 md:py-4 overflow-x-auto">
-          <div class="hidden md:flex items-center gap-2 font-semibold text-[14px] px-2 pb-4">
-            <Shield size={18} class="text-accent-hi" /> MeshCentral
-            {serverName && <span class="text-[10px] font-normal text-ink-dim block leading-tight">{serverName}</span>}
+          <div class="hidden md:flex flex-col gap-0.5 font-semibold text-[14px] px-2 pb-4">
+            <span class="flex items-center gap-2"><Shield size={18} class="text-accent-hi" /> MeshCentral</span>
+            {serverName && <span class="text-[10px] font-normal text-ink-dim leading-tight pl-6">{serverName}</span>}
           </div>
           {NAV.map(n => (
             <a key={n.path} href={'#' + n.path}
@@ -138,6 +146,11 @@ export function App() {
           <span class="font-semibold text-[15px] md:hidden flex items-center gap-2"><Shield size={18} class="text-accent-hi" /> MeshCentral</span>
           <span class="hidden md:block text-[15px] font-medium">{(()=>{ const n = NAV.find(v => route.startsWith(v.path)); return n ? n.label : 'MeshCentral' })()}</span>
           <div class="ml-auto flex items-center gap-1.5 text-ink-dim">
+          {connected && (() => { const self = users.find(u => u.id === selfIdRef.current); const disp = self?.name ?? (selfIdRef.current ?? '').split('/').pop() ?? ''
+            return <span class="flex items-center gap-2 mr-2 text-[13px]">
+              <a href="#/profile" class="flex items-center gap-1.5 text-ink-soft hover:text-ink" title="Your account"><UserCircle size={15} /> {disp}</a>
+              <a href="/logout" class="text-[12px] text-ink-dim hover:text-bad" title="Sign out of MeshCentral">Sign out</a>
+            </span> })()}
             <span title={connected ? 'Connected' : booting ? 'Checking session…' : 'Not connected'} class={`p-1.5 ${connected ? 'text-ok' : booting ? 'text-ink-dim' : 'text-bad'}`}>
               {connected || booting ? <Plug size={16} /> : <Unplug size={16} />}
             </span>
@@ -168,9 +181,10 @@ export function App() {
             {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}
             {route.startsWith('/events') && <EventsPage portal={portal} users={users} />}
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}
+            {route.startsWith('/profile') && <ProfilePage portal={portal} selfId={selfIdRef.current} self={users.find(u => u.id === selfIdRef.current)} />}
             {route.startsWith('/server') && <ServerPage portal={portal} serverinfo={serverInfo} />}
             {route.startsWith('/downloads') && <DownloadsPage groups={groups} />}
-            {!NAV.some(n => route.startsWith(n.path)) && <div class="p-6 text-[13px] text-ink-dim">Page not found.</div>}
+            {!NAV.some(n => route.startsWith(n.path)) && !route.startsWith('/profile') && <div class="p-6 text-[13px] text-ink-dim">Page not found.</div>}
           </main>
         )}
       </div>

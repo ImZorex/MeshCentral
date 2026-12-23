@@ -39,6 +39,10 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   const [selected, setSelected] = useState<McDevice | null>(null)
   const [details, setDetails] = useState<Record<string, any>>({})
   const [wins, setWins] = useState<Win[]>([])
+  const [sel, setSel] = useState<Record<string, McDevice>>({})
+  const [bulkOp, setBulkOp] = useState('power-reset')
+  const [bulkArg, setBulkArg] = useState('')
+  const selList = Object.values(sel)
   const [powerMenuFor, setPowerMenuFor] = useState<McDevice | null>(null)
   const powerMenuPosRef = useRef({ x: 0, y: 0 })
   const [pendingPower, setPendingPower] = useState<{ dev: McDevice, type: number, label: string } | null>(null)
@@ -99,16 +103,58 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
 
   function exportCsv() {
     if (!client || !rows.length) { portal.toast('No devices to export'); return }
+    exportCsvFor(rows)
+  }
+  function exportCsvFor(list: McDevice[]) {
+    if (!client) return
     const off = client.on('getDeviceDetails', (m: any) => {
       if (m.type === 'csv' && typeof m.data === 'string') {
         const a = document.createElement('a')
         a.href = URL.createObjectURL(new Blob([m.data], { type: 'text/csv' }))
         a.download = 'meshcentral-devices.csv'; a.click(); URL.revokeObjectURL(a.href)
-        portal.toast('Exported ' + rows.length + ' devices'); off()
+        portal.toast('Exported ' + list.length + ' devices'); off()
       }
     })
-    client.send({ action: 'getDeviceDetails', nodeids: rows.map(r => r.id), tz: 'd', tf: 'd', l: 'en', type: 'csv' })
+    client.send({ action: 'getDeviceDetails', nodeids: list.map(r => r.id), tz: 'd', tf: 'd', l: 'en', type: 'csv' })
     setTimeout(() => off(), 10000)
+  }
+
+  // Group actions over the checkbox selection — same verbs as single-device, array-carrying.
+  function applyBulk() {
+    if (!client || selList.length === 0) return
+    const nodeids = selList.map(d => d.id)
+    const clear = () => { setSel({}); portal.toast('') }
+    switch (bulkOp) {
+      case 'csv': exportCsvFor(selList); break
+      case 'move':        client.send({ action: 'changeDeviceMesh', nodeids, meshid: bulkArg, responseid: 'spa-bulk' })
+        portal.toast(`Moving ${nodeids.length} device(s)…`); setBulkArg(''); break
+      case 'notify':
+        if (!bulkArg.trim()) { portal.toast('Type a message first'); return }
+        client.send({ action: 'toast', nodeids, title: 'MeshCentral', msg: bulkArg, responseid: 'spa-bulk' })
+        portal.toast(`Notifying ${nodeids.length} device(s)`); setBulkArg(''); break
+      case 'tags': {
+        if (!bulkArg.trim()) { portal.toast('Enter a tag to add'); return }
+        for (const d of selList) client.send({ action: 'changedevice', nodeid: d.id, name: d.name, tags: ((d.tags ?? '') ? d.tags + ',' : '') + bulkArg.trim(), desc: d.desc ?? '' })
+        portal.toast(`Tagged ${nodeids.length} device(s)`); setBulkArg(''); break
+      }
+      case 'power':
+      default: {
+        if (!bulkOp.startsWith('power-')) break
+        const t = parseInt(bulkArg || '3')
+        const names: Record<number, string> = { 2: 'Powering off', 3: 'Resetting', 4: 'Sleeping', 302: 'Waking (AMT)', 311: 'BIOS booting' }
+        client.send({ action: 'poweraction', nodeids, actiontype: t, responseid: 'spa-bulk' })
+        portal.toast(`${names[t] ?? 'Power'} — ${nodeids.length} device(s)`); break
+      }
+      case 'uninstall':
+        if (!window.confirm(`Uninstall the MeshCentral agent from ${nodeids.length} device(s)? This cannot be undone remotely.`)) return
+        client.send({ action: 'uninstallagent', nodeids })
+        portal.toast(`Agent uninstall sent to ${nodeids.length} device(s)`); break
+      case 'delete':
+        if (!window.confirm(`Delete ${nodeids.length} device(s) from the server? Online agents will re-register.`)) return
+        client.send({ action: 'removedevices', nodeids })
+        portal.toast(`Removed ${nodeids.length} device(s)`); break
+    }
+    setTimeout(() => { clear() }, 100)
   }
 
   return (
@@ -123,10 +169,45 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
           title="Export the listed devices to CSV (server-rendered, legacy getDeviceDetails)" onClick={exportCsv}><Download size={14} /> Export CSV</button>
       </div>
 
+      {selList.length > 0 && (
+        <div class="flex flex-wrap items-center gap-2 rounded-card border border-accent/40 bg-accent/5 px-3 py-2 text-[13px]">
+          <b>{selList.length}</b> selected
+          <button class="text-accent-hi hover:underline ml-1" onClick={() => setSel(Object.fromEntries(rows.map(d => [d.id, d])))}>Select all</button>
+          <button class="text-ink-dim hover:text-ink" onClick={() => setSel({})}>Clear</button>
+          <span class="mx-2 border-l border-line h-5" />
+          <span class="text-ink-dim">Group action:</span>
+          <select class="h-7 px-1.5 rounded-md bg-raised border border-line text-[12px] text-ink" value={bulkOp} onChange={(e) => { setBulkOp((e.target as HTMLSelectElement).value); setBulkArg('') }}>
+            <option value="power-reset">Power: restart / reset</option>
+            <option value="power-off">Power: power off</option>
+            <option value="power-sleep">Power: sleep</option>
+            <option value="notify">Send notification</option>
+            <option value="move">Move to device group</option>
+            <option value="tags">Add tag</option>
+            <option value="csv">Export device information (CSV)</option>
+            <option value="uninstall">Uninstall agent</option>
+            <option value="delete">Delete devices</option>
+          </select>
+          {bulkOp.startsWith('power-')
+            ? <button onClick={() => { setBulkArg({ reset: '3', off: '2', sleep: '4' }[bulkOp.slice(6)] ?? '3'); applyBulk() }} class="h-7 px-3 rounded-md bg-accent hover:bg-accent-hi text-white text-[12px] font-medium">Apply</button>
+            : bulkOp === 'move'
+              ? <><select class="h-7 px-1.5 rounded-md bg-raised border border-line text-[12px]" value={bulkArg} onChange={(e) => setBulkArg((e.target as HTMLSelectElement).value)}>
+                  <option value="">(group…)</option>{(props.groups ?? []).map(g => <option value={g.id}>{g.name}</option>)}</select>
+                <button disabled={!bulkArg} onClick={applyBulk} class="h-7 px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium">Apply</button></>
+              : (bulkOp === 'notify' || bulkOp === 'tags')
+                ? <><input value={bulkArg} onInput={(e) => setBulkArg((e.target as HTMLInputElement).value)} placeholder={bulkOp === 'notify' ? 'message shown on devices…' : 'tag to add'}
+                    class="h-7 px-2 rounded-md bg-raised border border-line text-[12px] w-52" />
+                  <button disabled={!bulkArg.trim()} onClick={applyBulk} class="h-7 px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium">Apply</button></>
+                : <button onClick={applyBulk} class={`h-7 px-3 rounded-md text-white text-[12px] font-medium ${bulkOp === 'delete' || bulkOp === 'uninstall' ? 'bg-bad' : 'bg-accent hover:bg-accent-hi'}`}>Apply</button>}
+        </div>
+      )}
+
       <div class="rounded-card border border-line bg-surface overflow-hidden">
         <table class="w-full text-[13px]">
           <thead>
             <tr class="text-ink-dim text-left border-b border-line">
+              <th class="pl-3 w-8 h-[var(--row-h)]"><input type="checkbox" aria-label="Select all"
+                checked={selList.length > 0 && selList.length === rows.length}
+                onClick={(e: any) => { e.stopPropagation(); setSel(e.target.checked ? Object.fromEntries(rows.map(d => [d.id, d])) : {}) }} /></th>
               <SortHeader u={su} col="name" label="Device" cls="h-[var(--row-h)]" />
               <SortHeader u={su} col="group" label="Group" />
               <SortHeader u={su} col="os" label="OS" />
@@ -135,10 +216,13 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colspan={5} class="px-3 text-center text-ink-dim py-8">No devices match.</td></tr>}
+            {rows.length === 0 && <tr><td colspan={6} class="px-3 text-center text-ink-dim py-8">No devices match.</td></tr>}
             {rows.map(d => (
               <tr key={d.id} onClick={() => setSelected(d)}
                 class={`h-[var(--row-h)] border-b border-line/50 last:border-0 cursor-pointer ${selected?.id === d.id ? 'bg-hover' : 'hover:bg-hover'} transition-colors`}>
+                <td class="pl-3 w-8" onClick={(e) => e.stopPropagation()}>
+                  <input type="checkbox" checked={!!sel[d.id]} onChange={(e: any) => setSel(s0 => { const n = { ...s0 }; if (e.target.checked) n[d.id] = d; else delete n[d.id]; return n })} />
+                </td>
                 <td class="px-3">
                   <span class="flex items-center gap-2.5">
                     <span class={`w-2 h-2 rounded-full shrink-0 ${d.online ? 'bg-ok' : 'bg-bad'}`} />
@@ -718,6 +802,7 @@ function DetailPane(props: {
           {detail.events.map((e: any, i: number) => (
             <div key={i} class="flex gap-2 py-0.5 text-[12px]">
               <span class={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${e.action === 'disconnected' ? 'bg-bad' : e.action === 'connected' ? 'bg-ok' : 'bg-ink-dim'}`} />
+              <span class="text-ink-dim/70 shrink-0 tabular-nums">{(e.time ?? e.msgtime) ? new Date(e.time ?? e.msgtime).toLocaleString() : ''}</span>
               <span class="text-ink-dim">{(e.msg ?? e.action ?? '').slice(0, 90)}</span>
             </div>
           ))}

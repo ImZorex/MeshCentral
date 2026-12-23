@@ -159,10 +159,10 @@ export function normalizeUsers(msgUsers: any): Array<{ id: string; name: string;
     .filter(u => u && typeof u._id === 'string' && u._id.startsWith('user/'))
     .map(u => ({
       id: u._id,
-      name: u.name ?? u._id.split('/').pop(),
+      name: u.realname ?? u.name ?? u._id.split("/").pop(),
       email: u.email ?? '',
       siteadmin: typeof u.siteadmin === 'number' ? u.siteadmin : null,
-      disabled: !!u.disabled,
+      disabled: !!u.disabled, totp: u.otp === 1,
       groupIds: Array.isArray(u.meshid) ? u.meshid : (typeof u.meshid === 'string' ? [u.meshid] : []),
     }))
     .sort((a, b) => a.name.localeCompare(b.name))

@@ -2035,6 +2035,16 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                     break;
                 }
+            case 'verifypassword': {
+                // Read-only re-verification of the CURRENT session user's password (step-up confirmation
+                // for destructive operations). No state changes, no hash updates, session preserved.
+                if (req.session.loginToken != null) break;
+                if (common.validateString(command.password, 1, 256) == false) { try { ws.send(JSON.stringify({ action: 'verifypassword', result: 'invalid', responseid: command.responseid })) } catch (ex) { } break; }
+                parent.checkUserPassword(domain, user, command.password, function (result) {
+                    try { ws.send(JSON.stringify({ action: 'verifypassword', result: (result == true) ? 'ok' : 'invalid', responseid: command.responseid })) } catch (ex) { }
+                });
+                break;
+            }
             case 'changepassword':
                 {
                     // Do not allow this command when logged in using a login token
