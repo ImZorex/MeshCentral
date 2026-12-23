@@ -81,9 +81,9 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
     client.send({ action: 'meshamtpolicy', meshid: g.id, amtpolicy: pol, responseid: 'spa-amt' })
     setTimeout(() => off(), 8000)
   }
-  function setConsent(g: McGroup, consent: number) {
+  function setConsent(g: McGroup, consent: number, flags: number, expireDevs: number) {
     if (!client) return
-    client.send({ action: 'editmesh', meshid: g.id, consent, responseid: 'spa-consent' })
+    client.send({ action: 'editmesh', meshid: g.id, consent, flags, expireDevs, responseid: 'spa-consent' })
   }
   function downloadSetupBin(args: { oldmebxpass: string; newmebxpass: string; baremetal?: boolean }) {
     if (!client) return
@@ -191,22 +191,37 @@ const CONSENT_ITEMS: [number, string][] = [
   [1, 'Notify on connect'], [2, 'Notify on disconnect'],
   [8, 'Prompt: desktop'], [16, 'Prompt: terminal'], [32, 'Prompt: files'], [64, 'Privacy bar'],
 ]
-function ConsentEditor({ g, onSave }: { g: McGroup; onSave: (c: number) => void }) {
+function ConsentEditor({ g, onSave }: { g: McGroup; onSave: (c: number, f: number, e: number) => void }) {
   const [open, setOpen] = useState(false)
   const [bits, setBits] = useState(g.consent ?? 0)
+  const [flags, setFlags] = useState(g.flags ?? 0)
+  const [expire, setExpire] = useState(g.expireDevs ?? 0)
   const summary = bits === 0 ? 'None (server defaults apply)' : CONSENT_ITEMS.filter(([b]) => (bits & b) !== 0).map(([, l]) => l).join(', ')
   return (
-    <div class="mt-2">
-      <button onClick={() => setOpen(!open)} class="text-[12px] text-accent-hi hover:underline">User consent</button>
-      {!open && <span class="text-[12px] text-ink-dim ml-2">{summary}</span>}
+    <div class="mt-2 rounded-md border border-line bg-raised/30 overflow-hidden">
+      <button onClick={() => setOpen(o => !o)} class="w-full h-8 px-3 flex items-center gap-2 text-[12px] font-medium text-ink-soft hover:text-ink">
+        <ChevronRight size={13} class={open ? 'rotate-90 transition-transform' : 'transition-transform'} /> Consent & policies
+        {!open && <span class="ml-2 text-[11px] font-normal text-ink-dim truncate">{summary}</span>}
+      </button>
       {open && (
-        <div class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 items-center">
-          {CONSENT_ITEMS.map(([b, l]) => (
-            <label class="text-[12px] flex items-center gap-1.5">
-              <input type="checkbox" checked={(bits & b) !== 0} onChange={(e: any) => setBits(p => e.target.checked ? (p | b) : (p & ~b))} />{l}
+        <div class="px-3 pb-3 grid gap-2">
+          <div class="flex flex-wrap gap-x-4 gap-y-1 items-center">
+            {CONSENT_ITEMS.map(([b, l]) => (
+              <label class="text-[12px] flex items-center gap-1.5">
+                <input type="checkbox" checked={(bits & b) !== 0} onChange={(e: any) => setBits(p => e.target.checked ? (p | b) : (p & ~b))} />{l}
+              </label>
+            ))}
+          </div>
+          <div class="flex flex-wrap gap-x-5 gap-y-1 items-center text-[12px]">
+            <label class="flex items-center gap-1.5">
+              <input type="checkbox" checked={(flags & 4) !== 0} onChange={(e: any) => setFlags(p => e.target.checked ? (p | 4) : (p & ~4))} />Record interactive sessions
             </label>
-          ))}
-          <button onClick={() => { onSave(bits); setOpen(false) }} class="h-6 px-2.5 rounded-md bg-accent text-white text-[12px]">Save</button>
+            <label class="flex items-center gap-1.5">Expire offline devices after
+              <input type="number" min={0} max={2000} value={expire} onInput={(e: any) => setExpire(parseInt(e.target.value) || 0)}
+                class="h-6 w-16 px-1.5 rounded-md bg-raised border border-line text-[12px] w-16" />days
+            </label>
+            <button onClick={() => { onSave(bits, flags, expire); setOpen(false) }} class="ml-auto h-6 px-2.5 rounded-md bg-accent text-white text-[12px]">Save</button>
+          </div>
         </div>
       )}
     </div>
@@ -220,10 +235,13 @@ function AmtTools({ onSetupBin, onScan, onImport }: { onSetupBin: (a: { oldmebxp
   const [bare, setBare] = useState(false)
   const [range, setRange] = useState('')
   return (
-    <div class="mt-2">
-      <button onClick={() => setOpen(!open)} class="text-[12px] text-accent-hi hover:underline">Advanced AMT tools</button>
+    <div class="mt-2 rounded-md border border-line bg-raised/30 overflow-hidden">
+      <button onClick={() => setOpen(o => !o)} class="w-full h-8 px-3 flex items-center gap-2 text-[12px] font-medium text-ink-soft hover:text-ink">
+        <ChevronRight size={13} class={open ? 'rotate-90 transition-transform' : 'transition-transform'} /> Advanced AMT tools
+        {!open && <span class="ml-2 text-[11px] font-normal text-ink-dim">setup.bin · wired scan · DSM import</span>}
+      </button>
       {open && (
-        <div class="mt-1.5 grid gap-2">
+        <div class="px-3 pb-3 grid gap-2">
           <div class="flex flex-wrap items-center gap-2 text-[12px]">
             <input value={oldpw} onInput={(e: any) => setOldpw(e.target.value)} placeholder="Current MEBx password" class="h-6 px-2 rounded-md bg-raised border border-line w-40" />
             <input value={newpw} onInput={(e: any) => setNewpw(e.target.value)} placeholder="New MEBx password (8–16)" class="h-6 px-2 rounded-md bg-raised border border-line w-40" />
@@ -360,7 +378,7 @@ function FragmentGroup(p: any) {
             </div>
             <div class="pt-2 border-t border-line/40" onClick={(e: any) => e.stopPropagation()}>
               <AmtEditor g={g} onSave={(pol: any) => p.onAmtPolicy(g, pol)} />
-              <ConsentEditor g={g} onSave={(c: number) => p.onConsent(g, c)} />
+              <ConsentEditor g={g} onSave={(c: number, f: number, e: number) => p.onConsent(g, c, f, e)} />
               <AmtTools onSetupBin={p.onSetupBin} onScan={(r: string) => p.onScan(g, r)} onImport={(d: any) => p.onImport(g, d)} />
             </div>
           </div>

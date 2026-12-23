@@ -2,7 +2,8 @@
 // default.handlebars showServiceWaitDialog / showServiceDetailsDialogEx, agent meshcore.js:1622-1655).
 // Reply payload is a JSON-encoded STRING: [{name, display_name?, status:{state:string, start_type?...}}]
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { X, RefreshCw } from 'lucide-preact'
+import { RefreshCw } from 'lucide-preact'
+import { FloatingWindow } from './FloatingWindow'
 import type { McClient } from './mcclient'
 
 type Svc = { name: string; display_name?: string; description?: string; serviceType?: string; status?: { state?: string; start_type?: string } }
@@ -43,17 +44,14 @@ export function ServicesPanel(props: { client: McClient; nodeid: string; toast: 
       || stateOf(s).toLowerCase().includes(filter.toLowerCase())), [svcs, filter])
 
   return (
-    <div class="fixed inset-0 z-30 bg-black/40 flex items-center justify-center" onClick={props.onClose}>
-      <div class="rounded-card border border-line bg-surface w-[56rem] max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <div class="h-10 px-3 flex items-center gap-2 border-b border-line text-[13px] shrink-0">
-          <span class="font-medium">Services</span>
-          <input value={filter} onInput={(e) => setFilter((e.target as HTMLInputElement).value)} placeholder="Filter…"
-            class="ml-2 w-52 h-7 px-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent" />
-          <span class="text-[11px] text-ink-dim tabular-nums">{shown.length} / {(svcs ?? []).length}</span>
-          <button class="ml-auto p-1 rounded hover:bg-hover" title="Refresh" onClick={load}><RefreshCw size={14} /></button>
-          <button class="p-1 rounded hover:bg-hover" title="Close" onClick={props.onClose}><X size={15} /></button>
-        </div>
-        <div class="flex-1 min-h-0 overflow-auto">
+    <FloatingWindow name="Services" tool={props.nodeid.slice(-8)} icon={RefreshCw} onClose={props.onClose} width="56rem" height="80vh"
+      header={<>
+        <input value={filter} onInput={(e) => setFilter((e.target as HTMLInputElement).value)} placeholder="Filter…"
+          class="w-52 h-7 px-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent" />
+        <span class="text-[11px] text-ink-dim tabular-nums">{shown.length} / {(svcs ?? []).length}</span>
+        <button class="p-1 rounded hover:bg-hover" title="Refresh" onClick={load}><RefreshCw size={14} /></button>
+      </>}>
+      <div class="flex-1 min-h-0 overflow-auto">
           {svcs == null ? <div class="p-4 text-[13px] text-ink-dim">Requesting service list from the agent…</div> : (
             <table class="w-full text-[12px]">
               <thead class="sticky top-0 bg-surface"><tr class="border-b border-line text-left text-ink-dim">
@@ -77,7 +75,6 @@ export function ServicesPanel(props: { client: McClient; nodeid: string; toast: 
             </table>
           )}
         </div>
-      </div>
-    </div>
+    </FloatingWindow>
   )
 }

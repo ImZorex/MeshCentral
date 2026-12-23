@@ -40,7 +40,7 @@ Legend: ✅ ported & verified · 🟡 ported, limited verification · ⛔ not po
 | Members: add/remove/rights | addmeshuser/removemeshuser | ✅ |
 | Notify all members | userbroadcast (target=mesh) | ✅ E2E |
 | Intel AMT policy (CCM/ACM/auto, CIRA setup, password) | meshamtpolicy | ✅ DB-verified; drives meshagent.js sendUpdatedIntelAmtPolicy |
-| Consent / recording / expiry flags | editmesh | ✅ (policies slice) |
+| Consent / recording / expiry flags | editmesh (consent+flags+expireDevs) | ✅ DB round-trip; folded into group editor box — Policies page retired |
 
 ## Users / Server / Events
 
@@ -59,6 +59,8 @@ Legend: ✅ ported & verified · 🟡 ported, limited verification · ⛔ not po
 | User consent policy (device) | changedevice consent | ✅ live E2E (DB 48) |
 | Windows user-session listing | msg/userSessions (data = keyed object) | ✅ live on EliteBook |
 | KVM display/session switch | KVM ops 11 GetDisplays / 12 SetDisplay | 🟡 toolbar select ported; needs multi-display agent to exercise |
+| userSessions reply shape | data is KEYED OBJECT {'1':{...}} not array | ✅ live frame proof (EliteBook, Intel-Demo Active) |
+| UI restructure (this batch) | FloatingWindow chrome, multi-instance windows | ✅ device actions moved to pane; terminal+files+desktop+console concurrent windows E2E |
 | CIRA setup.bin wizard | amtsetupbin (file = base64 reply) | ✅ live (1402-byte reply, download wired) |
 | Wired AMT scan | scanamtdevice → results in wrapped {action:'event'} | ✅ live (RMCP range scan + toast) |
 | Intel DSM import | importamtdevices {meshid, amtdevices} | 🟡 (wire verified in code; needs a DSM export to exercise) |

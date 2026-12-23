@@ -4,7 +4,8 @@
 // Uninstall = type:'uninstallapp', value = base64 of the app's uninstall command; needs device admin rights.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Package, X } from 'lucide-preact'
+import { Package } from 'lucide-preact'
+import { FloatingWindow } from './FloatingWindow'
 import type { McClient } from './mcclient'
 
 interface App { name: string; version?: string; publisher?: string; date?: string; uninstall?: string; location?: string }
@@ -59,15 +60,12 @@ export function SoftwarePanel(props: { client: McClient; dev: { id: string; name
     .sort((x, y) => x.name.localeCompare(y.name))
 
   return (
-    <div class="fixed inset-3 z-30 rounded-card border border-line bg-surface overflow-hidden flex flex-col">
-      <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0">
-        <Package size={14} class="text-accent-hi" /><span class="font-medium">{dev.name}</span>
-        <span class="text-ink-dim text-[12px]">installed software</span>
+    <FloatingWindow name={dev.name} tool="installed software" icon={Package} onClose={onClose} width="64vw" height="74vh"
+      header={<>
         <input value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} placeholder="Filter…  (name, publisher)"
-          class="ml-4 h-7 w-64 px-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent" />
+          class="h-7 w-64 px-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent" />
         {apps && <span class="text-ink-dim text-[12px]">{shown.length} / {apps.length}</span>}
-        <button class="ml-auto p-1 rounded hover:bg-hover" onClick={onClose}><X size={15} /></button>
-      </div>
+      </>}>
       <div class="flex-1 overflow-auto">
         {!apps && <div class="p-4 text-ink-dim text-[13px]">Querying agent (this can take ~30 s)…</div>}
         {apps && shown.length === 0 && <div class="p-4 text-ink-dim text-[13px]">No matching software{apps.length ? ' (' + apps.length + ' total)' : ''}.</div>}
@@ -97,6 +95,6 @@ export function SoftwarePanel(props: { client: McClient; dev: { id: string; name
           </table>
         )}
       </div>
-    </div>
+    </FloatingWindow>
   )
 }

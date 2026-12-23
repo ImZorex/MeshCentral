@@ -14,6 +14,7 @@ import { AmtPanel } from '../AmtPanel'
 import { runConsole, parsePs } from '../console'
 import { RegistryPanel } from '../RegistryPanel'
 import { SoftwarePanel } from '../SoftwarePanel'
+import { FloatingWindow } from '../FloatingWindow'
 
 export interface Portal {
   client: McClient | null
@@ -26,50 +27,25 @@ export interface Portal {
 const iconFor = (d: McDevice) =>
   d.agentId === 17 ? Smartphone : (d.icon === 1 ? Server : d.icon === 2 ? Laptop : Monitor)
 
+const isWindows = (d: McDevice) => /windows/i.test(d.os ?? '') || d.agentId === 1
+
+interface Win { wid: number; kind: string; dev: McDevice }
+let widSeq = 0
+
 export function DevicesPage(props: { portal: Portal; groups?: { id: string; name: string }[] }) {
   const { portal } = props
   const { client, devices } = portal
   const [q, setQ] = useState('')
   const [selected, setSelected] = useState<McDevice | null>(null)
   const [details, setDetails] = useState<Record<string, any>>({})
+  const [wins, setWins] = useState<Win[]>([])
   const [powerMenuFor, setPowerMenuFor] = useState<McDevice | null>(null)
   const powerMenuPosRef = useRef({ x: 0, y: 0 })
   const [pendingPower, setPendingPower] = useState<{ dev: McDevice, type: number, label: string } | null>(null)
-  const [termDev, setTermDev] = useState<McDevice | null>(null)
-  const [deskDev, setDeskDev] = useState<McDevice | null>(null)
-  const deskStop = useRef<(() => void) | null>(null)
-  const deskM = useRef<any>(null)
-  const [deskLocked, setDeskLocked] = useState<boolean | null>(null)
-  const [deskDisplays, setDeskDisplays] = useState<{ sel: number; list: Record<number, string> } | null>(null)
-  const deskWin = useRef<HTMLDivElement | null>(null)
-
-  // Header drag-to-move (window uses explicit left/top once moved; CSS resize stays on the corner)
-  function deskDragStart(e: any) {
-    if ((e.target as HTMLElement).closest('button')) return
-    const el = deskWin.current
-    if (!el) return
-    const startX = e.clientX, startY = e.clientY
-    const rect = el.getBoundingClientRect()
-    el.style.left = rect.left + 'px'; el.style.top = rect.top + 'px'; el.style.right = 'auto'
-    const move = (ev: MouseEvent) => { el.style.left = rect.left + (ev.clientX - startX) + 'px'; el.style.top = rect.top + (ev.clientY - startY) + 'px' }
-    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
-    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
-    e.preventDefault()
-  }
-  const termHolder = useRef<HTMLDivElement | null>(null)
-  const termHandle = useRef<TerminalHandle | null>(null)
-  const [filesDev, setFilesDev] = useState<McDevice | null>(null)
-  const [regDev, setRegDev] = useState<McDevice | null>(null)
-  const [svcDev, setSvcDev] = useState<McDevice | null>(null)
-  const [consoleDev, setConsoleDev] = useState<McDevice | null>(null)
-  const [sessDev, setSessDev] = useState<McDevice | null>(null)
-  const [amtDev, setAmtDev] = useState<McDevice | null>(null)
-  const [swDev, setSwDev] = useState<McDevice | null>(null)
-  const [fileList, setFileList] = useState<FileEntry[] | null>(null)
-  const [filePath, setFilePath] = useState<string[]>([])
-  const [fileBusy, setFileBusy] = useState<string | null>(null)
-  const fileSess = useRef<any>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
+
+  function openWin(kind: string, dev: McDevice) { setWins(ws => [...ws, { wid: ++widSeq, kind, dev }]) }
+  function closeWin(wid: number) { setWins(ws => ws.filter(w => w.wid !== wid)) }
 
   const filtered = useMemo(() =>
     devices.filter(d => !q || (d.name + d.group + d.os + d.ip).toLowerCase().includes(q.toLowerCase())), [q, devices])
@@ -79,11 +55,11 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
-      if (e.key === 'Escape') { if (amtDev) { setAmtDev(null); return } if (sessDev) { setSessDev(null); return } if (consoleDev) { setConsoleDev(null); return } if (svcDev) { setSvcDev(null); return } if (regDev) { setRegDev(null); return } if (swDev) { setSwDev(null); return } if (filesDev) { setFilesDev(null); return } if (termDev) { setTermDev(null); return } setPowerMenuFor(null); setPendingPower(null) }
+      if (e.key === 'Escape') { setWins(ws => (ws.length ? ws.slice(0, -1) : ws)); setPowerMenuFor(null); setPendingPower(null) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [termDev, filesDev, deskDev, regDev, swDev])
+  }, [])
 
   useEffect(() => {
     if (!selected || !client) return
@@ -105,81 +81,6 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
     ]
     return () => { offs.forEach(o => o()) }
   }, [client])
-
-  useEffect(() => {
-    if (!filesDev || !client) return
-    const sess = openFileSession(client, filesDev.id)
-    fileSess.current = sess
-    setFileList(null); setFilePath([])
-    sess.ready().then(async () => {
-      const r = await sess.ls('/')
-      setFileList(r.files || []); setFilePath([''])
-    }).catch(() => portal.toast('File session failed'))
-    return () => { sess.close(); fileSess.current = null }
-  }, [filesDev])
-
-  async function navFiles(path: string[]) {
-    if (!fileSess.current) return
-    setFileBusy('listing')
-    try {
-      const joined = '/' + path.filter(Boolean).join('/')
-      const r = await fileSess.current.ls(joined)
-      setFileList(r.files || []); setFilePath(path.length ? path : [''])
-    } catch { portal.toast('Cannot open folder') }
-    setFileBusy(null)
-  }
-
-  async function downloadFile(f: FileEntry) {
-    if (!fileSess.current) return
-    const path = '/' + filePath.filter(Boolean).join('/') + '/' + f.n
-    setFileBusy('download ' + f.n)
-    try {
-      const blob = await fileSess.current.download(path, (got: number, total: number) => { if (total) setFileBusy(`download ${f.n} (${Math.round(got * 100 / total)}%)`) })
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.n; a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 30000)
-      portal.toast('Downloaded ' + f.n)
-    } catch { portal.toast('Download failed') }
-    setFileBusy(null)
-  }
-
-  async function deleteFile(f: FileEntry) {
-    if (!fileSess.current) return
-    try { await fileSess.current.rm('/' + filePath.filter(Boolean).join('/'), f.n); navFiles(filePath); portal.toast('Deleted ' + f.n) } catch { portal.toast('Delete failed') }
-  }
-
-  useEffect(() => {
-    if (!termDev || !termHolder.current || !client) return
-    const announce = (nid: string, rurl: string) => client.send({ action: 'msg', type: 'tunnel', nodeid: nid, value: rurl, usage: 1 })
-    termHandle.current = openAgentTerminal(termHolder.current, {
-      nodeid: termDev.id, protocol: protocolForDevice(termDev.agentId),
-      getAuthCookies: (cb) => {
-        const off = client.on('authcookie', (m) => { cb(m.cookie, m.rcookie); off() })
-        setTimeout(() => off(), 8000)
-        client.send({ action: 'authcookie', nodeid: termDev.id })
-      }
-    }, announce, (s) => { if (s.startsWith('closed') || s === 'error') portal.toast('Terminal session ended') })
-    return () => { termHandle.current?.dispose(); termHandle.current = null }
-  }, [termDev])
-
-  useEffect(() => {
-    if (!deskDev || !client) return
-    let stop: (() => void) | null = null
-    let cancelled = false
-    const id = window.setTimeout(() => {
-      openAgentDesktop(client, deskDev.id, 'mc-desktop-canvas')
-        .then(r => { if (cancelled) r.stop(); else { stop = r.stop; deskStop.current = r.stop; deskM.current = r.m
-          r.m.onRemoteInputLockChanged = (_: any, locked: boolean) => setDeskLocked(locked)
-          r.m.SendRemoteInputLock(2) // query current state (agent replies via the callback above)
-          r.m.onDisplayinfo = (_x: any, list: any, sel: number) => setDeskDisplays({ sel, list })
-          try { r.m.GetDisplayNumbers() } catch { }
-          setTimeout(() => { if (!cancelled) { try { r.m.GetDisplayNumbers() } catch { } } }, 5000) // retry once KVM stream is up
-        } })
-        .catch(() => portal.toast('Desktop session failed'))
-    }, 150) // let the canvas mount before the viewer binds to its id
-    // NOTE: no Esc-to-close here on purpose — Escape is a heavily used remote key
-    // (dialogs, games, VS Code, browsers). Close via the header X button instead.
-    return () => { cancelled = true; clearTimeout(id); deskM.current = null; setDeskLocked(null); setDeskDisplays(null); try { stop?.(); deskStop.current = null } catch { /* closed */ } }
-  }, [deskDev])
 
   function wakeLan(dev: McDevice) {
     if (!client) return
@@ -214,9 +115,9 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
     <div class="grid gap-[var(--gap)]">
       <div class="flex items-center gap-2 max-w-xl">
         <div class="flex-1 relative">
-        <input ref={searchRef} value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)}
-          placeholder="Search devices, groups, OS, IP…  (⌘K)"
-          class="w-full h-[var(--input-h)] pl-3 pr-3 rounded-md bg-raised border border-line text-[13px] placeholder:text-ink-dim focus:outline-none focus:border-accent" />
+          <input ref={searchRef} value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)}
+            placeholder="Search devices, groups, OS, IP…  (⌘K)"
+            class="w-full h-[var(--input-h)] pl-3 pr-3 rounded-md bg-raised border border-line text-[13px] placeholder:text-ink-dim focus:outline-none focus:border-accent" />
         </div>
         <button class="h-[var(--input-h)] px-3 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1.5"
           title="Export the listed devices to CSV (server-rendered, legacy getDeviceDetails)" onClick={exportCsv}><Download size={14} /> Export CSV</button>
@@ -230,7 +131,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
               <SortHeader u={su} col="group" label="Group" />
               <SortHeader u={su} col="os" label="OS" />
               <SortHeader u={su} col="ip" label="Address" />
-              <th class="px-3 font-medium text-right h-[var(--row-h)]">Actions</th>
+              <th class="px-3 font-medium h-[var(--row-h)] w-8"></th>
             </tr>
           </thead>
           <tbody>
@@ -247,34 +148,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
                 <td class="px-3 text-ink-dim">{d.group}</td>
                 <td class="px-3 text-ink-dim">{d.os}</td>
                 <td class="px-3 text-ink-dim font-mono text-[12px]">{d.ip}</td>
-                <td class="px-3">
-                  <span class="flex justify-end gap-1 text-ink-dim">
-                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Power"
-                      onClick={(ev) => { ev.stopPropagation(); const r = (ev.currentTarget as HTMLElement).getBoundingClientRect()
-                        powerMenuPosRef.current = { x: Math.min(r.right - 176, window.innerWidth - 200), y: r.bottom + 6 }
-                        setPowerMenuFor(d) }}><Power size={15} /></button>
-                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Remote desktop"
-                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setDeskDev(d) }}><MonitorPlay size={15} /></button>
-                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Terminal"
-                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setTermDev(d) }}><Terminal size={15} /></button>
-                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Files"
-                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setFilesDev(d) }}><Files size={15} /></button>
-                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Registry editor (Windows)"
-                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setRegDev(d) }}><Network size={15} /></button>
-                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Installed software"
-                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setSwDev(d) }}><Package size={15} /></button>
-                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Services"
-                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setSvcDev(d) }}><Settings2 size={15} /></button>
-                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Agent console"
-                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setConsoleDev(d) }}><SquareTerminal size={15} /></button>
-                    <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="User sessions"
-                      onClick={(ev) => { ev.stopPropagation(); if (d.online) setSessDev(d) }}><Users size={15} /></button>
-                    {d.amt === 2 && <button class="p-1.5 rounded-md hover:bg-raised hover:text-ink" title="Intel AMT (CIRA wsman)"
-                      onClick={(ev) => { ev.stopPropagation(); setAmtDev(d) }}><Cpu size={15} />
-                    </button>}
-                    <ChevronRight size={15} />
-                  </span>
-                </td>
+                <td class="px-3 text-ink-dim"><ChevronRight size={15} /></td>
               </tr>
             ))}
           </tbody>
@@ -283,7 +157,9 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
 
       {selected && (
         <div class="rounded-card border border-line bg-surface p-[var(--pad-card)]">
-          <DetailPane dev={selected} detail={details[selected.id]} client={client!} toast={portal.toast} groups={props.groups} selfId={portal.selfId} />
+          <DetailPane dev={selected} detail={details[selected.id]} client={client!} toast={portal.toast} groups={props.groups}
+            selfId={portal.selfId} onTool={openWin}
+            onPower={(x: McDevice, pos: { x: number; y: number }) => { powerMenuPosRef.current = pos; setPowerMenuFor(x) }} />
         </div>
       )}
 
@@ -323,101 +199,184 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
         </div>
       )}
 
-      {deskDev && (
-        <div ref={deskWin} class="fixed z-30 rounded-card border border-line bg-black shadow-2xl flex flex-col overflow-hidden"
-          style={{ top: '8vh', left: '12vw', width: '70vw', height: '74vh', resize: 'both', minWidth: '360px', minHeight: '220px', maxWidth: '96vw', maxHeight: '92vh' }}>
-          <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0 select-none" style={{ cursor: 'move' }}
-            onMouseDown={deskDragStart}>
-            <MonitorPlay size={14} class="text-accent-hi" /><span class="font-medium">{deskDev.name}</span>
-            <span class="text-ink-dim text-[12px]">agent remote desktop</span>
-            <button class="ml-auto h-7 px-2 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1 disabled:opacity-40"
-              title="Send Ctrl-Alt-Del to the remote machine"
-              onClick={() => { try { deskM.current && deskM.current.sendcad() } catch { /* tunnel closing */ } }}><Keyboard size={13} /> Ctrl-Alt-Del</button>
-            <button class="h-7 px-2 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1"
-              title="Lock/unlock the remote user's keyboard and mouse"
-              onClick={() => { const m = deskM.current; if (m) { m.SendRemoteInputLock(deskLocked ? 0 : 1) } }}>
-              {deskLocked ? <><LockIcon size={13} /> Input locked</> : <><Unlock size={13} /> Input live</>}</button>
-            {deskDisplays && Object.keys(deskDisplays.list).length > 0 && (
-              <select title="Remote display / session" class="h-7 px-1.5 rounded-md bg-raised border border-line text-[12px]"
-                value={deskDisplays.sel} onFocus={() => { try { deskM.current && deskM.current.GetDisplayNumbers() } catch { } }}
-                onInput={(e: any) => { const m = deskM.current; if (!m) return; const v = +e.target.value
-                  try { m.SetDisplay(v); setDeskDisplays(d => d && { sel: v, list: d.list }) } catch { } }}>
-                {Object.entries(deskDisplays.list).map(([d, label]) => <option key={d} value={d}>{String(label)}</option>)}
-              </select>
-            )}
-            <button class="p-1 rounded hover:bg-hover" title="Close" onClick={() => setDeskDev(null)}><X size={15} /></button>
-          </div>
-          <div class="flex-1 min-h-0 flex items-center justify-center">
-            <canvas id="mc-desktop-canvas" width={1280} height={800} style={{ width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '100%', cursor: 'crosshair' }} tabIndex={0} />
-          </div>
-        </div>
-      )}
-
-      {termDev && (
-        <div class="fixed inset-3 z-30 rounded-card border border-line bg-surface overflow-hidden flex flex-col">
-          <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0">
-            <Terminal size={14} class="text-accent-hi" /><span class="font-medium">{termDev.name}</span>
-            <span class="text-ink-dim text-[12px]">agent terminal</span>
-            <button class="ml-auto p-1 rounded hover:bg-hover" onClick={() => setTermDev(null)}>Close</button>
-          </div>
-          <div ref={termHolder} class="flex-1 min-h-0" />
-        </div>
-      )}
-
-      {filesDev && (
-        <div class="fixed inset-3 z-30 rounded-card border border-line bg-surface overflow-hidden flex flex-col">
-          <div class="h-10 px-3 flex items-center gap-1 border-b border-line bg-raised text-[13px] shrink-0">
-            <Files size={14} class="text-accent-hi mr-1" /><span class="font-medium mr-2">{filesDev.name}</span>
-            <button class="px-1.5 rounded hover:bg-hover" onClick={() => { if (filePath.length > 1) navFiles(filePath.slice(0, -1)) }}>:..</button>
-            {filePath.map((seg, i) => (
-              <span class="flex items-center"><span class="text-ink-dim">/</span>
-                <button class="px-1 rounded hover:bg-hover text-ink-soft" onClick={() => navFiles(filePath.slice(0, i + 1))}>{seg || 'root'}</button></span>
-            ))}
-            {fileBusy && <span class="ml-3 text-accent-hi text-[12px]">{fileBusy}</span>}
-            <button class="ml-auto p-1 rounded hover:bg-hover" onClick={() => setFilesDev(null)}>Close</button>
-          </div>
-          <div class="flex-1 overflow-auto">
-            {!fileList && <div class="p-4 text-ink-dim text-[13px]">Opening file session…</div>}
-            {fileList && fileList.length > 0 && (
-              <table class="w-full text-[13px]">
-                <tbody>
-                  {fileList.map(f => (
-                    <tr class="border-b border-line/50 last:border-0 hover:bg-hover">
-                      <td class="px-3 py-1.5 cursor-pointer" onClick={() => f.d && navFiles([...filePath, f.n])}>
-                        <span class="flex items-center gap-2"><Boxes size={14} class={f.d ? 'text-accent-hi' : 'text-ink-dim'} /><span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
-                      </td>
-                      <td class="px-3 py-1.5 text-right text-ink-dim tabular-nums">{f.s != null ? fmtSize(f.s) : ''}</td>
-                      <td class="px-3 py-1.5 text-right">
-                        {!f.d && <button class="text-ink-soft mr-2 hover:text-ink" onClick={() => downloadFile(f)}>Download</button>}
-                        <button class="text-bad hover:opacity-80" onClick={() => deleteFile(f)}>Delete</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
-      )}
-      {regDev && client && (
-        <RegistryPanel client={client} dev={{ id: regDev.id, name: regDev.name, agentId: regDev.agentId, os: regDev.os }} toast={portal.toast} onClose={() => setRegDev(null)} />
-      )}
-      {svcDev && client && (
-        <ServicesPanel client={client} nodeid={svcDev.id} toast={portal.toast} onClose={() => setSvcDev(null)} />
-      )}
-      {consoleDev && client && (
-        <ConsolePanel client={client} nodeid={consoleDev.id} toast={portal.toast} onClose={() => setConsoleDev(null)} />
-      )}
-      {sessDev && (
-        <SessionsPanel client={client} nodeid={sessDev.id} name={sessDev.name} onClose={() => setSessDev(null)} />
-      )}
-      {amtDev && client && (
-        <AmtPanel client={client} nodeid={amtDev.id} amtflags={amtDev.amtflags} toast={portal.toast} onClose={() => setAmtDev(null)} />
-      )}
-      {swDev && client && (
-        <SoftwarePanel client={client} dev={{ id: swDev.id, name: swDev.name }} toast={portal.toast} onClose={() => setSwDev(null)} />
-      )}
+      {wins.map(w => (
+        <ToolWin key={w.wid} w={w} portal={portal} onClose={() => closeWin(w.wid)} />
+      ))}
     </div>
+  )
+}
+
+function ToolWin({ w, portal, onClose }: { w: Win; portal: Portal; onClose: () => void }) {
+  const { client } = portal
+  switch (w.kind) {
+    case 'desktop': return <DesktopWindow dev={w.dev} wid={w.wid} portal={portal} onClose={onClose} />
+    case 'terminal': return <TerminalWindow dev={w.dev} portal={portal} onClose={onClose} />
+    case 'files': return <FileWindow dev={w.dev} portal={portal} onClose={onClose} />
+    case 'registry': return client && <RegistryPanel client={client} dev={{ id: w.dev.id, name: w.dev.name, agentId: w.dev.agentId, os: w.dev.os }} toast={portal.toast} onClose={onClose} />
+    case 'services': return client && <ServicesPanel client={client} nodeid={w.dev.id} toast={portal.toast} onClose={onClose} />
+    case 'console': return client && <ConsolePanel client={client} nodeid={w.dev.id} toast={portal.toast} onClose={onClose} />
+    case 'software': return client && <SoftwarePanel client={client} dev={{ id: w.dev.id, name: w.dev.name }} toast={portal.toast} onClose={onClose} />
+    case 'sessions': return <SessionsPanel client={client} nodeid={w.dev.id} name={w.dev.name} onClose={onClose} />
+    case 'amt': return client && <AmtPanel client={client} nodeid={w.dev.id} amtflags={w.dev.amtflags} toast={portal.toast} onClose={onClose} />
+    default: return null
+  }
+}
+
+function DesktopWindow(props: { dev: McDevice; wid: number; portal: Portal; onClose: () => void }) {
+  const { client, toast } = props.portal
+  const cid = 'mc-desktop-canvas-' + props.wid
+  const m = useRef<any>(null)
+  const [locked, setLocked] = useState<boolean | null>(null)
+  const [displays, setDisplays] = useState<{ sel: number; list: Record<number, string> } | null>(null)
+
+  useEffect(() => {
+    if (!client) return
+    let stop: (() => void) | null = null
+    let cancelled = false
+    const id = window.setTimeout(() => {
+      openAgentDesktop(client, props.dev.id, cid)
+        .then(r => {
+          if (cancelled) r.stop(); else {
+            stop = r.stop; m.current = r.m
+            r.m.onRemoteInputLockChanged = (_: any, l: boolean) => setLocked(l)
+            r.m.SendRemoteInputLock(2)
+            r.m.onDisplayinfo = (_x: any, list: any, sel: number) => setDisplays({ sel, list })
+            try { r.m.GetDisplayNumbers() } catch { }
+            setTimeout(() => { if (!cancelled) { try { r.m.GetDisplayNumbers() } catch { } } }, 5000)
+          }
+        })
+        .catch(() => toast('Desktop session failed'))
+    }, 150)
+    // NOTE: no Esc-to-close here on purpose — Escape is a heavily used remote key.
+    return () => { cancelled = true; clearTimeout(id); m.current = null; try { stop?.() } catch { /* closed */ } }
+  }, [props.dev.id])
+
+  return (
+    <FloatingWindow name={props.dev.name} tool="agent remote desktop" icon={MonitorPlay} onClose={props.onClose}
+      width="70vw" height="74vh"
+      header={<>
+        <button class="h-7 px-2 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1"
+          title="Send Ctrl-Alt-Del to the remote machine"
+          onClick={() => { try { m.current && m.current.sendcad() } catch { /* tunnel closing */ } }}><Keyboard size={13} /> Ctrl-Alt-Del</button>
+        <button class="h-7 px-2 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1"
+          title="Lock/unlock the remote user's keyboard and mouse"
+          onClick={() => { const mm = m.current; if (mm) mm.SendRemoteInputLock(locked ? 0 : 1) }}>
+          {locked ? <><LockIcon size={13} /> Input locked</> : <><Unlock size={13} /> Input live</>}</button>
+        {displays && Object.keys(displays.list).length > 0 && (
+          <select title="Remote display / session" class="h-7 px-1.5 rounded-md bg-raised border border-line text-[12px]"
+            value={displays.sel} onFocus={() => { try { m.current && m.current.GetDisplayNumbers() } catch { } }}
+            onInput={(e: any) => { const mm = m.current; if (!mm) return; const v = +e.target.value
+              try { mm.SetDisplay(v); setDisplays(d => d && { sel: v, list: d.list }) } catch { } }}>
+            {Object.entries(displays.list).map(([d, label]) => <option key={d} value={d}>{String(label)}</option>)}
+          </select>
+        )}
+      </>}>
+      <div class="flex-1 min-h-0 flex items-center justify-center bg-black">
+        <canvas id={cid} width={1280} height={800} style={{ width: 'auto', height: 'auto', maxWidth: '100%', maxHeight: '100%', cursor: 'crosshair' }} tabIndex={0} />
+      </div>
+    </FloatingWindow>
+  )
+}
+
+function TerminalWindow(props: { dev: McDevice; portal: Portal; onClose: () => void }) {
+  const { client, toast } = props.portal
+  const holder = useRef<HTMLDivElement | null>(null)
+  const handle = useRef<TerminalHandle | null>(null)
+  useEffect(() => {
+    if (!client || !holder.current) return
+    const announce = (nid: string, rurl: string) => client.send({ action: 'msg', type: 'tunnel', nodeid: nid, value: rurl, usage: 1 })
+    handle.current = openAgentTerminal(holder.current, {
+      nodeid: props.dev.id, protocol: protocolForDevice(props.dev.agentId),
+      getAuthCookies: (cb) => {
+        const off = client.on('authcookie', (mm) => { cb(mm.cookie, mm.rcookie); off() })
+        setTimeout(() => off(), 8000)
+        client.send({ action: 'authcookie', nodeid: props.dev.id })
+      }
+    }, announce, (s) => { if (s.startsWith('closed') || s === 'error') toast('Terminal session ended') })
+    return () => { handle.current?.dispose(); handle.current = null }
+  }, [props.dev.id])
+  return (
+    <FloatingWindow name={props.dev.name} tool="agent terminal" icon={Terminal} onClose={props.onClose} width="64vw" height="62vh">
+      <div ref={holder} class="flex-1 min-h-0" />
+    </FloatingWindow>
+  )
+}
+
+function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void }) {
+  const { client, toast } = props.portal
+  const [fileList, setFileList] = useState<FileEntry[] | null>(null)
+  const [filePath, setFilePath] = useState<string[]>([])
+  const [fileBusy, setFileBusy] = useState<string | null>(null)
+  const sess = useRef<any>(null)
+  useEffect(() => {
+    if (!client) return
+    const s = openFileSession(client, props.dev.id)
+    sess.current = s
+    setFileList(null); setFilePath([])
+    s.ready().then(async () => {
+      const r = await s.ls('/')
+      setFileList(r.files || []); setFilePath([''])
+    }).catch(() => toast('File session failed'))
+    return () => { s.close(); sess.current = null }
+  }, [props.dev.id])
+  async function navFiles(path: string[]) {
+    if (!sess.current) return
+    setFileBusy('listing')
+    try {
+      const joined = '/' + path.filter(Boolean).join('/')
+      const r = await sess.current.ls(joined)
+      setFileList(r.files || []); setFilePath(path.length ? path : [''])
+    } catch { toast('Cannot open folder') }
+    setFileBusy(null)
+  }
+  async function downloadFile(f: FileEntry) {
+    if (!sess.current) return
+    const path = '/' + filePath.filter(Boolean).join('/') + '/' + f.n
+    setFileBusy('download ' + f.n)
+    try {
+      const blob = await sess.current.download(path, (got: number, total: number) => { if (total) setFileBusy(`download ${f.n} (${Math.round(got * 100 / total)}%)`) })
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.n; a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+      toast('Downloaded ' + f.n)
+    } catch { toast('Download failed') }
+    setFileBusy(null)
+  }
+  async function deleteFile(f: FileEntry) {
+    if (!sess.current) return
+    try { await sess.current.rm('/' + filePath.filter(Boolean).join('/'), f.n); navFiles(filePath); toast('Deleted ' + f.n) } catch { toast('Delete failed') }
+  }
+  return (
+    <FloatingWindow name={props.dev.name} tool="file transfer" icon={Files} onClose={props.onClose} width="64vw" height="66vh"
+      header={<>
+        <button class="px-1.5 rounded hover:bg-hover" onClick={() => { if (filePath.length > 1) navFiles(filePath.slice(0, -1)) }}>:..</button>
+        {filePath.map((seg, i) => (
+          <span class="flex items-center"><span class="text-ink-dim">/</span>
+            <button class="px-1 rounded hover:bg-hover text-ink-soft" onClick={() => navFiles(filePath.slice(0, i + 1))}>{seg || 'root'}</button></span>
+        ))}
+        {fileBusy && <span class="ml-2 text-accent-hi text-[12px]">{fileBusy}</span>}
+      </>}>
+      <div class="flex-1 overflow-auto">
+        {!fileList && <div class="p-4 text-ink-dim text-[13px]">Opening file session…</div>}
+        {fileList && fileList.length > 0 && (
+          <table class="w-full text-[13px]">
+            <tbody>
+              {fileList.map(f => (
+                <tr class="border-b border-line/50 last:border-0 hover:bg-hover">
+                  <td class="px-3 py-1.5 cursor-pointer" onClick={() => f.d && navFiles([...filePath, f.n])}>
+                    <span class="flex items-center gap-2"><Boxes size={14} class={f.d ? 'text-accent-hi' : 'text-ink-dim'} /><span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
+                  </td>
+                  <td class="px-3 py-1.5 text-right text-ink-dim tabular-nums">{f.s != null ? fmtSize(f.s) : ''}</td>
+                  <td class="px-3 py-1.5 text-right">
+                    {!f.d && <button class="text-ink-soft mr-2 hover:text-ink" onClick={() => downloadFile(f)}>Download</button>}
+                    <button class="text-bad hover:opacity-80" onClick={() => deleteFile(f)}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </FloatingWindow>
   )
 }
 
@@ -428,14 +387,17 @@ function PowerItem(props: { label: string; icon: any; danger?: boolean; onClick:
 
 function fmtTime(t?: number) { return t ? new Date(t).toLocaleString() : '—' }
 
-function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void; groups?: { id: string; name: string }[]; selfId?: string }) {
+function DetailPane(props: {
+  dev: McDevice; detail?: any; client: McClient; toast: (s: string) => void; groups?: { id: string; name: string }[]; selfId?: string
+  onTool: (kind: string, dev: McDevice) => void
+  onPower: (dev: McDevice, pos: { x: number; y: number }) => void
+}) {
   const { dev, detail, client, toast } = props
   const [tl, setTl] = useState<number[] | null>(null)
   useEffect(() => {
     setTl(null)
     const off = client.on('powertimeline', (m: any) => {
       if (m.nodeid === dev.id && Array.isArray(m.timeline)) {
-        // [startPwr, startTimeUTC_s, pwr, [dsec,pwr]...] -> 96 x 15min buckets over last 24h
         const start = m.timeline[1] ?? 0
         let t = start, cur = m.timeline[2] ?? 0
         const buckets = new Array(96).fill(0)
@@ -492,16 +454,12 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
     let acked = false
     const off = client.on('setDeviceEvent', (m: any) => { if (m.responseid === 'spa-ev') { acked = true; toast(m.result === 'ok' ? 'Event logged' : 'Event failed: ' + (m.result ?? '')); off() } })
     client.send({ action: 'setDeviceEvent', nodeid: dev.id, msg: encodeURIComponent(mEvent), responseid: 'spa-ev' })
-    // Optimistic: the event broadcast (which the Events view reconciles) is the real proof of success;
-    // the direct ack listener above overrides it if the server responds with a failure.
     setTimeout(() => { if (!acked) toast('Event logged'); off() }, 1500)
     setMEvent('')
   }
   function requestChat() {
     if (!client) return
-    client.send({ action: 'meshmessenger', nodeid: dev.id }) // opens chat page on the device
-    // Server splits the id on RAW slashes (legacy encodeURIComponentEx keeps them):
-    // meshmessenger/<nodeid(3 segs)>/<userid(3 segs)> = 7 parts
+    client.send({ action: 'meshmessenger', nodeid: dev.id })
     const u = '/messenger?id=meshmessenger/' + (dev.id || '') + '/' + (props.selfId || '') + '&title=' + encodeURIComponent(dev.name)
     try { window.open(u, 'meshmessenger:' + dev.id, 'width=560,height=620') } catch { toast('Popup blocked — allow popups to chat') }
   }
@@ -512,7 +470,7 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
   }
   const [gName, setGName] = useState('')
   const [gMins, setGMins] = useState(60)
-  const [gProto, setGProto] = useState<number>(2) // 1 terminal, 2 desktop, 4 files
+  const [gProto, setGProto] = useState<number>(2)
   function toggleProto(bit: number) { setGProto(p => (p & bit) ? p & ~bit : p | bit) }
   useEffect(() => {
     if (!client) return
@@ -535,7 +493,6 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
     setTimeout(() => off(), 8000)
   }
   function deleteShare(publicid: string) {
-    // removeDeviceShare acks on several paths (some without echoing responseid) — accept any of them + deviceShareUpdate as confirmation.
     let done = false
     const done2 = (m: any) => {
       if (done) return
@@ -579,7 +536,7 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
   const [mStyle, setMStyle] = useState<'toast' | 'messagebox'>('toast')
   function sendMsg() {
     if (!mText.trim()) return
-    let offToast: () => void = () => {}; let offMsg: () => void = () => {}
+    let offToast: () => void = () => { }; let offMsg: () => void = () => { }
     const done = (res: any) => { toast(/ok/i.test(String(res ?? 'ok')) ? 'Message delivered to ' + dev.name : 'Message: ' + res); offToast(); offMsg() }
     offToast = client.on('toast', (m: any) => { if (m.responseid === 'spa-msg') done(m.result) })
     offMsg = client.on('msg', (m: any) => { if (m.responseid === 'spa-msg') done(m.result) })
@@ -590,6 +547,18 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
   }
   const ids = detail?.sys?.hardware?.identifiers
   const net = detail?.net
+  const win = isWindows(dev)
+  const tools: [string, string, any, boolean][] = [
+    ['desktop', 'Desktop', MonitorPlay, dev.online],
+    ['terminal', 'Terminal', Terminal, dev.online],
+    ['files', 'Files', Files, dev.online],
+    ['registry', 'Registry', Network, dev.online && win],
+    ['software', 'Software', Package, dev.online && win],
+    ['services', 'Services', Settings2, dev.online && win],
+    ['console', 'Agent console', SquareTerminal, dev.online],
+    ['sessions', 'User sessions', Users, dev.online && win],
+    ['amt', 'Intel AMT', Cpu, dev.amt === 2],
+  ]
   return (
     <div class="grid gap-3 text-[13px]">
       <div class="flex items-center gap-2">
@@ -603,6 +572,18 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
           {tl.map((p, i) => <div key={i} class="flex-1" style={{ background: p === 1 ? 'var(--color-ok, #3fb950)' : (p >= 2 && p <= 5) ? '#d29922' : p === 7 ? 'var(--color-ok, #3fb950)' : 'rgba(128,128,128,.25)' }} />)}
         </div>
       )}
+      <div class="flex flex-wrap gap-1.5">
+        {tools.filter(([, , , show]) => show).map(([kind, label, Icon]) => (
+          <button key={kind} onClick={() => props.onTool(kind, dev)}
+            class="h-7 px-2.5 rounded-md border border-line hover:border-accent hover:bg-hover text-[12px] flex items-center gap-1.5">
+            <Icon size={13} class="text-accent-hi" /> {label}
+          </button>
+        ))}
+        <button onClick={(e: any) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); props.onPower(dev, { x: Math.min(r.left, window.innerWidth - 200), y: r.bottom + 6 }) }}
+          class="h-7 px-2.5 rounded-md border border-line hover:border-accent hover:bg-hover text-[12px] flex items-center gap-1.5" title="Power actions">
+          <Power size={13} class="text-warn" /> Power <ChevronRight size={11} class="rotate-90" />
+        </button>
+      </div>
       {editing && (
         <div class="grid gap-2 rounded-md border border-line bg-raised/40 p-3">
           <input class="h-8 px-2 rounded-md bg-raised border border-line text-[13px]" value={eName} onInput={(e) => setEName((e.target as HTMLInputElement).value)} placeholder="Name" />
@@ -693,9 +674,7 @@ function DetailPane(props: { dev: McDevice; detail?: any; client: McClient; toas
         <button title="Remove this device from the server"
           onClick={() => { if (window.confirm('Delete device ' + dev.name + ' from MeshCentral? An online agent will re-register.')) delDevice() }}
           class="h-7 px-2.5 rounded-md border border-bad/50 text-[12px] text-bad hover:bg-bad/10"><Trash2 size={12} class="inline -mt-px" /> Delete device</button>
-      </div>
-      <div class="flex gap-2">
-        <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
+        <button class="ml-auto h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
           disabled={!dev.online || busy} onClick={loadProcs}>{busy ? 'Loading…' : 'Processes'}</button>
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px]"
           disabled={!dev.online} onClick={() => setMsgBox(true)}>Send message…</button>
@@ -757,16 +736,12 @@ function SessionsPanel({ client, nodeid, name, onClose }: { client: any; nodeid:
       }
     })
     client.send({ action: 'msg', type: 'userSessions', nodeid })
-    const t = setTimeout(() => { setRows(r => r ?? []) }, 8000) // empty = treat as no answer/no sessions
+    const t = setTimeout(() => { setRows(r => r ?? []) }, 8000)
     return () => { off(); clearTimeout(t) }
   }, [nodeid])
   return (
-    <div class="fixed inset-0 z-50 bg-black/60 flex items-center justify-center" onClick={onClose}>
-      <div class="w-[540px] max-w-[92vw] rounded-lg border border-line bg-surface p-4" onClick={(e: any) => e.stopPropagation()}>
-        <div class="flex items-center mb-3">
-          <span class="text-[14px] font-semibold">Active user sessions — {name}</span>
-          <button class="ml-auto p-1 text-ink-dim hover:text-ink" onClick={onClose}><X size={16} /></button>
-        </div>
+    <FloatingWindow name={name} tool="user sessions" icon={Users} onClose={onClose} width="34rem" height="50vh">
+      <div class="flex-1 overflow-auto p-3">
         {rows === null ? <div class="text-[13px] text-ink-dim py-4">Querying agent…</div> : (
           <table class="w-full text-[12px]">
             <thead><tr class="text-left text-ink-dim border-b border-line">
@@ -784,6 +759,6 @@ function SessionsPanel({ client, nodeid, name, onClose }: { client: any; nodeid:
           </table>
         )}
       </div>
-    </div>
+    </FloatingWindow>
   )
 }

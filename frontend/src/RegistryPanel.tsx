@@ -2,7 +2,8 @@
 // right values table (double-click inline edit -> setvalue). Wire via registry.ts (p=4 tunnel).
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Network, ChevronRight, ChevronDown, FolderOpen, X, RefreshCw } from 'lucide-preact'
+import { Network, ChevronRight, ChevronDown, FolderOpen, RefreshCw } from 'lucide-preact'
+import { FloatingWindow } from './FloatingWindow'
 import type { McClient } from './mcclient'
 import { openRegistrySession, type RegValue, type RegItem } from './registry'
 
@@ -137,9 +138,8 @@ export function RegistryPanel(props: { client: McClient; dev: { id: string; name
 
   const isWin = dev.agentId === 1 || /windows/i.test(dev.os ?? '')
   return (
-    <div class="fixed inset-3 z-30 rounded-card border border-line bg-surface overflow-hidden flex flex-col">
-      <div class="h-10 px-3 flex items-center gap-1 border-b border-line bg-raised text-[13px] shrink-0">
-        <Network size={14} class="text-accent-hi mr-1" /><span class="font-medium mr-2">{dev.name}</span>
+    <FloatingWindow name={dev.name} tool="registry" icon={Network} onClose={onClose} width="72vw" height="78vh"
+      header={<>
         {sel && (
           <span class="flex items-center gap-0.5 text-[12px] min-w-0 overflow-hidden">
             <button class="px-1 rounded hover:bg-hover text-ink-soft shrink-0" onClick={() => selectKey(sel.hive, '')}>{sel.hive}</button>
@@ -150,9 +150,8 @@ export function RegistryPanel(props: { client: McClient; dev: { id: string; name
           </span>
         )}
         {busy && <span class="ml-3 text-accent-hi text-[12px] shrink-0">{busy}</span>}
-        <button class="ml-auto p-1 rounded hover:bg-hover shrink-0" title="Refresh" onClick={() => sel && selectKey(sel.hive, sel.path)}><RefreshCw size={14} /></button>
-        <button class="p-1 rounded hover:bg-hover shrink-0" onClick={onClose}><X size={15} /></button>
-      </div>
+        <button class="ml-2 p-1 rounded hover:bg-hover shrink-0" title="Refresh" onClick={() => sel && selectKey(sel.hive, sel.path)}><RefreshCw size={14} /></button>
+      </>}>
       {!isWin && <div class="px-3 py-1 text-[11px] text-warn border-b border-line bg-raised">Registry is only supported on Windows agents — the agent will reject other platforms.</div>}
       <div class="flex-1 min-h-0 flex">
         <div class="w-80 shrink-0 overflow-auto border-r border-line py-1 group/tree">
@@ -228,6 +227,6 @@ export function RegistryPanel(props: { client: McClient; dev: { id: string; name
           <button onClick={() => setConfirmDel(null)} class="h-7 px-2.5 rounded-md border border-line hover:bg-hover text-[12px]">Cancel</button>
         </div>
       )}
-    </div>
+    </FloatingWindow>
   )
 }
