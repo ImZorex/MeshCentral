@@ -897,37 +897,38 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
         } else {
             // Regular login
-            var user = obj.users['user/' + domain.id + '/' + name.toLowerCase()];
-            // Query the db for the given username
-            if (!user) { fn(new Error('cannot find user')); return; }
-            // Apply the same algorithm to the POSTed password, applying the hash against the pass / salt, if there is a match we found the user
-            if (user.hash == null) {
-                fn(new Error('invalid password'));
-            } else {
-                if (user.passtype != null) {
-                    // IIS default clear or weak password hashing (SHA-1)
-                    require('./pass').iishash(user.passtype, pass, user.salt, function (err, hash) {
-                        if (err) return fn(err);
-                        if (hash == user.hash) {
-                            // Update the password to the stronger format.
-                            require('./pass').hash(pass, function (err, hash) { if (err) throw err; user.hash = hash; delete user.salt; delete user.passtype; obj.db.SetUser(user); });
-                            if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { fn('locked'); return; }
-                            return fn(null, user._id);
-                        }
-                        fn(new Error('invalid password'), null, user.passhint);
-                    });
+            // Query the db for the given username (obj.users cache entries are CloneSafeUser copies and may lack .hash)
+            obj.db.Get('user/' + domain.id + '/' + name.toLowerCase(), function (err2, docs2) {
+                var user = (err2 == null && docs2 != null && docs2.length === 1) ? docs2[0] : null;
+                if (!user) { fn(new Error('cannot find user')); return; }
+                if (user.hash == null) {
+                    fn(new Error('invalid password'));
                 } else {
-                    // scrypt password hashing (salted + peppered, see pass.js)
-                    require('./pass').verify(pass, user.hash, function (err, hashOk) {
-                        if (err) return fn(err);
-                        if (hashOk === true) {
-                            if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { fn('locked'); return; }
-                            return fn(null, user._id);
-                        }
-                        fn(new Error('invalid password'), null, user.passhint);
-                    });
+                    if (user.passtype != null) {
+                        // IIS default clear or weak password hashing (SHA-1)
+                        require('./pass').iishash(user.passtype, pass, user.salt, function (err3, hash3) {
+                            if (err3) return fn(err3);
+                            if (hash3 == user.hash) {
+                                // Update the password to the stronger format.
+                                require('./pass').hash(pass, function (err4, hash4) { if (err4) throw err4; user.hash = hash4; delete user.passtype; obj.db.SetUser(user); });
+                                if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { fn('locked'); return; }
+                                return fn(null, user._id);
+                            }
+                            fn(new Error('invalid password'), null, user.passhint);
+                        });
+                    } else {
+                        // scrypt password hashing (salted + peppered, see pass.js)
+                        require('./pass').verify(pass, user.hash, function (err5, hashOk) {
+                            if (err5) return fn(err5);
+                            if (hashOk === true) {
+                                if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { fn('locked'); return; }
+                                return fn(null, user._id);
+                            }
+                            fn(new Error('invalid password'), null, user.passhint);
+                        });
+                    }
                 }
-            }
+            });
         }
     };
 
