@@ -28,8 +28,8 @@ const LBL = 'grid gap-1 text-[12px] text-ink-dim'
 export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[]; refresh: () => void }) {
   const { client } = props.portal
   const su = useSort(props.users, { name: (u: McUser) => u.name, email: (u: McUser) => u.email || '' }, 'name')
-  const [add, setAdd] = useState<{ open: boolean; u: string; p: string; name: string; email: string; role: RoleId; groups: Record<string, boolean> }>(
-    { open: false, u: '', p: '', name: '', email: '', role: 'viewer', groups: {} })
+  const [add, setAdd] = useState<{ open: boolean; u: string; p: string; p2: string; name: string; email: string; role: RoleId; groups: Record<string, boolean> }>(
+    { open: false, u: '', p: '', p2: '', name: '', email: '', role: 'viewer', groups: {} })
   const [addAttempt, setAddAttempt] = useState(false)
 
   // Destructive-action gate: server-verifies the acting admin's password before firing.
@@ -61,7 +61,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
   function create() {
     if (!client) return
     setAddAttempt(true)
-    if (!add.u.trim() || !add.p || !add.name.trim() || !add.email.includes('@')) return
+    if (!add.u.trim() || !add.p || !add.name.trim() || !add.email.includes('@') || add.p !== add.p2) return
     const preset = ROLES[add.role]
     const meshids = Object.keys(add.groups).filter(k => add.groups[k])
     const uname = 'user//' + add.u.trim().toLowerCase()
@@ -86,7 +86,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
       siteadmin: preset.siteadmin, responseid: 'spa',
     })
     setTimeout(() => off(), 10000)
-    setAdd({ open: false, u: '', p: '', name: '', email: '', role: 'viewer', groups: {} }); setAddAttempt(false)
+    setAdd({ open: false, u: '', p: '', p2: '', name: '', email: '', role: 'viewer', groups: {} }); setAddAttempt(false)
   }
 
   function saveEdit() {
@@ -148,7 +148,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
     setTimeout(() => off(), 8000)
   }
 
-  const addValid = add.u.trim() && add.p && add.name.trim() && add.email.includes('@')
+  const addValid = add.u.trim() && add.p && add.p === add.p2 && add.name.trim() && add.email.includes('@')
   const fld = INP
   const lbl = LBL
 
@@ -173,17 +173,21 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
               <input class={fld} value={add.email} onInput={(e) => setAdd({ ...add, email: (e.target as HTMLInputElement).value })} placeholder="you@example.com" />
               {addAttempt && !add.email.includes('@') && <span class="text-[11px] text-bad">A valid email is required</span>}
             </label>
-            <label class={lbl}>Password <span class="text-bad">*</span>
-              <input type="password" autocomplete="new-password" class={fld} value={add.p} onInput={(e) => setAdd({ ...add, p: (e.target as HTMLInputElement).value })} />
-            </label>
             <label class={lbl}>Role
               <select class={fld} value={add.role} onChange={(e) => setAdd({ ...add, role: (e.target as HTMLSelectElement).value as RoleId })}>
                 {ROLE_ORDER.map(r => <option value={r}>{ROLES[r].label} — {ROLES[r].blurb}</option>)}
               </select>
             </label>
+            <label class={lbl}>Password <span class="text-bad">*</span>
+              <input type="password" autocomplete="new-password" class={fld} value={add.p} onInput={(e) => setAdd({ ...add, p: (e.target as HTMLInputElement).value })} />
+            </label>
+            <label class={lbl}>Confirm password <span class="text-bad">*</span>
+              <input type="password" autocomplete="new-password" class={fld} value={add.p2} onInput={(e) => setAdd({ ...add, p2: (e.target as HTMLInputElement).value })} />
+              {addAttempt && add.p !== add.p2 && <span class="text-[11px] text-bad">Passwords do not match</span>}
+            </label>
             <GroupPicker groups={props.groups} sel={add.groups} set={(g: Record<string, boolean>) => setAdd({ ...add, groups: g })} />
           </div>
-          {addAttempt && !addValid && <div class="text-[12px] text-bad">Username, display name, a valid email and password are all required.</div>}
+          {addAttempt && !addValid && <div class="text-[12px] text-bad">Username, display name, a valid email and matching passwords are all required.</div>}
           <div class="flex justify-end gap-2">
             <button onClick={() => { setAdd({ ...add, open: false }); setAddAttempt(false) }} class="h-[var(--input-h)] px-3 rounded-md border border-line text-[13px] hover:bg-hover">Cancel</button>
             <button onClick={create} class="h-[var(--input-h)] px-4 rounded-md bg-accent hover:bg-accent-hi text-white text-[13px] font-medium">Create</button>

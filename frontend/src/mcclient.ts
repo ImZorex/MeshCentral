@@ -16,7 +16,9 @@ export interface McDevice {
   agentId: number
   amt?: number // node.intelamt.state: 1=pre-provisioning, 2=activated (CCM bit in intelamt.flags)
   amtflags?: number // node.intelamt.flags: bit 2 = CCM active, bit 4 = ACM active
-  consent?: number // per-node user-consent bitmask; server ORs group/domain policy at session start
+  consent?: number // per-node user-consent bitmask; server ORs group/
+  connBits?: number // node.conn bitmask: 1=agent ws, 2=CIRA, 4=AMT routable
+  raw?: any // original node doc for the Columns picker (wsc, users, IPs…)domain policy at session start
 }
 
 export interface McServerInfo { name?: string; port?: number; mpsport?: number }
@@ -145,6 +147,8 @@ export function normalizeDevices(nodesByMesh: Record<string, any[]>, meshes: any
         agentId: n.agent?.id ?? -1,
         amt: n.intelamt?.state ?? 0,
         amtflags: n.intelamt?.flags ?? 0,
+        connBits: n.conn ?? 0,
+        raw: n,
         consent: typeof n.consent === 'number' ? n.consent : undefined,
       })
     }

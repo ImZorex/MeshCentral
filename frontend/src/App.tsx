@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
-  Moon, Sun, Rows3, Rows4, Plug, Unplug, LogIn, RefreshCw,
+  Moon, Sun, Rows3, Rows4, Plug, Unplug, RefreshCw,
 } from 'lucide-preact'
 import BrandMark from './BrandMark'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
@@ -128,9 +128,10 @@ export function App() {
       {/* Sidebar */}
       {connected && (
         <nav class="md:w-52 md:shrink-0 border-b md:border-b-0 md:border-r border-line bg-surface md:min-h-screen flex md:flex-col md:items-stretch items-center gap-1 px-3 py-2 md:py-4 overflow-x-auto">
-          <div class="hidden md:flex flex-col gap-0.5 font-semibold text-[14px] px-2 pb-4">
-            <span class="flex items-center gap-2"><BrandMark size={20} class="text-accent-hi" /> MeshCentral <span class="text-accent-hi font-semibold">Next</span></span>
-            {serverName && <span class="text-[10px] font-normal text-ink-dim leading-tight pl-6">{serverName}</span>}
+          <div class="hidden md:flex flex-col items-center gap-1 font-semibold text-[15px] px-2 pb-4">
+            <BrandMark size={60} class="text-accent-hi" />
+            <span>Mesh<span class="text-accent-hi font-semibold">Central Next</span></span>
+            {serverName && <span class="text-[10px] font-normal text-ink-dim leading-tight text-center">{serverName}</span>}
           </div>
           {NAV.map(n => (
             <a key={n.path} href={'#' + n.path}
@@ -144,7 +145,7 @@ export function App() {
 
       <div class="flex-1 min-w-0">
         <header class="h-14 border-b border-line bg-surface flex items-center gap-3 px-4 sticky top-0 z-10">
-          <span class="font-semibold text-[15px] md:hidden flex items-center gap-2"><BrandMark size={20} class="text-accent-hi" /> MeshCentral <span class="text-accent-hi font-semibold">Next</span></span>
+          <span class="font-semibold text-[15px] md:hidden flex items-center gap-2"><BrandMark size={28} class="text-accent-hi" /><span>Mesh<span class="text-accent-hi font-semibold">Central Next</span></span></span>
           <span class="hidden md:block text-[15px] font-medium">{(()=>{ const n = NAV.find(v => route.startsWith(v.path)); return n ? n.label : 'MeshCentral Next' })()}</span>
           <div class="ml-auto flex items-center gap-1.5 text-ink-dim">
           {connected && (() => { const self = users.find(u => u.id === selfIdRef.current); const disp = self?.name ?? (selfIdRef.current ?? '').split('/').pop() ?? ''
@@ -166,12 +167,9 @@ export function App() {
 
         {!connected && !booting && (
           <div class="max-w-sm mx-auto mt-24 p-6 rounded-card border border-line bg-surface grid gap-3">
-            <div class="flex items-center gap-2.5">
-              <BrandMark size={26} class="text-accent-hi shrink-0" />
-              <div class="leading-tight">
-                <div class="text-[15px] font-semibold">MeshCentral <span class="text-accent-hi">Next</span></div>
-                <div class="text-[12px] text-ink-dim flex items-center gap-1"><LogIn size={12} /> Sign in</div>
-              </div>
+            <div class="flex items-center gap-2.5 justify-center">
+              <BrandMark size={30} class="text-accent-hi shrink-0" />
+              <div class="text-[15px] font-semibold">Mesh<span class="text-accent-hi">Central Next</span></div>
             </div>
             <LoginForm onLogin={doLogin} />
           </div>

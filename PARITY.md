@@ -63,6 +63,8 @@ Legend: ✅ ported & verified · 🟡 ported, limited verification · ⛔ not po
 | UI restructure (this batch) | FloatingWindow chrome, multi-instance windows | ✅ device actions moved to pane; terminal+files+desktop+console concurrent windows E2E |
 | Group Actions (bulk: power/move/tags/notify/delete/uninstall/CSV) | nodeids[] arrays on proven verbs | ✅ live (toast frame w/ 1-dev selection; bar + select-all E2E) |
 | Step-up password confirm (destructive user ops) | NEW server verb verifypassword (read-only checkUserPassword) | ✅ live both directions (wrong pw keeps session) |
+| Device View Columns picker | legacy deviceViewSettings + `lastconnects` verb | ✅ 19 cols, localStorage persist, live cells E2E (LAN/LastSeen/Users verified) |
+| Confirm-password fields | client-side match gate | ✅ create-user + change-password, mismatch blocks (E2E) |
 | TOTP self-enrollment (profile page) | otpauth-request/setup/clear | 🟡 ported + honest timeout toast; server gates on dotted cert CN (lab cert is 'un-configured') |
 | CIRA setup.bin wizard | amtsetupbin (file = base64 reply) | ✅ live (1402-byte reply, download wired) |
 | Wired AMT scan | scanamtdevice → results in wrapped {action:'event'} | ✅ live (RMCP range scan + toast) |
