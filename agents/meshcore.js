@@ -1494,8 +1494,7 @@ function handleServerCommand(data) {
                     case 'messagebox': {
                         // Display a message box
                         if ((typeof data.rights != 'number') || ((data.rights != MESHRIGHT_ADMIN) && ((data.rights & MESHRIGHT_CHATNOTIFY) == 0))) break;
-                        if (data.title == 'MeshCentral') { var dn = ((data.realname != null && data.realname != '') ? data.realname : ((data.username != null && data.username != '') ? data.username : null)); data.title = 'MeshCentral Next' + (dn != null ? (' - ' + dn) : ''); }
-                            if (data.title && data.msg) {
+                        if (data.title && data.msg) {
                             MeshServerLogEx(18, [data.title, data.msg], "Displaying message box, title=" + data.title + ", message=" + data.msg, data);
                             if (process.platform == 'win32') {
                                 var dlgdone = false;
