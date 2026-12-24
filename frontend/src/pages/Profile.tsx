@@ -11,6 +11,7 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
   const [loaded, setLoaded] = useState(false)
   const [oldpw, setOldpw] = useState('')
   const [newpw, setNewpw] = useState('')
+  const [newpw2, setNewpw2] = useState('')
   const [otp, setOtp] = useState<{ state: 'off' | 'setup' | 'on'; secret?: string; url?: string; code?: string }>({ state: 'off' })
 
   useEffect(() => {
@@ -28,7 +29,9 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
 
   function changePassword() {
     if (!client || !oldpw || newpw.length < 6) return
+    if (newpw !== newpw2) { toast('Passwords do not match'); return }
     const off = client.on('changepassword', (m: any) => {
+      if (m.result === 'ok' || m.ok === true) { setOldpw(''); setNewpw(''); setNewpw2('') }
       toast(m.result === 'ok' || m.ok === true ? 'Password changed' : 'Password change failed: ' + (m.err ?? m.result ?? ''))
       off()
     })
@@ -87,15 +90,19 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
       <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] grid gap-3">
         <div class="flex items-center gap-2 font-semibold text-[14px]"><KeyRound size={16} class="text-accent-hi" /> Password</div>
         <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-          <label class="grid gap-1 text-[12px] text-ink-dim">Current password <span class="text-bad">*</span>
+          <label class="grid gap-1 text-[12px] text-ink-dim col-span-2">Current password <span class="text-bad">*</span>
             <input type="password" autocomplete="current-password" class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink" value={oldpw} onInput={(e) => setOldpw((e.target as HTMLInputElement).value)} />
           </label>
           <label class="grid gap-1 text-[12px] text-ink-dim">New password <span class="text-bad">*</span>
             <input type="password" autocomplete="new-password" class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink" value={newpw} onInput={(e) => setNewpw((e.target as HTMLInputElement).value)} />
           </label>
+          <label class="grid gap-1 text-[12px] text-ink-dim">Confirm new password <span class="text-bad">*</span>
+            <input type="password" autocomplete="new-password" class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink" value={newpw2} onInput={(e) => setNewpw2((e.target as HTMLInputElement).value)} />
+          </label>
         </div>
-        <div class="flex justify-end">
-          <button disabled={!oldpw || newpw.length < 6} onClick={changePassword}
+        <div class="flex items-center justify-end gap-3 text-[12px]">
+          {newpw2 !== newpw && <span class="text-bad">Passwords do not match</span>}
+          <button disabled={!oldpw || newpw.length < 6 || newpw !== newpw2} onClick={changePassword}
             class="h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[13px] font-medium">Change password</button>
         </div>
       </div>

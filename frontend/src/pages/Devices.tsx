@@ -1,7 +1,8 @@
+import { Fragment } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
   Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, SquareTerminal, Cpu, Users, MessageSquare,
+  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare,
 } from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
@@ -32,6 +33,35 @@ const isWindows = (d: McDevice) => /windows/i.test(d.os ?? '') || d.agentId === 
 interface Win { wid: number; kind: string; dev: McDevice }
 let widSeq = 0
 
+
+// ---- Device View Columns (port of legacy deviceViewSettings.devsCols) ----
+const AGENTS = ["Unknown", "Windows 32bit console", "Windows 64bit console", "Windows 32bit service", "Windows 64bit service", "Linux 32bit", "Linux 64bit", "MIPS", "XENx86", "Android", "Linux ARM", "macOS x86-32bit", "Android x86", "PogoPlug ARM", "Android", "Linux Poky x86-32bit", "macOS x86-64bit", "ChromeOS", "Linux Poky x86-64bit", "Linux NoKVM x86-32bit", "Linux NoKVM x86-64bit", "Windows MinCore console", "Windows MinCore service", "NodeJS", "ARM-Linaro", "ARMv6l / ARMv7l", "ARMv8 64bit", "ARMv6l / ARMv7l / NoKVM", "MIPS24KC (OpenWRT)", "Apple Silicon", "FreeBSD x86-64", "Unknown", "Linux ARM 64 bit", "Alpine Linux x86 64 Bit (MUSL)", "Assistant (Windows)", "Armada370 - ARM32/HF (libc/2.26)", "OpenWRT x86-64", "OpenBSD x86-64", "Unknown", "Unknown", "MIPSEL24KC (OpenWRT)", "ARMADA/CORTEX-A53/MUSL (OpenWRT)", "Windows ARM 64bit console", "Windows ARM 64bit service", "ARMVIRT32 (OpenWRT)", "RISC-V 64bit", "Apple iOS"]
+const AGENTS_NO = ['', '', '', '', 'Windows', '', 'Linux', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'Apple']
+export interface ColDef { k: string; label: string; sortable?: boolean }
+const COLDEFS: ColDef[] = [
+  { k: 'group', label: 'Group', sortable: true },
+  { k: 'os', label: 'OS', sortable: true },
+  { k: 'ip', label: 'Address', sortable: true },
+  { k: 'wan', label: 'WAN IP' },
+  { k: 'lan', label: 'LAN IP' },
+  { k: 'user', label: 'Logged In Users' },
+  { k: 'conn', label: 'Connectivity' },
+  { k: 'lastseen', label: 'Last Seen' },
+  { k: 'amtstate', label: 'Intel AMT' },
+  { k: 'agtype', label: 'Agent Type', sortable: true },
+  { k: 'agver', label: 'Agent Version' },
+  { k: 'desc', label: 'Description', sortable: true },
+  { k: 'tags', label: 'Tags', sortable: true },
+  { k: 'av', label: 'Windows AV' },
+  { k: 'wu', label: 'Windows Update' },
+  { k: 'fw', label: 'Windows Firewall' },
+  { k: 'bootup', label: 'Last Boot Up Time' },
+  { k: 'idle', label: 'Idle Time' },
+  { k: 'amthost', label: 'AMT Host' },
+]
+const COLS_DEFAULT = ['group', 'os', 'ip', 'user', 'conn', 'lastseen']
+const DEVLS_KEY = '_spaDeviceViewCols'
+
 export function DevicesPage(props: { portal: Portal; groups?: { id: string; name: string }[] }) {
   const { portal } = props
   const { client, devices } = portal
@@ -52,9 +82,70 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   function closeWin(wid: number) { setWins(ws => ws.filter(w => w.wid !== wid)) }
 
   const filtered = useMemo(() =>
-    devices.filter(d => !q || (d.name + d.group + d.os + d.ip).toLowerCase().includes(q.toLowerCase())), [q, devices])
-  const su = useSort(filtered, { name: (d: McDevice) => d.name, group: (d: McDevice) => d.group, os: (d: McDevice) => d.os, ip: (d: McDevice) => d.ip }, 'name')
+    devices.filter(d => !q || (d.name + d.group + d.os + d.ip + (d.tags || '') + (d.desc || '')).toLowerCase().includes(q.toLowerCase())), [q, devices])
+  const su = useSort(filtered, { name: (d: McDevice) => d.name, group: (d: McDevice) => d.group, os: (d: McDevice) => d.os, ip: (d: McDevice) => d.ip, tags: (d: McDevice) => d.tags ?? '', desc: (d: McDevice) => d.desc ?? '' }, 'name')
   const rows = su.sorted
+  const [devCols, setDevCols] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem(DEVLS_KEY) || 'null'); return Array.isArray(v) ? v : COLS_DEFAULT } catch { return COLS_DEFAULT } })
+  const [colMenu, setColMenu] = useState(false)
+  const [lastcon, setLastcon] = useState<Record<string, number>>({})
+  const lastconAsked = useRef(false)
+  useEffect(() => {
+    if (!client || !devCols.includes('lastseen') || lastconAsked.current) return
+    lastconAsked.current = true
+    const off = client.on('lastconnects', (m: any) => { if (m && m.lastconnects) setLastcon(m.lastconnects) })
+    client.send({ action: 'lastconnects' })
+    setTimeout(() => { off() }, 10000)
+  })
+  function colsToggle(k: string) {
+    setDevCols(cs => { const n = cs.includes(k) ? cs.filter(x => x !== k) : [...cs, k]
+      localStorage.setItem(DEVLS_KEY, JSON.stringify(n)); return n })
+  }
+  const visibleCols = () => COLDEFS.filter(c => devCols.includes(c.k))
+  function secStr(x: number) { const m = Math.floor(x / 60); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm' }
+  function wscCell(v: string | undefined) {
+    if (v == null) return <span class="text-ink-dim">—</span>
+    return v === 'OK' ? <span class="text-ok">OK</span> : <span class="text-bad">{v}</span>
+  }
+  function connCell(r: any) {
+    const bits = r.conn ?? 0; const st: any[] = []
+    if (bits & 1) st.push(r.porttype === 'PDU' ? 'Switch' : r.porttype === 'KVM' ? 'IP-KVM' : 'Agent')
+    if (bits & 2) st.push('CIRA'); else if (bits & 4) st.push('AMT')
+    return st.length ? <span class="text-ink">{st.join(' + ')}</span> : <span class="text-ink-dim">—</span>
+  }
+  function colCell(d: McDevice, k: string) {
+    const r = d.raw ?? {}
+    switch (k) {
+      case 'group': return <td class="px-3 text-ink-dim">{d.group}</td>
+      case 'os': return <td class="px-3 text-ink-dim">{d.os}</td>
+      case 'ip': return <td class="px-3 text-ink-dim font-mono text-[12px]">{d.ip}</td>
+      case 'wan': return <td class="px-3 text-ink-dim font-mono text-[12px]">{r.wanIP || ((r.mtype === 1 || r.mtype === 3) ? r.host : '') || '—'}</td>
+      case 'lan': return <td class="px-3 text-ink-dim font-mono text-[12px]">{r.defaultRouteIp || r.defaultRouteIp6 || '—'}</td>
+      case 'user': {
+        const us: string[] = Array.isArray(r.users) ? r.users : []
+        if (!us.length) return <td class="px-3 text-ink-dim">—</td>
+        if (us.length > 1) return <td class="px-3 text-ink-dim" title={us.join(', ')}>{us.length} users</td>
+        const u = us[0]; return <td class="px-3 text-ink-dim" title={u}>{u.split('\\').pop() ?? u}</td>
+      }
+      case 'conn': return <td class="px-3 text-ink-dim text-[12px]">{connCell(r)}</td>
+      case 'lastseen': {
+        if ((r.conn ?? 0) > 0) return <td class="px-3 text-ok text-[12px]">Connected</td>
+        const t = lastcon[d.id]
+        return <td class="px-3 text-ink-dim text-[12px]">{t ? new Date(t).toLocaleString() : '—'}</td>
+      }
+      case 'amtstate': return <td class="px-3 text-ink-dim text-[12px]">{r.intelamt ? (r.intelamt.state === 2 ? ((r.intelamt.flags & 2) ? 'Admin (ACM)' : 'User') : r.intelamt.state === 1 ? 'Pre-provisioning' : 'None') : '—'}</td>
+      case 'agtype': return <td class="px-3 text-ink-dim text-[12px]">{r.agent && r.agent.id != null ? (r.mtype !== 3 ? (AGENTS[r.agent.id] ?? '?') : (AGENTS_NO[r.agent.id] ?? '?')) : '—'}</td>
+      case 'agver': return <td class="px-3 text-ink-dim text-[12px]">{r.agent?.ver ? String(r.agent.ver) : '—'}</td>
+      case 'desc': return <td class="px-3 text-ink-dim" title={d.desc || ''}>{d.desc || '—'}</td>
+      case 'tags': return <td class="px-3 text-ink-dim text-[12px]" title={d.tags || ''}>{d.tags || '—'}</td>
+      case 'av': return <td class="px-3 text-center text-[12px]">{wscCell(r.wsc?.antiVirus)}</td>
+      case 'wu': return <td class="px-3 text-center text-[12px]">{wscCell(r.wsc?.autoUpdate)}</td>
+      case 'fw': return <td class="px-3 text-center text-[12px]">{wscCell(r.wsc?.firewall)}</td>
+      case 'bootup': { const b = r.lastbootuptime; return <td class="px-3 text-ink-dim text-[12px]">{b ? new Date(b > 1e11 ? b : b * 1000).toLocaleString() : '—'}</td> }
+      case 'idle': { const i = r.idletime; return <td class="px-3 text-ink-dim text-[12px]" title="Updated every 5 minutes">{typeof i === 'number' && i > 0 ? secStr(i) : '—'}</td> }
+      case 'amthost': return <td class="px-3 text-ink-dim text-[12px]">{r.intelamt?.host || '—'}</td>
+      default: return <td />
+    }
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -167,7 +258,29 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
         </div>
         <button class="h-[var(--input-h)] px-3 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1.5"
           title="Export the listed devices to CSV (server-rendered, legacy getDeviceDetails)" onClick={exportCsv}><Download size={14} /> Export CSV</button>
+        <div class="relative">
+          <button class="h-[var(--input-h)] px-3 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1.5"
+            title="Choose which columns the device table shows" onClick={() => setColMenu(v => !v)}><Columns3 size={14} /> Columns</button>
+        </div>
       </div>
+
+      {colMenu && (
+        <div class="fixed inset-0 z-20" onClick={() => setColMenu(false)}>
+          <div class="absolute left-1/2 top-24 -translate-x-1/2 rounded-card border border-line bg-surface shadow-lg p-4 w-[420px] text-[13px]" onClick={(ev) => ev.stopPropagation()}>
+            <div class="font-semibold pb-2">Device View Columns</div>
+            <div class="grid grid-cols-2 gap-x-6 gap-y-1.5">
+              {COLDEFS.map(c => (
+                <label class="flex items-center gap-2 text-ink-dim hover:text-ink cursor-pointer">
+                  <input type="checkbox" checked={devCols.includes(c.k)} onChange={() => colsToggle(c.k)} /> {c.label}
+                </label>
+              ))}
+            </div>
+            <div class="flex justify-end pt-3">
+              <button class="h-7 px-3 rounded-md bg-accent hover:bg-accent-hi text-white text-[12px] font-medium" onClick={() => setColMenu(false)}>OK</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {selList.length > 0 && (
         <div class="flex flex-wrap items-center gap-2 rounded-card border border-accent/40 bg-accent/5 px-3 py-2 text-[13px]">
@@ -209,14 +322,14 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
                 checked={selList.length > 0 && selList.length === rows.length}
                 onClick={(e: any) => { e.stopPropagation(); setSel(e.target.checked ? Object.fromEntries(rows.map(d => [d.id, d])) : {}) }} /></th>
               <SortHeader u={su} col="name" label="Device" cls="h-[var(--row-h)]" />
-              <SortHeader u={su} col="group" label="Group" />
-              <SortHeader u={su} col="os" label="OS" />
-              <SortHeader u={su} col="ip" label="Address" />
+              {visibleCols().map(c => c.sortable
+                ? <SortHeader key={c.k} u={su} col={c.k} label={c.label} />
+                : <th key={c.k} class="px-3 font-medium h-[var(--row-h)] whitespace-nowrap">{c.label}</th>)}
               <th class="px-3 font-medium h-[var(--row-h)] w-8"></th>
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colspan={6} class="px-3 text-center text-ink-dim py-8">No devices match.</td></tr>}
+            {rows.length === 0 && <tr><td colspan={3 + visibleCols().length} class="px-3 text-center text-ink-dim py-8">No devices match.</td></tr>}
             {rows.map(d => (
               <tr key={d.id} onClick={() => setSelected(d)}
                 class={`h-[var(--row-h)] border-b border-line/50 last:border-0 cursor-pointer ${selected?.id === d.id ? 'bg-hover' : 'hover:bg-hover'} transition-colors`}>
@@ -229,9 +342,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
                     <span class="flex items-center gap-2"><span class="text-ink-dim">{(() => { const I = iconFor(d); return <I size={16} /> })()}</span><span class="font-medium">{d.name}</span>{d.amt ? <span class={"text-[9px] px-1 py-px rounded border font-medium " + (d.amt === 2 ? 'text-accent-hi border-accent/40' : 'text-warn border-warn/40')} title={d.amt === 2 ? 'Intel AMT: activated' : 'Intel AMT: pre-provisioning'}>AMT</span> : null}</span>
                   </span>
                 </td>
-                <td class="px-3 text-ink-dim">{d.group}</td>
-                <td class="px-3 text-ink-dim">{d.os}</td>
-                <td class="px-3 text-ink-dim font-mono text-[12px]">{d.ip}</td>
+                {visibleCols().map(c => <Fragment key={c.k}>{colCell(d, c.k)}</Fragment>)}
                 <td class="px-3 text-ink-dim"><ChevronRight size={15} /></td>
               </tr>
             ))}
