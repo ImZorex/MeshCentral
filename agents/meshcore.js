@@ -1497,10 +1497,11 @@ function handleServerCommand(data) {
                         if (data.title && data.msg) {
                             MeshServerLogEx(18, [data.title, data.msg], "Displaying message box, title=" + data.title + ", message=" + data.msg, data);
                             if (process.platform == 'win32') {
-                                if (global._clientmessage) {
-                                    global._clientmessage.addMessage(data.msg);
+                                var dlgdone = false;
+                                if (global._clientmessage && (typeof global._clientmessage.addMessage == 'function')) {
+                                    try { global._clientmessage.addMessage(data.msg); dlgdone = true; } catch (exadd) { global._clientmessage = null; }
                                 }
-                                else {
+                                if (!dlgdone) {
                                     try {
                                         require('win-dialog');
                                         var ipr = server_getUserImage(data.userid);
@@ -1517,7 +1518,8 @@ function handleServerCommand(data) {
                                             return (this.messagebox);
                                         });
 
-                                        global._clientmessage.then(function () { global._clientmessage = null; });
+                                        var dlgreset = function () { global._clientmessage = null; };
+                                        global._clientmessage.then(dlgreset, dlgreset);
                                     }
                                     catch (z) {
                                         try { require('message-box').create(data.title, data.msg, 120).then(function () { }).catch(function () { }); } catch (ex) { }
