@@ -454,7 +454,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                     socket.tag.domain = domain;
                     socket.tag.domainid = domainid;
                     socket.tag.meshid = 'mesh/' + domainid + '/' + meshid;
-                    socket.tag.nodeid = 'node/' + domainid + '/' + require('crypto').createHash('sha384').update(common.hex2rstr(socket.tag.clientCert.modulus, 'binary')).digest('base64').replace(/\+/g, '@').replace(/\//g, '$');
+                    socket.tag.nodeid = 'node/' + domainid + '/' + require('crypto').createHash('sha384').update(common.hex2rstr(socket.tag.clientCert.modulus, 'binary')).digest(common.idFormatHex ? 'hex' : 'base64').replace(/\+/g, '@').replace(/\//g, '$');
                     socket.tag.name = socket.tag.clientCert.subject.CN;
                     socket.tag.connectTime = Date.now();
                     socket.tag.host = '';
@@ -690,7 +690,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                 if (initialMesh.mtype == 1) {
                     // Intel AMT GUID (socket.tag.SystemId) will be used as NodeID
                     const systemid = socket.tag.SystemId.split('-').join('');
-                    const nodeid = Buffer.from(systemid + systemid + systemid, 'hex').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
+                    const nodeid = Buffer.from(systemid + systemid + systemid, 'hex').toString(common.idFormatHex ? 'hex' : 'base64').replace(/\+/g, '@').replace(/\//g, '$');
                     const domain = obj.parent.config.domains[initialMesh.domain];
                     if (domain == null) return;
                     socket.tag.domain = domain;
@@ -807,7 +807,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                                             socket.tag.meshid = initialMesh._id;
 
                                             const systemid = socket.tag.SystemId.split('-').join('');
-                                            const nodeid = Buffer.from(systemid + systemid + systemid, 'hex').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
+                                            const nodeid = Buffer.from(systemid + systemid + systemid, 'hex').toString(common.idFormatHex ? 'hex' : 'base64').replace(/\+/g, '@').replace(/\//g, '$');
                                             socket.tag.domain = domain;
                                             socket.tag.domainid = initialMesh.domain;
                                             socket.tag.name = hostname;
@@ -844,7 +844,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                                     socket.tag.meshid = initialMesh._id;
 
                                     const systemid = socket.tag.SystemId.split('-').join('');
-                                    const nodeid = Buffer.from(systemid + systemid + systemid, 'hex').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
+                                    const nodeid = Buffer.from(systemid + systemid + systemid, 'hex').toString(common.idFormatHex ? 'hex' : 'base64').replace(/\+/g, '@').replace(/\//g, '$');
                                     socket.tag.domain = domain;
                                     socket.tag.domainid = initialMesh.domain;
                                     socket.tag.name = hostname;

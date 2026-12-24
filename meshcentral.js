@@ -52,6 +52,7 @@ function CreateMeshCentralServer(config, args) {
     obj.debugSources = [];
     obj.debugRemoteSources = null;
     obj.config = config;              // Configuration file
+    common.idFormatHex = !((obj.config.settings && obj.config.settings.idformat === 'legacy') || (obj.config.Settings && obj.config.Settings.idformat === 'legacy'));
     applyHashPepper();                // Wire password hash pepper for all startup modes (incl. one-shots)
     obj.dbconfig = {};                // Persistance values, loaded from database
     obj.certificateOperations = null;
@@ -998,6 +999,7 @@ function applyHashPepper() {
 
                                 // We got a new config.json from the database, let's use it.
                                 config = obj.config = config2;
+                            common.idFormatHex = !((obj.config.settings && obj.config.settings.idformat === 'legacy') || (obj.config.Settings && obj.config.Settings.idformat === 'legacy'));
                                 applyHashPepper();
                                 obj.StartEx();
                             })
@@ -1558,6 +1560,7 @@ function applyHashPepper() {
 
                             // We got a new config.json from the database, let's use it.
                             config = obj.config = config2;
+                            common.idFormatHex = !((obj.config.settings && obj.config.settings.idformat === 'legacy') || (obj.config.Settings && obj.config.Settings.idformat === 'legacy'));
                             applyHashPepper();
                             obj.StartEx1b();
                         });

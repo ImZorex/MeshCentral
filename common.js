@@ -106,6 +106,18 @@ module.exports.data2blob = function (data) {
     return blob;
 };
 
+// ---- ID format switch (MeshCentral Next: hex IDs) ----
+// idFormatHex is set by meshcentral.js from Settings.idFormat; unless it is
+// exactly 'legacy', all generated identifiers are lowercase hex:
+//   sessions: 24 hex (12 bytes), device groups: 32 hex (16 bytes),
+//   devices: 96 hex (48-byte SHA-384 digests rendered as hex).
+// Legacy keeps the historical mangled-base64 forms byte-for-byte.
+module.exports.idFormatHex = true;
+module.exports.sessionId = function (crypto) {
+    if (module.exports.idFormatHex) return crypto.randomBytes(12).toString('hex');
+    return Buffer.from(crypto.randomBytes(9), 'binary').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
+};
+
 // Generate random numbers between 0 and max without bias.
 module.exports.random = function (max) {
     const crypto = require('crypto');

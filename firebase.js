@@ -102,8 +102,8 @@ module.exports.CreateFirebase = function (parent, serviceAccount) {
     
     // Setup a two way relay
     obj.setupRelay = function (ws) {
-        ws.relayId = getRandomPassword();
-        while (obj.relays[ws.relayId]) { ws.relayId = getRandomPassword(); }
+        ws.relayId = require('./common.js').sessionId(require('crypto'));
+        while (obj.relays[ws.relayId]) { ws.relayId = require('./common.js').sessionId(require('crypto')); }
         obj.relays[ws.relayId] = ws;
         
         ws.on('message', function (msg) {

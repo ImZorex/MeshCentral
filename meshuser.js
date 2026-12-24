@@ -412,7 +412,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         ws.clientIp = req.clientIp;
 
         // Create a new session id for this user.
-        parent.crypto.randomBytes(20, function (err, randombuf) {
+        parent.crypto.randomBytes(require('./common.js').idFormatHex ? 12 : 20, function (err, randombuf) {
             ws.sessionId = user._id + '/' + randombuf.toString('hex');
 
             // Add this web socket session to session list
@@ -2323,9 +2323,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     }
 
                     // We only create Agent-less Intel AMT mesh (Type1), or Agent mesh (Type2)
-                    parent.crypto.randomBytes(48, function (err, buf) {
+                    parent.crypto.randomBytes(common.idFormatHex ? 16 : 48, function (err, buf) {
                         // Create new device group identifier
-                        meshid = 'mesh/' + domain.id + '/' + buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
+                        meshid = 'mesh/' + domain.id + '/' + (common.idFormatHex ? buf.toString('hex') : buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$'));
 
                         // Create the new device group
                         var links = {};
@@ -2839,7 +2839,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Create a new nodeid
                     parent.crypto.randomBytes(48, function (err, buf) {
                         // Create the new node
-                        nodeid = 'node/' + domain.id + '/' + buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
+                        nodeid = 'node/' + domain.id + '/' + (common.idFormatHex ? buf.toString('hex') : buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$'));
                         var device = { type: 'node', _id: nodeid, meshid: command.meshid, mtype: 3, icon: 1, name: command.devicename, host: command.hostname, domain: domain.id, agent: { id: command.type, caps: 0 } };
                         db.Set(device);
 
@@ -2887,7 +2887,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Create a new nodeid
                     parent.crypto.randomBytes(48, function (err, buf) {
                         // Create the new node
-                        nodeid = 'node/' + domain.id + '/' + buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
+                        nodeid = 'node/' + domain.id + '/' + (common.idFormatHex ? buf.toString('hex') : buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$'));
                         var device = { type: 'node', _id: nodeid, meshid: command.meshid, mtype: 1, icon: 1, name: command.devicename, host: command.hostname, domain: domain.id, intelamt: { user: command.amtusername, pass: command.amtpassword, tls: command.amttls } };
 
                         // Add optional feilds
