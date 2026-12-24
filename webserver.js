@@ -4185,8 +4185,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         const pwa = (domain.pwa != null) ? domain.pwa : {};
         parent.debug('web', 'handleManifestRequest()');
         var manifest = {
-            "name": (pwa.name != null) ? pwa.name : ((domain.title != null) ? domain.title : 'MeshCentral'),
-            "short_name": (pwa.short_name != null) ? pwa.short_name : ((domain.title != null) ? domain.title : 'MeshCentral'),
+            "name": (pwa.name != null) ? pwa.name : ((domain.title != null) ? domain.title : 'MeshCentral Next'),
+            "short_name": (pwa.short_name != null) ? pwa.short_name : ((domain.title != null) ? domain.title : 'MeshCentral Next'),
             "description": "Open source web based, remote computer management.",
             "scope": ".",
             "start_url": "/",
@@ -6175,7 +6175,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         try {
             const deviceCookie = parent.encodeCookie({ a: 'checkAuth', c: cookie.c, u: cookie.u, n: cookie.n, s: cookie.s });
             var code = Buffer.from(cookie.c, 'base64').toString();
-            var payload = { notification: { title: (domain.title ? domain.title : 'MeshCentral'), body: "Authentication - " + code }, data: { url: '2fa://auth?code=' + cookie.c + '&c=' + deviceCookie } };
+            var payload = { notification: { title: (domain.title ? domain.title : 'MeshCentral Next'), body: "Authentication - " + code }, data: { url: '2fa://auth?code=' + cookie.c + '&c=' + deviceCookie } };
             var options = { priority: 'High', timeToLive: 60 }; // TTL: 1 minute
             parent.firebase.sendToDevice(user.otpdev, payload, options, function (id, err, errdesc) {
                 if (err == null) {
@@ -10633,13 +10633,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (req.query.minify == '1') { minify = true; } else if (req.query.minify == '0') { minify = false; }
         xargs.min = minify ? '-min' : '';
         xargs.titlehtml = domain.titlehtml;
-        xargs.title = (domain.title != null) ? domain.title : 'MeshCentral';
+        xargs.title = (domain.title != null) ? domain.title : 'MeshCentral Next';
         if (
             ((page == 'login2') && (domain.loginpicture == null) && (domain.titlehtml == null)) ||
             ((page != 'login2') && (domain.titlepicture == null) && (domain.titlehtml == null))
         ) {
             if (domain.title == null) {
-                xargs.title1 = 'MeshCentral';
+                xargs.title1 = 'MeshCentral Next';
                 xargs.title2 = '';
             } else {
                 xargs.title1 = domain.title;
