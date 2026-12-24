@@ -2,10 +2,12 @@ import { useEffect, useState } from 'preact/hooks'
 import { UserCog, UserPlus, Trash2, ShieldCheck, KeyRound, UserX, Eye, MousePointerClick, MessageSquare, Pencil, ChevronDown } from 'lucide-preact'
 import type { Portal } from './Devices'
 import { useSort, SortHeader } from '../sort'
+import { PwInput } from '../pw'
 import { ROLES, ROLE_ORDER, deriveRole, type RoleId } from '../roles'
 
 export interface McUser {
   id: string        // user//<name>
+  username: string
   name: string
   email: string
   siteadmin: number | null
@@ -27,7 +29,7 @@ const LBL = 'grid gap-1 text-[12px] text-ink-dim'
 
 export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[]; refresh: () => void }) {
   const { client } = props.portal
-  const su = useSort(props.users, { name: (u: McUser) => u.name, email: (u: McUser) => u.email || '' }, 'name')
+  const su = useSort(props.users, { username: (u: McUser) => u.username, name: (u: McUser) => u.name, email: (u: McUser) => u.email || '' }, 'name')
   const [add, setAdd] = useState<{ open: boolean; u: string; p: string; p2: string; name: string; email: string; role: RoleId; groups: Record<string, boolean> }>(
     { open: false, u: '', p: '', p2: '', name: '', email: '', role: 'viewer', groups: {} })
   const [addAttempt, setAddAttempt] = useState(false)
@@ -167,22 +169,23 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
             </label>
             <label class={lbl}>Display name <span class="text-bad">*</span>
               <input class={fld} value={add.name} onInput={(e) => setAdd({ ...add, name: (e.target as HTMLInputElement).value })} />
-              {addAttempt && !add.name.trim() && <span class="text-[11px] text-bad">Required</span>}
+              <span class={"text-[11px] " + (addAttempt && !add.name.trim() ? 'text-bad' : 'invisible')}>Required</span>
             </label>
             <label class={lbl}>Email <span class="text-bad">*</span>
               <input class={fld} value={add.email} onInput={(e) => setAdd({ ...add, email: (e.target as HTMLInputElement).value })} placeholder="you@example.com" />
-              {addAttempt && !add.email.includes('@') && <span class="text-[11px] text-bad">A valid email is required</span>}
+              <span class={"text-[11px] " + (addAttempt && !add.email.includes('@') ? 'text-bad' : 'invisible')}>A valid email is required</span>
             </label>
-            <label class={lbl}>Role
+            <label class={lbl}>Role <span class="invisible">*</span>
               <select class={fld} value={add.role} onChange={(e) => setAdd({ ...add, role: (e.target as HTMLSelectElement).value as RoleId })}>
                 {ROLE_ORDER.map(r => <option value={r}>{ROLES[r].label} — {ROLES[r].blurb}</option>)}
               </select>
+              <span class="text-[11px] invisible">.</span>
             </label>
             <label class={lbl}>Password <span class="text-bad">*</span>
-              <input type="password" autocomplete="new-password" class={fld} value={add.p} onInput={(e) => setAdd({ ...add, p: (e.target as HTMLInputElement).value })} />
+              <PwInput cls={fld} autocomplete="new-password" value={add.p} setValue={(v) => setAdd({ ...add, p: v })} />
             </label>
             <label class={lbl}>Confirm password <span class="text-bad">*</span>
-              <input type="password" autocomplete="new-password" class={fld} value={add.p2} onInput={(e) => setAdd({ ...add, p2: (e.target as HTMLInputElement).value })} />
+              <PwInput cls={fld} autocomplete="new-password" value={add.p2} setValue={(v) => setAdd({ ...add, p2: v })} />
               {addAttempt && add.p !== add.p2 && <span class="text-[11px] text-bad">Passwords do not match</span>}
             </label>
             <GroupPicker groups={props.groups} sel={add.groups} set={(g: Record<string, boolean>) => setAdd({ ...add, groups: g })} />
@@ -198,7 +201,8 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
       <div class="rounded-card border border-line bg-surface overflow-hidden">
         <table class="w-full text-[13px]">
           <thead><tr class="text-ink-dim text-left border-b border-line">
-            <SortHeader u={su} col="name" label="User" cls="h-[var(--row-h)]" />
+            <SortHeader u={su} col="username" label="Username" cls="h-[var(--row-h)]" />
+            <SortHeader u={su} col="name" label="Display name" />
             <SortHeader u={su} col="email" label="Email" />
             <th class="px-3 font-medium w-36 h-[var(--row-h)]">Role</th>
             <th class="px-3 font-medium h-[var(--row-h)]">Groups</th>
@@ -210,7 +214,8 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
               const Icon = ROLE_ICON[role] ?? UserCog
               return (
               <tr key={u.id} class={`h-[var(--row-h)] border-b border-line/50 last:border-0 hover:bg-hover ${u.disabled ? 'opacity-50' : ''}`}>
-                <td class="px-3 font-medium"><span class="flex items-center gap-2"><UserCog size={15} class="text-ink-dim" />{u.name}{u.disabled && <span class="text-[11px] text-bad border border-bad/40 rounded px-1">disabled</span>}{u.totp && <span class="text-[10px] text-ok border border-ok/40 rounded px-1" title="Two-factor enabled">2FA</span>}</span></td>
+                <td class="px-3 font-medium"><span class="flex items-center gap-2"><UserCog size={15} class="text-ink-dim" />{u.username}{u.disabled && <span class="text-[11px] text-bad border border-bad/40 rounded px-1">disabled</span>}{u.totp && <span class="text-[10px] text-ok border border-ok/40 rounded px-1" title="Two-factor enabled">2FA</span>}</span></td>
+                <td class="px-3 text-ink-dim">{u.name}</td>
                 <td class="px-3 text-ink-dim">{u.email || '—'}</td>
                 <td class="px-3">
                   <span class="flex items-center gap-1.5">
@@ -244,7 +249,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
             <div class="grid grid-cols-2 gap-x-4 gap-y-3">
               <label class={lbl}>Display name <span class="text-bad">*</span><input class={fld} value={edit.name} onInput={(e) => setEdit({ ...edit, name: (e.target as HTMLInputElement).value })} /></label>
               <label class={lbl}>Email <span class="text-bad">*</span><input class={fld} value={edit.email} onInput={(e) => setEdit({ ...edit, email: (e.target as HTMLInputElement).value })} /></label>
-              <label class={lbl}>Role
+              <label class={lbl}>Role <span class="invisible">*</span>
                 <select class={fld} value={edit.role} onChange={(e) => setEdit({ ...edit, role: (e.target as HTMLSelectElement).value as RoleId })}>
                   {ROLE_ORDER.map(r => <option value={r}>{ROLES[r].label}</option>)}
                 </select>
@@ -267,8 +272,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
             </div>
             <p class="text-[13px] text-ink-dim">{gate.kind === 'del' ? 'All sessions and tokens for this account are revoked immediately.' : 'The account will fall back to password-only login until re-enrolled.'}</p>
             <label class={lbl}>Confirm with YOUR password
-              <input type="password" autocomplete="current-password" class={fld} value={gatePw} onInput={(e) => setGatePw((e.target as HTMLInputElement).value)}
-                onKeyDown={(e) => { if ((e as any).key === 'Enter' && gatePw) runGate() }} autofocus />
+              <PwInput cls={fld} value={gatePw} setValue={setGatePw} onEnter={() => { if (gatePw) runGate() }} autofocus />
             </label>
             {gateErr && <div class="text-[12px] text-bad">{gateErr} — note: wrong attempts also count against the server login-failure limit.</div>}
             <div class="flex justify-end gap-2">

@@ -157,12 +157,13 @@ export function normalizeDevices(nodesByMesh: Record<string, any[]>, meshes: any
 }
 
 // {action:'users'} -> normalized (response may be a map keyed by userid OR an array)
-export function normalizeUsers(msgUsers: any): Array<{ id: string; name: string; email: string; siteadmin: number | null; disabled: boolean; groupIds: string[] }> {
+export function normalizeUsers(msgUsers: any): Array<{ id: string; name: string; username: string; email: string; siteadmin: number | null; disabled: boolean; groupIds: string[] }> {
   const arr: any[] = Array.isArray(msgUsers) ? msgUsers : Object.values(msgUsers ?? {})
   return arr
     .filter(u => u && typeof u._id === 'string' && u._id.startsWith('user/'))
     .map(u => ({
       id: u._id,
+      username: (typeof u.name === 'string' ? u.name : u._id.split("/").pop()),
       name: u.realname ?? u.name ?? u._id.split("/").pop(),
       email: u.email ?? '',
       siteadmin: typeof u.siteadmin === 'number' ? u.siteadmin : null,
