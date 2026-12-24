@@ -5471,7 +5471,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         obj.db.Get(req.query.host, function (err, docs) {
             if ((err != null) || (docs == null) || (docs.length != 1)) { console.log('ERR: Node not found'); try { ws.close(); } catch (e) { } return; } // Disconnect websocket
             var xusername = '', xdevicename = '', xdevicename2 = null, node = null;
-            node = docs[0]; xdevicename2 = node.name; xdevicename = '-' + parent.common.makeFilename(node.name); ws.id = getRandomPassword(); ws.time = Date.now();
+            node = docs[0]; xdevicename2 = node.name; xdevicename = '-' + parent.common.makeFilename(node.name); ws.id = require('./common.js').sessionId(obj.crypto); ws.time = Date.now();
             if (!node.intelamt) { console.log('ERR: Not AMT node'); try { ws.close(); } catch (e) { } return; } // Disconnect websocket
 
             // Check if this user has permission to manage this computer
