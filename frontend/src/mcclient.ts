@@ -171,3 +171,9 @@ export function normalizeUsers(msgUsers: any): Array<{ id: string; name: string;
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
+
+// Uniform 24-char lowercase-hex session/tunnel identifier (WebCrypto entropy).
+export function hexId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(12))
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
+}

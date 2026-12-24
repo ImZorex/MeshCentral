@@ -1,12 +1,12 @@
 // Agent file browser over meshrelay p=5 (protocol verified against default3 CreateRemoteFiles +
 // p13gotFilesBinary framing: JSON text frames for commands, binary [1][len:3][payload] for file data).
 
-import { McClient } from './mcclient'
+import { McClient , hexId} from './mcclient'
 
 export interface FileEntry { n: string; d: boolean; s?: number; t?: string }
 
 export function openFileSession(c: McClient, nodeid: string) {
-  const tunnelid = 'fil' + Math.random().toString(36).substring(2, 14)
+  const tunnelid = hexId()
   let ws: WebSocket | null = null
   let paired = false
   const waiters = new Map<string, (m: any) => void>()

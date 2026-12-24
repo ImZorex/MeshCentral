@@ -4,14 +4,14 @@
 // NOTE: list values carry type as the STRING name ('REG_SZ', 'REG_DWORD', ...) — the agent
 // upper-cases it (a numeric type throws in win-registry-remote setRegistryValue), so we send strings.
 
-import { McClient } from './mcclient'
+import { McClient , hexId} from './mcclient'
 
 export interface RegValue { name: string; rawname?: string; type: string; value: string }
 export interface RegList { subkeys: string[]; values: RegValue[]; error?: string }
 export interface RegItem { hive: string; path: string; name: string; kind: 'key' | 'value' }
 
 export function openRegistrySession(c: McClient, nodeid: string) {
-  const tunnelid = 'reg' + Math.random().toString(36).substring(2, 14)
+  const tunnelid = hexId()
   let ws: WebSocket | null = null
   let paired = false
   let reqid = 0
