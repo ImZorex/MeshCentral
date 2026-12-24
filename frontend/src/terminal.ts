@@ -14,7 +14,7 @@ export function openAgentTerminal(
   announce: (nodeid: string, rurl: string, protocol: number) => void,
   onStatus: (s: string) => void,
 ): TerminalHandle {
-  const tunnelid = 'spa' + Math.random().toString(36).substring(2, 14)
+  const tunnelid = hexId()
   let disposed = false
   const status = (s: string) => onStatus(s)
   const term = new XTerm({ allowProposedApi: true, fontSize: 13, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', theme: { background: '#0b0f14' } })
@@ -100,3 +100,4 @@ export const protocolForDevice = (agentId: number): number => {
   const isWindows = agentId >= 1 && agentId <= 4
   return isWindows ? 7 : 8
 }
+import { hexId } from './mcclient'
