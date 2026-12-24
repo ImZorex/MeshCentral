@@ -147,7 +147,7 @@ export function App() {
       <div class="flex-1 min-w-0">
         <header class="h-14 border-b border-line bg-surface flex items-center gap-3 px-4 sticky top-0 z-10">
           <span class="font-semibold text-[15px] md:hidden flex items-center gap-2"><BrandMark size={28} class="text-accent-hi" /><span>Mesh<span class="text-accent-hi font-semibold">Central Next</span></span></span>
-          <span class="hidden md:block text-[15px] font-medium">{(()=>{ const n = NAV.find(v => route.startsWith(v.path)); return n ? n.label : 'MeshCentral Next' })()}</span>
+          <span class="hidden md:block text-[15px] font-medium">{(()=>{ const n = NAV.find(v => route.startsWith(v.path)); return n ? n.label : route.startsWith('/profile') ? 'Your Account' : 'MeshCentral Next' })()}</span>
           <div class="ml-auto flex items-center gap-1.5 text-ink-dim">
           {connected && (() => { const self = users.find(u => u.id === selfIdRef.current); const disp = self?.name ?? (selfIdRef.current ?? '').split('/').pop() ?? ''
             return <span class="flex items-center gap-2 mr-2 text-[13px]">
@@ -234,7 +234,7 @@ function LoginForm(props: { onLogin: (u: string, p: string) => Promise<boolean> 
       <PwInput cls="h-[var(--input-h)] px-3 pr-8 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" value={p} setValue={setP} placeholder="password" autocomplete="current-password" />
       {locked && <div class="text-bad text-[12px]">Too many failed attempts. Locked — try again in {mmss(lockLeft)}.</div>}
       {!locked && err && <div class="text-bad text-[12px]">Login failed.{rl?.enabled && rl.attemptsRemaining != null && rl.attemptsRemaining < (rl.count ?? 0) ? ` ${rl.attemptsRemaining} of ${rl.count} attempts remaining in this ${rl.windowMinutes}-minute window.` : ''}</div>}
-      <button class="h-[var(--input-h)] rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled={locked || busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      <button class="h-[var(--input-h)] mt-1.5 rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled={locked || busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
     </form>
   )
 }
