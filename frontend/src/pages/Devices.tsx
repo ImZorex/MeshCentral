@@ -71,6 +71,11 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   const [wins, setWins] = useState<Win[]>([])
   const [sel, setSel] = useState<Record<string, McDevice>>({})
   const [bulkOp, setBulkOp] = useState('power-reset')
+  const [upWin, setUpWin] = useState('')
+  const [upLin, setUpLin] = useState('')
+  const [upMkDir, setUpMkDir] = useState(true)
+  const [upOver, setUpOver] = useState(false)
+  const upFilesRef = useRef<HTMLInputElement>(null)
   const [bulkArg, setBulkArg] = useState('')
   const selList = Object.values(sel)
   const [powerMenuFor, setPowerMenuFor] = useState<McDevice | null>(null)
@@ -236,6 +241,27 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
         client.send({ action: 'poweraction', nodeids, actiontype: t, responseid: 'spa-bulk' })
         portal.toast(`${names[t] ?? 'Power'} — ${nodeids.length} device(s)`); break
       }
+      case 'wake':
+        client.send({ action: 'wakedevices', nodeids })
+        portal.toast(`Wake-on-LAN requested for ${nodeids.length} device(s)`); break
+      case 'upload': {
+        const files = upFilesRef.current && upFilesRef.current.files
+        if (!files || files.length === 0) { portal.toast('Select file(s) to upload'); return }
+        if (!upWin && !upLin) { portal.toast('Enter a Windows or Linux target path'); return }
+        const fd = new FormData()
+        for (let i = 0; i < files.length; i++) fd.append('files', files[i])
+        fd.append('nodeIds', nodeids.join(','))
+        if (upMkDir) fd.append('createFolder', 'on')
+        if (upOver) fd.append('overwriteFiles', 'on')
+        if (upWin) fd.append('winpath', upWin)
+        if (upLin) fd.append('linuxpath', upLin)
+        fetch('/uploadfilebatch.ashx', { method: 'POST', body: fd, credentials: 'include' })
+          .then(r => portal.toast(r.ok ? `Uploaded ${files.length} file(s) to ${nodeids.length} device(s)` : `Batch upload failed (${r.status})`))
+          .catch(() => portal.toast('Batch upload failed'))
+        if (upFilesRef.current) upFilesRef.current.value = ''
+        setUpWin(''); setUpLin('')
+        break
+      }
       case 'uninstall':
         if (!window.confirm(`Uninstall the MeshCentral agent from ${nodeids.length} device(s)? This cannot be undone remotely.`)) return
         client.send({ action: 'uninstallagent', nodeids })
@@ -299,6 +325,8 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
             <option value="csv">Export device information (CSV)</option>
             <option value="uninstall">Uninstall agent</option>
             <option value="delete">Delete devices</option>
+            <option value="wake">Wake-up devices</option>
+            <option value="upload">Upload files…</option>
           </select>
           {bulkOp.startsWith('power-')
             ? <button onClick={() => { setBulkArg({ reset: '3', off: '2', sleep: '4' }[bulkOp.slice(6)] ?? '3'); applyBulk() }} class="h-7 px-3 rounded-md bg-accent hover:bg-accent-hi text-white text-[12px] font-medium">Apply</button>
@@ -310,6 +338,15 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
                 ? <><input value={bulkArg} onInput={(e) => setBulkArg((e.target as HTMLInputElement).value)} placeholder={bulkOp === 'notify' ? 'message shown on devices…' : 'tag to add'}
                     class="h-7 px-2 rounded-md bg-raised border border-line text-[12px] w-52" />
                   <button disabled={!bulkArg.trim()} onClick={applyBulk} class="h-7 px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium">Apply</button></>
+                : bulkOp === 'upload'
+                ? <><input ref={upFilesRef} type="file" multiple class="h-7 text-[12px] text-ink file:h-7 file:text-[12px]" />
+                  <input value={upWin} onInput={(e) => setUpWin((e.target as HTMLInputElement).value)} placeholder="Windows path (e.g. C:\\temp)"
+                    class="h-7 px-2 rounded-md bg-raised border border-line text-[12px] w-44" />
+                  <input value={upLin} onInput={(e) => setUpLin((e.target as HTMLInputElement).value)} placeholder="Linux path (e.g. /tmp)"
+                    class="h-7 px-2 rounded-md bg-raised border border-line text-[12px] w-36" />
+                  <label class="flex items-center gap-1 text-[12px] text-ink-dim whitespace-nowrap"><input type="checkbox" checked={upMkDir} onClick={(e) => setUpMkDir((e.target as HTMLInputElement).checked)} />Create folder</label>
+                  <label class="flex items-center gap-1 text-[12px] text-ink-dim whitespace-nowrap"><input type="checkbox" checked={upOver} onClick={(e) => setUpOver((e.target as HTMLInputElement).checked)} />Overwrite</label>
+                  <button onClick={applyBulk} class="h-7 px-3 rounded-md bg-accent hover:bg-accent-hi text-white text-[12px] font-medium">Upload</button></>
                 : <button onClick={applyBulk} class={`h-7 px-3 rounded-md text-white text-[12px] font-medium ${bulkOp === 'delete' || bulkOp === 'uninstall' ? 'bg-bad' : 'bg-accent hover:bg-accent-hi'}`}>Apply</button>}
         </div>
       )}
