@@ -95,13 +95,13 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
       <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] grid gap-3">
         <div class="flex items-center gap-2 font-semibold text-[14px]"><KeyRound size={16} class="text-accent-hi" /> Password</div>
         <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-          <label class="grid gap-1 text-[12px] text-ink-dim col-start-1">Current password <span class="text-bad">*</span>
+          <label class="grid gap-1 text-[12px] text-ink-dim col-start-1"><span>Current password <span class="text-bad">*</span></span>
             <PwInput autocomplete="current-password" value={oldpw} setValue={setOldpw} />
           </label>
-          <label class="grid gap-1 text-[12px] text-ink-dim col-start-1">New password <span class="text-bad">*</span>
+          <label class="grid gap-1 text-[12px] text-ink-dim col-start-1"><span>New password <span class="text-bad">*</span></span>
             <PwInput autocomplete="new-password" value={newpw} setValue={setNewpw} />
           </label>
-          <label class="grid gap-1 text-[12px] text-ink-dim col-start-2">Confirm new password <span class="text-bad">*</span>
+          <label class="grid gap-1 text-[12px] text-ink-dim col-start-2"><span>Confirm new password <span class="text-bad">*</span></span>
             <PwInput autocomplete="new-password" value={newpw2} setValue={setNewpw2} />
           </label>
         </div>
