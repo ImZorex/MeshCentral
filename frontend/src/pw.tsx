@@ -12,7 +12,7 @@ export function PwInput(props: {
   autofocus?: boolean
 }) {
   const [show, setShow] = useState(false)
-  const base = props.cls ?? 'h-[var(--input-h)] px-2 pr-8 rounded-md bg-raised border border-line text-[13px] text-ink w-full'
+  const base = (props.cls ?? 'h-[var(--input-h)] px-2 pr-8 rounded-md bg-raised border border-line text-[13px] text-ink') + (/\bw-full\b|\bw-\d/.test(props.cls ?? '') ? '' : ' w-full')
   return (
     <span class="relative block">
       <input

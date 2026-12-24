@@ -23,10 +23,10 @@ export function DashboardPage(props: { portal: Portal; groups: McGroup[]; users:
   return (
     <div class="grid gap-[var(--gap)]">
       <div class="grid grid-cols-2 md:grid-cols-4 gap-[var(--gap)]">
-        <Stat icon={Activity} label="Online" value={online} tone="text-ok" />
-        <Stat icon={Boxes} label="Devices" value={devices.length} tone="text-ink" />
-        <Stat icon={Shield} label="Groups" value={props.groups.length} tone="text-accent-hi" />
-        <Stat icon={Server} label="Admins" value={admins} tone="text-ink-dim" />
+        <Stat icon={Activity} label="Online" value={online} tone="text-ok" numTone="text-accent-hi" to="#/devices" />
+        <Stat icon={Boxes} label="Devices" value={devices.length} tone="text-accent" numTone="text-accent" to="#/devices" />
+        <Stat icon={Shield} label="Groups" value={props.groups.length} tone="text-accent-hi" numTone="text-accent-hi/80" to="#/groups" />
+        <Stat icon={Server} label="Admins" value={admins} tone="text-accent/75" numTone="text-accent/60" to="#/users" />
       </div>
 
       <div class="grid md:grid-cols-2 gap-[var(--gap)] items-start">
@@ -59,15 +59,15 @@ export function DashboardPage(props: { portal: Portal; groups: McGroup[]; users:
   )
 }
 
-function Stat(props: { icon: any; label: string; value: number; tone: string }) {
+function Stat(props: { icon: any; label: string; value: number; tone: string; numTone: string; to: string }) {
   const I = props.icon
   return (
-    <div class="rounded-card border border-line bg-surface px-4 py-3 flex items-center gap-3">
-      <I size={18} class={props.tone} />
+    <a href={props.to} class="rounded-card border border-line bg-surface px-6 py-7 flex items-center gap-5 hover:border-accent transition-colors no-underline">
+      <I size={36} class={props.tone} />
       <div>
-        <div class="text-[11px] uppercase tracking-wide text-ink-dim">{props.label}</div>
-        <div class="text-[17px] font-semibold leading-tight">{props.value}</div>
+        <div class="text-[13px] uppercase tracking-wide text-ink-dim">{props.label}</div>
+        <div class={"text-[34px] font-bold leading-tight " + props.numTone}>{props.value}</div>
       </div>
-    </div>
+    </a>
   )
 }

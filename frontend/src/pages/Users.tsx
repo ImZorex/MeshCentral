@@ -25,6 +25,16 @@ function rightsOf(u: McUser, groups: any[]): number {
 const ROLE_ICON: Record<string, any> = { admin: ShieldCheck, operator: MousePointerClick, viewer: Eye, custom: UserCog }
 
 const INP = 'h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink w-full'
+function Fld(props: { label: string; req?: boolean; err?: string | false | null; children: any }) {
+  return (
+    <label class="grid gap-1 text-[12px] text-ink-dim content-start">
+      <span>{props.label} {props.req && <span class="text-bad">*</span>}</span>
+      {props.children}
+      <span class={"text-[11px] " + (props.err ? 'text-bad' : 'invisible')}>{props.err || 'x'}</span>
+    </label>
+  )
+}
+
 const LBL = 'grid gap-1 text-[12px] text-ink-dim'
 
 export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[]; refresh: () => void }) {
@@ -164,31 +174,29 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
         <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] grid gap-3 max-w-2xl">
           <div class="text-[13px] font-semibold">New user <span class="text-[11px] text-ink-dim font-normal">(* required)</span></div>
           <div class="grid grid-cols-2 gap-x-4 gap-y-3">
-            <label class={lbl}>Username <span class="text-bad">*</span>
+            <Fld label="Username" req err={addAttempt && !add.u.trim() ? 'Required' : null}>
               <input class={fld} value={add.u} onInput={(e) => setAdd({ ...add, u: (e.target as HTMLInputElement).value })} />
-            </label>
-            <label class={lbl}>Display name <span class="text-bad">*</span>
+            </Fld>
+            <Fld label="Display name" req err={addAttempt && !add.name.trim() ? 'Required' : null}>
               <input class={fld} value={add.name} onInput={(e) => setAdd({ ...add, name: (e.target as HTMLInputElement).value })} />
-              <span class={"text-[11px] " + (addAttempt && !add.name.trim() ? 'text-bad' : 'invisible')}>Required</span>
-            </label>
-            <label class={lbl}>Email <span class="text-bad">*</span>
+            </Fld>
+            <Fld label="Email" req err={addAttempt && !add.email.includes('@') ? 'A valid email is required' : null}>
               <input class={fld} value={add.email} onInput={(e) => setAdd({ ...add, email: (e.target as HTMLInputElement).value })} placeholder="you@example.com" />
-              <span class={"text-[11px] " + (addAttempt && !add.email.includes('@') ? 'text-bad' : 'invisible')}>A valid email is required</span>
-            </label>
-            <label class={lbl}>Role <span class="invisible">*</span>
+            </Fld>
+            <Fld label="Role">
               <select class={fld} value={add.role} onChange={(e) => setAdd({ ...add, role: (e.target as HTMLSelectElement).value as RoleId })}>
                 {ROLE_ORDER.map(r => <option value={r}>{ROLES[r].label} — {ROLES[r].blurb}</option>)}
               </select>
-              <span class="text-[11px] invisible">.</span>
-            </label>
-            <label class={lbl}>Password <span class="text-bad">*</span>
+            </Fld>
+            <Fld label="Password" req>
               <PwInput cls={fld} autocomplete="new-password" value={add.p} setValue={(v) => setAdd({ ...add, p: v })} />
-            </label>
-            <label class={lbl}>Confirm password <span class="text-bad">*</span>
+            </Fld>
+            <Fld label="Confirm password" req err={addAttempt && add.p !== add.p2 ? 'Passwords do not match' : null}>
               <PwInput cls={fld} autocomplete="new-password" value={add.p2} setValue={(v) => setAdd({ ...add, p2: v })} />
-              {addAttempt && add.p !== add.p2 && <span class="text-[11px] text-bad">Passwords do not match</span>}
-            </label>
+            </Fld>
+            <div class="col-span-2 mt-1.5">
             <GroupPicker groups={props.groups} sel={add.groups} set={(g: Record<string, boolean>) => setAdd({ ...add, groups: g })} />
+            </div>
           </div>
           {addAttempt && !addValid && <div class="text-[12px] text-bad">Username, display name, a valid email and matching passwords are all required.</div>}
           <div class="flex justify-end gap-2">
@@ -247,13 +255,11 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
           <div class="rounded-card border border-line bg-surface p-5 w-[34rem] max-w-[92vw] grid gap-3" onClick={(e) => e.stopPropagation()}>
             <div class="font-semibold text-[14px] flex items-center gap-2"><UserCog size={15} class="text-accent-hi" /> Edit user — {edit.u.name}</div>
             <div class="grid grid-cols-2 gap-x-4 gap-y-3">
-              <label class={lbl}>Display name <span class="text-bad">*</span><input class={fld} value={edit.name} onInput={(e) => setEdit({ ...edit, name: (e.target as HTMLInputElement).value })} /></label>
-              <label class={lbl}>Email <span class="text-bad">*</span><input class={fld} value={edit.email} onInput={(e) => setEdit({ ...edit, email: (e.target as HTMLInputElement).value })} /></label>
-              <label class={lbl}>Role <span class="invisible">*</span>
-                <select class={fld} value={edit.role} onChange={(e) => setEdit({ ...edit, role: (e.target as HTMLSelectElement).value as RoleId })}>
+              <Fld label="Display name" req><input class={fld} value={edit.name} onInput={(e) => setEdit({ ...edit, name: (e.target as HTMLInputElement).value })} /></Fld>
+              <Fld label="Email" req><input class={fld} value={edit.email} onInput={(e) => setEdit({ ...edit, email: (e.target as HTMLInputElement).value })} /></Fld>
+              <Fld label="Role"><select class={fld} value={edit.role} onChange={(e) => setEdit({ ...edit, role: (e.target as HTMLSelectElement).value as RoleId })}>
                   {ROLE_ORDER.map(r => <option value={r}>{ROLES[r].label}</option>)}
-                </select>
-              </label>
+                </select></Fld>
               <GroupPicker groups={props.groups} sel={edit.groups} set={(g: Record<string, boolean>) => setEdit({ ...edit, groups: g })} />
             </div>
             <div class="flex justify-end gap-2">
