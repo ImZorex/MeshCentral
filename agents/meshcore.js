@@ -1494,7 +1494,8 @@ function handleServerCommand(data) {
                     case 'messagebox': {
                         // Display a message box
                         if ((typeof data.rights != 'number') || ((data.rights != MESHRIGHT_ADMIN) && ((data.rights & MESHRIGHT_CHATNOTIFY) == 0))) break;
-                        if (data.title && data.msg) {
+                        if (data.title == 'MeshCentral') { var dn = ((data.realname != null && data.realname != '') ? data.realname : ((data.username != null && data.username != '') ? data.username : null)); data.title = 'MeshCentral Next' + (dn != null ? (' - ' + dn) : ''); }
+                            if (data.title && data.msg) {
                             MeshServerLogEx(18, [data.title, data.msg], "Displaying message box, title=" + data.title + ", message=" + data.msg, data);
                             if (process.platform == 'win32') {
                                 var dlgdone = false;
@@ -2836,7 +2837,7 @@ function terminal_end()
 function terminal_consent_ask(ws) {
     ws.write(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: "Waiting for user to grant access...", msgid: 1 }));
     var consentMessage = currentTranslation['terminalConsent'].replace(/\{0\}/g, ws.httprequest.realname).replace(/\{1\}/g, ws.httprequest.username);
-    var consentTitle = 'MeshCentral';
+    var consentTitle = 'MeshCentral Next';
     if (ws.httprequest.soptions != null) {
         if (ws.httprequest.soptions.consentTitle != null) { consentTitle = ws.httprequest.soptions.consentTitle; }
         if (ws.httprequest.soptions.consentMsgTerminal != null) { consentMessage = ws.httprequest.soptions.consentMsgTerminal.replace(/\{0\}/g, ws.httprequest.realname).replace(/\{1\}/g, ws.httprequest.username); }
@@ -3308,7 +3309,7 @@ function tunnel_kvm_end()
     if (this.desktop.kvm.connectionCount == 0)
     {
         // Display a toast message. This may not be supported on all platforms.
-        // try { require('toaster').Toast('MeshCentral', 'Remote Desktop Control Ended.'); } catch (ex) { }
+        // try { require('toaster').Toast('MeshCentral Next', 'Remote Desktop Control Ended.'); } catch (ex) { }
 
         this.httprequest.desktop.kvm.end();
         if (this.httprequest.desktop.kvm.connectionBar)
@@ -3417,7 +3418,7 @@ function kvm_consent_ask(ws){
     // Send a console message back using the console channel, "\n" is supported.
     ws.write(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: "Waiting for user to grant access...", msgid: 1 }));
     var consentMessage = currentTranslation['desktopConsent'].replace(/\{0\}/g, ws.httprequest.realname).replace(/\{1\}/g, ws.httprequest.username);
-    var consentTitle = 'MeshCentral';
+    var consentTitle = 'MeshCentral Next';
     if (ws.httprequest.soptions != null) {
         if (ws.httprequest.soptions.consentTitle != null) { consentTitle = ws.httprequest.soptions.consentTitle; }
         if (ws.httprequest.soptions.consentMsgDesktop != null) { consentMessage = ws.httprequest.soptions.consentMsgDesktop.replace(/\{0\}/g, ws.httprequest.realname).replace(/\{1\}/g, ws.httprequest.username); }
@@ -3561,7 +3562,7 @@ function files_consent_ask(ws){
     // Send a console message back using the console channel, "\n" is supported.
     ws.write(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: "Waiting for user to grant access...", msgid: 1 }));
     var consentMessage = currentTranslation['fileConsent'].replace(/\{0\}/g, ws.httprequest.realname).replace(/\{1\}/g, ws.httprequest.username);
-    var consentTitle = 'MeshCentral';
+    var consentTitle = 'MeshCentral Next';
 
     if (ws.httprequest.soptions != null) {
         if (ws.httprequest.soptions.consentTitle != null) { consentTitle = ws.httprequest.soptions.consentTitle; }
@@ -3662,7 +3663,7 @@ function registry_consent_ok(ws){
 function registry_consent_ask(ws){
     ws.write(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: "Waiting for user to grant access...", msgid: 1 }));
     var consentMessage = currentTranslation['registryConsent'].replace(/\{0\}/g, ws.httprequest.realname).replace(/\{1\}/g, ws.httprequest.username);
-    var consentTitle = 'MeshCentral';
+    var consentTitle = 'MeshCentral Next';
     if (ws.httprequest.soptions != null) {
         if (ws.httprequest.soptions.consentTitle != null) { consentTitle = ws.httprequest.soptions.consentTitle; }
         if (ws.httprequest.soptions.consentMsgRegistry != null) { consentMessage = ws.httprequest.soptions.consentMsgRegistry.replace(/\{0\}/g, ws.httprequest.realname).replace(/\{1\}/g, ws.httprequest.username); }
@@ -6085,10 +6086,10 @@ function processConsoleCommand(cmd, args, rights, sessionid) {
             case 'toast': {
                 if (args['_'].length < 1) { response = 'Proper usage: toast "message"'; } else {
                     if (require('MeshAgent')._tsid == null) {
-                        require('toaster').Toast('MeshCentral', args['_'][0]).then(sendConsoleText, sendConsoleText);
+                        require('toaster').Toast('MeshCentral Next', args['_'][0]).then(sendConsoleText, sendConsoleText);
                     }
                     else {
-                        require('toaster').Toast('MeshCentral', args['_'][0], require('MeshAgent')._tsid).then(sendConsoleText, sendConsoleText);
+                        require('toaster').Toast('MeshCentral Next', args['_'][0], require('MeshAgent')._tsid).then(sendConsoleText, sendConsoleText);
                     }
                 }
                 break;
