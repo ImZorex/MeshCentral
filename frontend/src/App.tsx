@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { PwInput } from './pw'
 import {
   LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
   Moon, Sun, Rows3, Rows4, Plug, Unplug, RefreshCw,
@@ -202,7 +203,7 @@ export function App() {
 }
 
 function LoginForm(props: { onLogin: (u: string, p: string) => Promise<boolean> }) {
-  const [u, setU] = useState('admin'); const [p, setP] = useState(''); const [err, setErr] = useState(false)
+  const [u, setU] = useState('admin'); const [p, setP] = useState(''); const [err, setErr] = useState(false); const [busy, setBusy] = useState(false)
   // Rate limit policy comes from the server (GET /loginpolicy — reflects Settings.MaxInvalidLogin);
   // nothing here hard-codes attempt counts or durations.
   const [rl, setRl] = useState<{ enabled: boolean; count?: number; windowMinutes?: number; lockMinutes?: number | null; locked?: boolean; retryAfterSeconds?: number; attemptsRemaining?: number } | null>(null)
@@ -219,8 +220,10 @@ function LoginForm(props: { onLogin: (u: string, p: string) => Promise<boolean> 
   const mmss = (s: number) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
   const submit = async (e: Event) => {
     e.preventDefault()
-    if (locked) return
+    if (locked || busy) return
+    setBusy(true)
     const ok = await props.onLogin(u, p)
+    setBusy(false)
     setErr(!ok)
     if (!ok) pollPolicy()
   }
@@ -228,11 +231,10 @@ function LoginForm(props: { onLogin: (u: string, p: string) => Promise<boolean> 
     <form class="grid gap-2 text-[13px]" onSubmit={submit}>
       <input value={u} onInput={(ev) => setU((ev.target as HTMLInputElement).value)} autocomplete="username" placeholder="username"
         class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" disabled={locked} />
-      <input type="password" value={p} onInput={(ev) => setP((ev.target as HTMLInputElement).value)} autocomplete="current-password" placeholder="password"
-        class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" disabled={locked} />
+      <PwInput cls="h-[var(--input-h)] px-3 pr-8 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" value={p} setValue={setP} placeholder="password" autocomplete="current-password" />
       {locked && <div class="text-bad text-[12px]">Too many failed attempts. Locked — try again in {mmss(lockLeft)}.</div>}
       {!locked && err && <div class="text-bad text-[12px]">Login failed.{rl?.enabled && rl.attemptsRemaining != null && rl.attemptsRemaining < (rl.count ?? 0) ? ` ${rl.attemptsRemaining} of ${rl.count} attempts remaining in this ${rl.windowMinutes}-minute window.` : ''}</div>}
-      <button class="h-[var(--input-h)] rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled={locked}>Sign in</button>
+      <button class="h-[var(--input-h)] rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled={locked || busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
     </form>
   )
 }

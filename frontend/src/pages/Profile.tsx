@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'preact/hooks'
+import { PwInput } from '../pw'
 import { UserCircle, KeyRound, ShieldCheck, QrCode, Trash2, Save } from 'lucide-preact'
 import type { Portal } from './Devices'
 
 // Self-service account page: display name, email, password, two-factor enrollment.
 // All verbs here act on the CURRENT session user (server enforces ownership).
-export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { name: string; email: string; totp?: boolean } }) {
+export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { name: string; username?: string; email: string; totp?: boolean } }) {
   const { client, toast } = props.portal
+  const [username, setUsername] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -16,7 +18,7 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
 
   useEffect(() => {
     const u = props.self
-    if (u) { setName(u.name ?? ''); setEmail(u.email ?? ''); if (u.totp) setOtp({ state: 'on' }) }
+    if (u) { setUsername(u.username ?? ''); setName(u.name ?? ''); setEmail(u.email ?? ''); if (u.totp) setOtp({ state: 'on' }) }
     setLoaded(!!u)
   }, [props.selfId, props.self?.email])
 
@@ -74,6 +76,9 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
       <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] grid gap-3">
         <div class="flex items-center gap-2 font-semibold text-[14px]"><UserCircle size={16} class="text-accent-hi" /> Account</div>
         <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+          <label class="grid gap-1 text-[12px] text-ink-dim">Username <span class="invisible">*</span>
+            <input class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink-dim opacity-70" value={username} disabled title="Username cannot be changed" />
+          </label>
           <label class="grid gap-1 text-[12px] text-ink-dim">Display name <span class="text-bad">*</span>
             <input class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
           </label>
@@ -90,14 +95,14 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
       <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] grid gap-3">
         <div class="flex items-center gap-2 font-semibold text-[14px]"><KeyRound size={16} class="text-accent-hi" /> Password</div>
         <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-          <label class="grid gap-1 text-[12px] text-ink-dim col-span-2">Current password <span class="text-bad">*</span>
-            <input type="password" autocomplete="current-password" class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink" value={oldpw} onInput={(e) => setOldpw((e.target as HTMLInputElement).value)} />
+          <label class="grid gap-1 text-[12px] text-ink-dim">Current password <span class="text-bad">*</span>
+            <PwInput autocomplete="current-password" value={oldpw} setValue={setOldpw} />
           </label>
           <label class="grid gap-1 text-[12px] text-ink-dim">New password <span class="text-bad">*</span>
-            <input type="password" autocomplete="new-password" class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink" value={newpw} onInput={(e) => setNewpw((e.target as HTMLInputElement).value)} />
+            <PwInput autocomplete="new-password" value={newpw} setValue={setNewpw} />
           </label>
           <label class="grid gap-1 text-[12px] text-ink-dim">Confirm new password <span class="text-bad">*</span>
-            <input type="password" autocomplete="new-password" class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink" value={newpw2} onInput={(e) => setNewpw2((e.target as HTMLInputElement).value)} />
+            <PwInput autocomplete="new-password" value={newpw2} setValue={setNewpw2} />
           </label>
         </div>
         <div class="flex items-center justify-end gap-3 text-[12px]">
