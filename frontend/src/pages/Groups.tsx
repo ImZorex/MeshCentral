@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { useSort, SortHeader } from '../sort'
-import { Plus, Trash2, Users2, ChevronDown, ChevronRight, UserPlus, X, Bell } from 'lucide-preact'
+import { Plus, Trash2, Users2, ChevronDown, ChevronRight, UserPlus, X, Bell, Download } from 'lucide-preact'
 import { MR, FULL } from '../roles'
 import type { Portal } from './Devices'
 import type { McUser } from './Users'
@@ -267,6 +267,34 @@ function AmtTools({ onSetupBin, onScan, onImport }: { onSetupBin: (a: { oldmebxp
   )
 }
 
+function BoundAgents({ g }: { g: McGroup }) {
+  const [open, setOpen] = useState(false)
+  const tail = g.id.split('/')[2]
+  const WIN: [string, number][] = [['Windows 64-bit', 4], ['Windows 32-bit', 3], ['Windows ARM64', 43]]
+  const OTHER: [string, number][] = [['Linux x64', 6], ['macOS', 14]]
+  const link = 'flex items-center gap-1.5 text-[12px] hover:text-accent-hi'
+  return (
+    <div class="mt-2 rounded-md border border-line bg-raised/30 overflow-hidden">
+      <button onClick={() => setOpen(o => !o)} class="w-full h-8 px-3 flex items-center gap-2 text-[12px] font-medium text-ink-soft hover:text-ink">
+        <ChevronRight size={13} class={open ? 'rotate-90 transition-transform' : 'transition-transform'} /> Agent downloads
+        {!open && <span class="ml-2 text-[11px] font-normal text-ink-dim">binders pre-configured for “{g.name}”</span>}
+      </button>
+      {open && (
+        <div class="px-3 pb-3 grid gap-1.5 text-[12px]">
+          {WIN.map(([l, id]) => (
+            <a class={link} href={'/meshagents?id=' + id + '&meshid=' + tail}><Download size={12} />{l} — installer with this group embedded</a>
+          ))}
+          {OTHER.map(([l, id]) => (
+            <span class="flex items-center gap-3"><a class={link} href={'/meshagents?id=' + id}><Download size={12} />{l} binary</a>
+              <a class={link} href={'/meshsettings?id=' + tail}>meshagent.msh</a></span>
+          ))}
+          <p class="text-[11px] text-ink-dim pt-1 leading-relaxed">Windows files carry the group binding inside the setup .exe. Linux service install: put <code class="font-mono">meshinstall.sh</code> (<a class="underline" href="/meshagents?id=1">download</a>), the binary and <code class="font-mono">meshagent.msh</code> in one folder and run the script with sudo. Re-binding an installed agent: replace the <code class="font-mono">.msh</code> next to its binary (named after it) and restart — the agent imports and re-pairs on startup.</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function AmtEditor({ g, onSave }: { g: McGroup; onSave: (pol: any) => void }) {
   const cur = g.amt
   const [type, setType] = useState(cur?.type ?? 0)
@@ -380,6 +408,7 @@ function FragmentGroup(p: any) {
               <AmtEditor g={g} onSave={(pol: any) => p.onAmtPolicy(g, pol)} />
               <ConsentEditor g={g} onSave={(c: number, f: number, e: number) => p.onConsent(g, c, f, e)} />
               <AmtTools onSetupBin={p.onSetupBin} onScan={(r: string) => p.onScan(g, r)} onImport={(d: any) => p.onImport(g, d)} />
+              <BoundAgents g={g} />
             </div>
           </div>
         </td></tr>
