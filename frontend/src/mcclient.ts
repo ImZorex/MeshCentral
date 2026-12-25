@@ -139,7 +139,7 @@ export function normalizeDevices(nodesByMesh: Record<string, any[]>, meshes: any
         groupId: meshid,
         os: n.osdesc ?? (n.agent?.id === 17 ? 'Android' : n.agent?.id === 1 ? 'Windows' : '?'),
         ip: n.ip ?? n.host ?? '',
-        online: (n.conn ?? 0) === 1,
+        online: ((n.conn ?? 0) & 3) !== 0, // agent-ws (1) OR live CIRA (2); pwr bit alone is not "connected"
         power: n.pwr ?? 0,
         icon: n.icon ?? 0,
         tags: Array.isArray(n.tags) ? n.tags.join(', ') : (typeof n.tags == 'string' ? n.tags : ''),
