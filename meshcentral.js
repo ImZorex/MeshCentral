@@ -3833,12 +3833,20 @@ function applyHashPepper() {
                 continue;
             }
 
-            if (!agentpath) continue;
+            if (!agentpath) {
+                if (domain.id == '' && obj.agentBinaryWarned == null) { obj.agentBinaryWarned = {}; }
+                if (domain.id == '' && obj.agentBinaryWarned[archid] == null) { obj.agentBinaryWarned[archid] = 1; console.log('WARNING: No agent binary for id ' + archid + ' (' + (obj.meshAgentsArchitectureNumbers[archid] ? obj.meshAgentsArchitectureNumbers[archid].name : '?') + '). Downloads for it will 404. Run "node agents/check-releases.js --output agents/bin" to populate agents from the configured release repositories (Settings.agentDownloads).'); }
+                continue;
+            }
 
             // Fetch agent binary information
             var stats = null;
             try { stats = obj.fs.statSync(agentpath); } catch (ex) { }
-            if ((stats == null) || !stats.isFile()) continue;
+            if ((stats == null) || !stats.isFile()) {
+                if (domain.id == '' && obj.agentBinaryWarned == null) { obj.agentBinaryWarned = {}; }
+                if (domain.id == '' && obj.agentBinaryWarned[archid] == null) { obj.agentBinaryWarned[archid] = 1; console.log('WARNING: Agent binary for id ' + archid + ' is missing on disk: ' + agentpath); }
+                continue;
+            }
 
             // Setup agent information
             archcount++;
