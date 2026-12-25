@@ -9078,13 +9078,33 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     function handleAmtCommand(cmd, node) {
         if (cmd == null) return;
-        var host = cmd.nodeid;
-        if (cmd.mode == 1) { host = node.host; }
-        var tlsoptions = null;
-        var wscomm = WsmanComm(host, node.intelamt.tls ? 16993 : 16992, node.intelamt.user, node.intelamt.pass, (node.intelamt.tls == 1), tlsoptions);
-        wscomm.xtlsFingerprint = 0;   // Self-signed ME certificate, no certificate checking (same policy as amtmanager direct-connect)
-        var wsman = Wsman(wscomm);
-        var amt = Amt(wsman);
+        var wscomm = null;
+        try {
+            var tls = ((node.intelamt != null) && (node.intelamt.tls == 1)) ? 1 : 0;
+            var port = (tls == 1) ? 16993 : 16992;
+            var user = (node.intelamt != null) ? node.intelamt.user : null;
+            var pass = (node.intelamt != null) ? node.intelamt.pass : null;
+            if (user == null) {   // Same credential fallback amtmanager uses for activated devices
+                var accts = ((domain.amtmanager != null) && Array.isArray(domain.amtmanager.adminaccounts) && (domain.amtmanager.adminaccounts.length > 0)) ? domain.amtmanager.adminaccounts[0] : null;
+                if (accts != null) { user = accts.user; pass = accts.pass; }
+            }
+            if (cmd.mode == 1) {
+                if (node.host == null) { try { ws.send(JSON.stringify({ 'error': 'No host address for direct AMT connection' })); } catch (ex) { } return; }
+                wscomm = WsmanComm(node.host, port, user, pass, tls, null);    // Direct TCP connection to the ME
+            } else {
+                // Mode 2: WSMAN rides the CIRA (or agent-held LMS) tunnel. amtmanager keeps the live
+                // MPS connection on its device record; mpsserver.ciraConnections is the backup lookup.
+                var ciraconn = ((parent.parent.amtManager != null) && (parent.parent.amtManager.amtDevices[node._id] != null)) ? parent.parent.amtManager.amtDevices[node._id].mpsConnection : null;
+                if (ciraconn == null) {
+                    var conns = (parent.parent.mpsserver != null) ? parent.parent.mpsserver.ciraConnections[node._id] : null;
+                    if (Array.isArray(conns)) { for (var ci in conns) { if (conns[ci] != null) { ciraconn = conns[ci]; break; } } } else if (conns != null) { ciraconn = conns; }
+                }
+                if (ciraconn == null) { try { ws.send(JSON.stringify({ 'error': 'No live Intel AMT connection to this device (CIRA down or ME asleep)' })); } catch (ex) { } return; }
+                wscomm = WsmanComm(node._id, port, user, pass, tls, null, ciraconn);   // 7th arg = MPS connection: wsman-over-CIRA, exactly the amtmanager pattern
+            }
+            wscomm.xtlsFingerprint = 0;   // Self-signed ME certificate, no cert checking (same policy as amtmanager)
+            var wsman = Wsman(wscomm);
+            var amt = Amt(wsman);
         switch (cmd.command) {
             case 'Get-GeneralSettings': {
                 amt.Get('AMT_GeneralSettings', function (obj, name, response, status) {
@@ -9100,6 +9120,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             default: {
                 // Do nothing
             }
+        }
+        } catch (ex) {
+            // An exception here used to kill the whole web worker (uncaught TypeError in stack setup). Contain it.
+            try { ws.send(JSON.stringify({ 'error': 'AMT command failed: ' + ex })); } catch (ex2) { }
         }
     }
 
