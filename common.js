@@ -113,6 +113,15 @@ module.exports.data2blob = function (data) {
 //   devices: 96 hex (48-byte SHA-384 digests rendered as hex).
 // Legacy keeps the historical mangled-base64 forms byte-for-byte.
 module.exports.idFormatHex = true;
+// Convert a group id tail into the hex blob that goes in .msh files as MeshID=0x…
+// Hex-format groups (32 hex chars): the agent receives the ASCII bytes OF the id
+// (32-byte payload, matching the agent DB check at agentcore.c len==32 and the
+// zero-padded AuthInfo slot). Legacy groups keep the historical base64 decode.
+module.exports.agentMeshIdHex = function (tail) {
+    if (typeof tail != 'string' || tail.length == 0) return null;
+    if (/^[0-9A-Fa-f]{32}$/.test(tail)) return Buffer.from(tail.toLowerCase(), 'ascii').toString('hex').toUpperCase();
+    return Buffer.from(tail.replace(/\@/g, '+').replace(/\$/g, '/'), 'base64').toString('hex').toUpperCase();
+}
 module.exports.sessionId = function (crypto) {
     if (module.exports.idFormatHex) return crypto.randomBytes(12).toString('hex');
     return Buffer.from(crypto.randomBytes(9), 'binary').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
