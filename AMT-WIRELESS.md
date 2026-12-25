@@ -57,15 +57,14 @@ Supporting agent modules exist: `agents/modules_meshcore/wifi-scanner.js`(+
 
 | Gap | Impact | Fix lane |
 |---|---|---|
-| Never sets `CIM_WiFiPort.RequestedState = 2` | ME radio port may stay disabled → no Wi-Fi CIRA regardless of profiles | **Lane A** (one Put in `attemptWifiSync`) |
+| ~~Never sets the Wi-Fi port state~~ **RETRACTION (2026-12-25): already implemented** — the sync chain calls `CIM_WiFiPort_RequestStateChange(32769)` ("Enabled in S0, Sx/AC"), hardcoded always-enable, right after the sync-flag Put | none — no code needed | **Lane A is config-only** (server `wifiprofiles` entry; the port + sync enables ride the existing checkin sync) |
 | Host-profile sync relies on Intel **LMS** being installed; MeshCentral's agent replaces LMS for MEI but never relays Windows WLAN profiles | On boxes without LMS (our benches), sync flag=1 has nothing feeding it | **Lane B** (agent-side profile harvest → existing AddWiFiSettings engine) |
 | `UEFIWiFiProfileShareEnabled` untouched | No pre-boot Wi-Fi | optional, boot-capability gated |
 
 ## 4. Lane A — bench procedure (wireless CIRA on the EliteBook)
 
-1. Patch `attemptWifiSync`: after the sync-flag Put, Get/Put `CIM_WiFiPort` →
-   `RequestedState = 2` (only when `EnabledState != 2`), same copy-everything-else
-   discipline as the existing Put (never clobber unrelated fields).
+1. **No code change needed** (see retraction above) — port enable + sync flag ride
+   the existing checkin chain once the device has an AMT policy and connType 2 link.
 2. Lab config: add the office SSID under `domains...amtmanager.wifiprofiles`
    (name/ssid/authentication/encryption/type + password for PSK). ValueMap per DMTF
    `CIM_WiFiEndpointSettings` (code branches above give the PSK vs 802.1x sets).
