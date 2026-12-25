@@ -572,7 +572,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 obj.agentInfo.platformType = common.ReadInt(msg, 14);
                 if (obj.agentInfo.platformType > 8 || obj.agentInfo.platformType < 1) { obj.agentInfo.platformType = 1; }
                 if (msg.substring(50, 66) == '\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0') {
-                    obj.meshid = Buffer.from(msg.substring(18, 50), 'binary').toString('hex'); // Older HEX MeshID
+                    var meshidascii = msg.substring(18, 50);
+                    if (/^[0-9A-Fa-f]{32}$/.test(meshidascii)) { obj.meshid = meshidascii.toLowerCase(); } // Hex-format group id: ASCII payload of the 32-hex id (see common.agentMeshIdHex)
+                    else obj.meshid = Buffer.from(msg.substring(18, 50), 'binary').toString('hex'); // Older HEX MeshID
                 } else {
                     obj.meshid = Buffer.from(msg.substring(18, 66), 'binary').toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); // New Base64 MeshID
                 }
