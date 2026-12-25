@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "releases": [
     {
-      "repository": "Ylianst/MeshAgent",
+      "repository": "ImZorex/MeshAgent",
       "tag": "legacy-1.2.6",
       "files": [
         {
@@ -170,7 +170,7 @@
       ]
     },
     {
-      "repository": "Ylianst/MeshCentralAndroidAgent",
+      "repository": "ImZorex/MeshAgent",
       "tag": "legacy-1.2.6",
       "files": [
         {
