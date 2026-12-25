@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { useSort, SortHeader } from '../sort'
-import { Plus, Trash2, Users2, ChevronDown, ChevronRight, UserPlus, X, Bell, Download } from 'lucide-preact'
+import { Plus, Trash2, Users2, ChevronDown, ChevronRight, UserPlus, X, Bell } from 'lucide-preact'
 import { MR, FULL } from '../roles'
 import type { Portal } from './Devices'
 import type { McUser } from './Users'
@@ -270,25 +270,38 @@ function AmtTools({ onSetupBin, onScan, onImport }: { onSetupBin: (a: { oldmebxp
 function BoundAgents({ g }: { g: McGroup }) {
   const [open, setOpen] = useState(false)
   const tail = g.id.split('/')[2]
-  const WIN: [string, number][] = [['Windows 64-bit', 4], ['Windows 32-bit', 3], ['Windows ARM64', 43]]
-  const OTHER: [string, number][] = [['Linux x64', 6], ['macOS', 14]]
-  const link = 'flex items-center gap-1.5 text-[12px] hover:text-accent-hi'
+  const msh = '/meshsettings?id=' + tail
+  const scr = '/meshagents?script=1'
+  const win: [string, number][] = [['Windows 64-bit', 4], ['Windows 32-bit', 3], ['Windows ARM64', 43]]
+  const nix: [string, number, string][] = [
+    ['Linux x64', 6, 'sudo ./meshinstall.sh <server-url> ' + tail + '  ·  uninstall: sudo ./meshinstall.sh -x'],
+    ['Linux ARM64', 26, 'sudo ./meshinstall.sh <server-url> ' + tail + '  ·  uninstall: sudo ./meshinstall.sh -x'],
+    ['macOS', 10005, './meshagent -fullinstall (binary + meshagent.msh in one folder)  ·  uninstall: ./meshagent -fulluninstall'],
+  ]
+  const a = 'text-[12px] text-ink-soft hover:text-accent-hi underline underline-offset-2 decoration-line'
+  const row = 'flex flex-wrap items-center gap-x-3 gap-y-1'
   return (
     <div class="mt-2 rounded-md border border-line bg-raised/30 overflow-hidden">
       <button onClick={() => setOpen(o => !o)} class="w-full h-8 px-3 flex items-center gap-2 text-[12px] font-medium text-ink-soft hover:text-ink">
         <ChevronRight size={13} class={open ? 'rotate-90 transition-transform' : 'transition-transform'} /> Agent downloads
-        {!open && <span class="ml-2 text-[11px] font-normal text-ink-dim">binders pre-configured for “{g.name}”</span>}
+        {!open && <span class="ml-2 text-[11px] font-normal text-ink-dim">Agent files for {g.name}</span>}
       </button>
       {open && (
         <div class="px-3 pb-3 grid gap-1.5 text-[12px]">
-          {WIN.map(([l, id]) => (
-            <a class={link} href={'/meshagents?id=' + id + '&meshid=' + tail}><Download size={12} />{l} — installer with this group embedded</a>
+          {win.map(([l, id]) => (
+            <div class={row}><span class="w-28 text-ink-dim">{l}</span>
+              <a class={a} href={'/meshagents?id=' + id + '&meshid=' + tail}>installer .exe (binding embedded)</a></div>
           ))}
-          {OTHER.map(([l, id]) => (
-            <span class="flex items-center gap-3"><a class={link} href={'/meshagents?id=' + id}><Download size={12} />{l} binary</a>
-              <a class={link} href={'/meshsettings?id=' + tail}>meshagent.msh</a></span>
+          {nix.map(([l, id, hint]) => (
+            <div class="grid gap-0.5">
+              <div class={row}><span class="w-28 text-ink-dim">{l}</span>
+                <a class={a} href={'/meshagents?id=' + id}>binary</a>
+                <a class={a} href={msh}>meshagent.msh</a>
+                <a class={a} href={scr}>meshinstall.sh</a></div>
+              <div class="text-[11px] text-ink-dim font-mono pl-28 truncate" title={hint}>{hint}</div>
+            </div>
           ))}
-          <p class="text-[11px] text-ink-dim pt-1 leading-relaxed">Windows files carry the group binding inside the setup .exe. Linux service install: put <code class="font-mono">meshinstall.sh</code> (<a class="underline" href="/meshagents?id=1">download</a>), the binary and <code class="font-mono">meshagent.msh</code> in one folder and run the script with sudo. Re-binding an installed agent: replace the <code class="font-mono">.msh</code> next to its binary (named after it) and restart — the agent imports and re-pairs on startup.</p>
+          <p class="text-[11px] text-ink-dim pt-1 leading-relaxed">To re-bind an already-installed agent, replace the .msh named after its binary and restart — the agent imports it and re-pairs on startup.</p>
         </div>
       )}
     </div>
