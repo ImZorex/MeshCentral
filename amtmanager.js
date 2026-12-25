@@ -96,6 +96,12 @@ module.exports.CreateAmtManager = function (parent) {
         // Check WIFI profiles
         //var wifiAuthMethod = { 1: "Other", 2: "Open", 3: "Shared Key", 4: "WPA PSK", 5: "WPA 802.1x", 6: "WPA2 PSK", 7: "WPA2 802.1x", 32768: "WPA3 SAE IEEE 802.1x", 32769: "WPA3 OWE IEEE 802.1x" };
         //var wifiEncMethod = { 1: "Other", 2: "WEP", 3: "TKIP", 4: "CCMP", 5: "None" }
+        if ((domain.amtmanager.wifiprofiles != null) && (Array.isArray(domain.amtmanager.wifiprofiles) == false) && (typeof domain.amtmanager.wifiprofiles == 'object')) {
+            // Also accept the { name: { profile } } map form (same shape as per-group mesh.amt.wifiprofiles)
+            var wmap0 = domain.amtmanager.wifiprofiles, warr0 = [];
+            for (var wk0 in wmap0) { var wp0 = Object.assign({}, wmap0[wk0]); if ((wp0.name == null) || (wp0.name == '')) wp0.name = wk0; warr0.push(wp0); }
+            domain.amtmanager.wifiprofiles = warr0;
+        }
         if (Array.isArray(domain.amtmanager.wifiprofiles) == true) {
             var goodWifiProfiles = [];
             for (var i = 0; i < domain.amtmanager.wifiprofiles.length; i++) {
@@ -476,7 +482,7 @@ module.exports.CreateAmtManager = function (parent) {
             // Fetch Intel AMT setup policy
             // mesh.amt.type: 0 = No Policy, 1 = Deactivate CCM, 2 = Manage in CCM, 3 = Manage in ACM
             // mesh.amt.cirasetup: 0 = No Change, 1 = Remove CIRA, 2 = Setup CIRA
-            var amtPolicy = 0, ciraPolicy = 0, badPass = 0, password = null;
+            var amtPolicy = 0, ciraPolicy = 0, badPass = 0, password = null, wifiProfiles = null, wifisync = null;
             if (mesh.amt != null) {
                 if (mesh.amt.type) { amtPolicy = mesh.amt.type; }
                 if (mesh.amt.type == 4) {
@@ -489,10 +495,12 @@ module.exports.CreateAmtManager = function (parent) {
                     if (mesh.amt.badpass) { badPass = mesh.amt.badpass; }
                     if ((typeof mesh.amt.password == 'string') && (mesh.amt.password != '')) { password = mesh.amt.password; }
                 }
+                if (mesh.amt.wifiprofiles != null) { wifiProfiles = normalizeWifiProfileList(mesh.amt.wifiprofiles); }
+                if ((mesh.amt.wifisync == 0) || (mesh.amt.wifisync == 1)) { wifisync = mesh.amt.wifisync; }
             }
             if (amtPolicy == 0) { ciraPolicy = 0; } // If no policy, don't change CIRA state.
             if (amtPolicy == 1) { ciraPolicy = 1; } // If deactivation policy, clear CIRA.
-            dev.policy = { amtPolicy: amtPolicy, ciraPolicy: ciraPolicy, badPass: badPass, password: password };
+            dev.policy = { amtPolicy: amtPolicy, ciraPolicy: ciraPolicy, badPass: badPass, password: password, wifiProfiles: wifiProfiles, wifisync: wifisync };
 
             // Setup the monitored device
             dev.name = node.name;
@@ -1454,6 +1462,23 @@ module.exports.CreateAmtManager = function (parent) {
     // This method will sync the WIFI profiles from the device and the server, but does not care about profile priority.
     // We also sync wired 802.1x at the same time since we only allow a single 802.1x profile per device shared between wired and wireless
     // We may want to work on an alternate version that does do priority if requested.
+    // Normalize a wifi profile list given as array or { name: profile } map. Defaults: WPA2-PSK / CCMP / Infrastructure.
+    function normalizeWifiProfileList(list) {
+        var out = [];
+        if (list == null) return out;
+        if (Array.isArray(list)) { for (var i in list) out.push(Object.assign({}, list[i])); }
+        else { for (var k in list) { var p = Object.assign({}, list[k]); if ((p.name == null) || (p.name == '')) p.name = k; out.push(p); } }
+        for (var j in out) {
+            var q = out[j];
+            if ((q.ssid == null) || (typeof q.ssid != 'string') || (q.ssid == '')) { delete out[j]; continue; }
+            if ((q.name == null) || (q.name == '')) q.name = q.ssid;
+            if (typeof q.authentication != 'number') q.authentication = 6;
+            if (typeof q.encryption != 'number') q.encryption = 4;
+            q.type = 3;
+        }
+        return out;
+    }
+
     function attemptWifiSync(dev, func) {
         if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
         if (dev.policy.amtPolicy == 0) { func(dev); return; } // If there is no Intel AMT policy, skip this operation.
@@ -1533,9 +1558,14 @@ module.exports.CreateAmtManager = function (parent) {
 
             if (wirelessConfig) {
                 // If we have server WIFI profiles to sync, do this now.
-                if (parent.config.domains[dev.domainid].amtmanager.wifiprofiles != null) {
+                var mergedWifiProfiles = [];
+                if (parent.config.domains[dev.domainid].amtmanager.wifiprofiles != null) { for (var mgi in parent.config.domains[dev.domainid].amtmanager.wifiprofiles) mergedWifiProfiles.push(parent.config.domains[dev.domainid].amtmanager.wifiprofiles[mgi]); }
+                if (dev.policy.wifiProfiles != null) { // Per-group profiles merge over domain-level ones by name
+                    for (var mgj in dev.policy.wifiProfiles) { var clash = false; for (var mgk in mergedWifiProfiles) { if (mergedWifiProfiles[mgk].name == dev.policy.wifiProfiles[mgj].name) { mergedWifiProfiles[mgk] = dev.policy.wifiProfiles[mgj]; clash = true; } } if (clash == false) mergedWifiProfiles.push(dev.policy.wifiProfiles[mgj]); }
+                }
+                if (mergedWifiProfiles.length > 0) {
                     // The server and device WIFI profiles, find profiles to add and remove
-                    const sevProfiles = parent.config.domains[dev.domainid].amtmanager.wifiprofiles;
+                    const sevProfiles = mergedWifiProfiles;
                     const devProfiles = responses['CIM_WiFiEndpointSettings'].responses;
                     const netAuthProfiles = responses['CIM_IEEE8021xSettings'].responses;
                     var profilesToAdd = [], profilesToRemove = [];
@@ -1912,7 +1942,7 @@ module.exports.CreateAmtManager = function (parent) {
         if (wirelessConfig) {
             // Check if local WIFI profile sync is enabled, if not, enabled it.
             if ((responses['AMT_WiFiPortConfigurationService'] != null) && (responses['AMT_WiFiPortConfigurationService'].response != null) && (responses['AMT_WiFiPortConfigurationService'].response['localProfileSynchronizationEnabled'] == 0)) {
-                responses['AMT_WiFiPortConfigurationService'].response['localProfileSynchronizationEnabled'] = 1;
+                responses['AMT_WiFiPortConfigurationService'].response['localProfileSynchronizationEnabled'] = (dev.policy.wifisync === 0) ? 0 : 1;
                 dev.amtstack.Put('AMT_WiFiPortConfigurationService', responses['AMT_WiFiPortConfigurationService'].response, function (stack, name, response, status) {
                     if (status != 200) { dev.consoleMsg("Unable to enable local WIFI profile sync."); } else { dev.consoleMsg("Enabled local WIFI profile sync."); }
                 });

@@ -2772,6 +2772,22 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if ((command.amtpolicy.ccm != null) && common.validateInt(command.amtpolicy.ccm, 0, 2) == false) break; // Check the amtpolicy.ccm
                         if (common.validateInt(command.amtpolicy.cirasetup, 0, 2) == false) break; // Check the amtpolicy.cirasetup
                     }
+                    if (command.amtpolicy.wifisync != null) { if (common.validateInt(command.amtpolicy.wifisync, 0, 1) == false) break; }
+                    if (command.amtpolicy.wifiprofiles != null) {
+                        if ((common.validateObject(command.amtpolicy.wifiprofiles) == false)) break;
+                        var wpin = command.amtpolicy.wifiprofiles;
+                        if (Array.isArray(wpin) == false) { var wptmp = []; for (var wpk in wpin) { if ((wpin[wpk] != null) && (typeof wpin[wpk] == 'object')) { var wpv = wpin[wpk]; if (wpv.name == null) wpv.name = wpk; wptmp.push(wpv); } } wpin = wptmp; }
+                        var wpbad = false;
+                        for (var wpi in wpin) {
+                            var wpp = wpin[wpi];
+                            if ((wpp == null) || (typeof wpp != 'object')) { wpbad = true; break; }
+                            if (common.validateString(wpp.ssid, 1, 32) == false) { wpbad = true; break; }
+                            if ((wpp.password != null) && (common.validateString(wpp.password, 8, 63) == false)) { wpbad = true; break; }
+                            if ((wpp.authentication != null) && (typeof wpp.authentication != 'number')) { wpbad = true; break; }
+                            if ((wpp.encryption != null) && (typeof wpp.encryption != 'number')) { wpbad = true; break; }
+                        }
+                        if (wpbad == false) { command.amtpolicy.wifiprofiles = wpin; } else { command.amtpolicy.wifiprofiles = null; }
+                    }
 
                     mesh = parent.meshes[command.meshid];
                     if (mesh) {
@@ -2788,11 +2804,19 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (command.amtpolicy.type === 3) { amtpolicy.ccm = command.amtpolicy.ccm; }
                             if ((command.amtpolicy.password == null) && (mesh.amt != null) && (typeof mesh.amt.password == 'string')) { amtpolicy.password = mesh.amt.password; } // Keep the last password
                             if ((typeof command.amtpolicy.password == 'string') && (command.amtpolicy.password.length >= 8)) { amtpolicy.password = command.amtpolicy.password; } // Set a new password
+                        if (command.amtpolicy.wifiprofiles != null) {
+                            amtpolicy.wifiprofiles = command.amtpolicy.wifiprofiles;
+                            if ((mesh.amt != null) && (mesh.amt.wifiprofiles != null) && Array.isArray(mesh.amt.wifiprofiles)) { // Keep existing passwords when a same-named profile is saved without one
+                                for (var nwi in amtpolicy.wifiprofiles) { var nwp = amtpolicy.wifiprofiles[nwi]; if (nwp.password == null) { for (var owi in mesh.amt.wifiprofiles) { if (mesh.amt.wifiprofiles[owi].name == nwp.name) { nwp.password = mesh.amt.wifiprofiles[owi].password; break; } } } }
+                            }
+                        }
+                        if ((command.amtpolicy.wifisync == 0) || (command.amtpolicy.wifisync == 1)) { amtpolicy.wifisync = command.amtpolicy.wifisync; }
                         }
                         mesh.amt = amtpolicy;
                         db.Set(mesh);
                         var amtpolicy2 = Object.assign({}, amtpolicy); // Shallow clone
                         if (amtpolicy2.password != null) { amtpolicy2.password = 1; }
+                        if (amtpolicy2.wifiprofiles != null) { amtpolicy2.wifiprofiles = JSON.parse(JSON.stringify(amtpolicy2.wifiprofiles)); for (var mwi in amtpolicy2.wifiprofiles) { if (amtpolicy2.wifiprofiles[mwi].password != null) amtpolicy2.wifiprofiles[mwi].password = 1; } }
                         var event = { etype: 'mesh', userid: user._id, username: user.name, meshid: mesh._id, amt: amtpolicy2, action: 'meshchange', links: mesh.links, msgid: 141, msg: "Intel(r) AMT policy change", domain: domain.id, invite: mesh.invite };
                         if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                             event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
