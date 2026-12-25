@@ -9081,9 +9081,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         var host = cmd.nodeid;
         if (cmd.mode == 1) { host = node.host; }
         var tlsoptions = null;
-        var wsman = new Wsman(WsmanComm, host, node.intelamt.tls ? 16993 : 16992, node.intelamt.user, node.intelamt.pass,
-            node.intelamt.tls, tlsoptions, parent.parent, cmd.mode);
-        var amt = new Amt(wsman);
+        var wscomm = WsmanComm(host, node.intelamt.tls ? 16993 : 16992, node.intelamt.user, node.intelamt.pass, (node.intelamt.tls == 1), tlsoptions);
+        wscomm.xtlsFingerprint = 0;   // Self-signed ME certificate, no certificate checking (same policy as amtmanager direct-connect)
+        var wsman = Wsman(wscomm);
+        var amt = Amt(wsman);
         switch (cmd.command) {
             case 'Get-GeneralSettings': {
                 amt.Get('AMT_GeneralSettings', function (obj, name, response, status) {
@@ -9091,7 +9092,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         var resp = { action: 'amt', nodeid: cmd.nodeid, command: 'Get-GeneralSettings', value: response.Body }
                         ws.send(JSON.stringify(resp));
                     } else {
-                        ws.send(JSON.stringify({ 'error': error }));
+                        ws.send(JSON.stringify({ 'error': 'AMT request failed with status ' + status }));
                     }
                 });
                 break;
