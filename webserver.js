@@ -7826,6 +7826,20 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         if (domain == null) return;
                         parent.ipKvmManager.handleIpKvmGet(domain, req, res, next);
                     });
+
+                    // Intel AMT embedded web console reverse proxy over the agent tunnel (see meshamtui.js)
+                    obj.app.get(url + 'amtui.ashx/*', function (req, res, next) {
+                        const domain = getDomain(req);
+                        if (domain == null) return;
+                        if (obj.amtUiProxy == null) { obj.amtUiProxy = require('./meshamtui.js').CreateAmtUiProxy(obj); }
+                        obj.amtUiProxy.handleRequest(domain, req, res);
+                    });
+                    obj.app.post(url + 'amtui.ashx/*', function (req, res, next) {
+                        const domain = getDomain(req);
+                        if (domain == null) return;
+                        if (obj.amtUiProxy == null) { obj.amtUiProxy = require('./meshamtui.js').CreateAmtUiProxy(obj); }
+                        obj.amtUiProxy.handleRequest(domain, req, res);
+                    });
                 }
 
                 // Setup RDP unless indicated as disabled

@@ -1081,3 +1081,4 @@ function CreateMiniRouter(parent, nodeid, targetHost, targetPort) {
 }
 
 module.exports.CreateIPKVMManager = CreateIPKVMManager;
+module.exports.CreateMiniRouter = CreateMiniRouter;
