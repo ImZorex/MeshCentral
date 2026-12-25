@@ -18,6 +18,7 @@ export function AmtPanel(props: { client: McClient; nodeid: string; toast: (s: s
     setFields(null); setErr(null)
     const offA = client.on('amt', (m: any) => {
       if (m.nodeid === nodeid && m.command === 'Get-GeneralSettings') {
+        clearTimeout(t)
         const gs = m.value?.AMT_GeneralSettings ?? m.value ?? {}
         const flat: [string, string][] = []
         const walk = (o: any, pre: string) => {
@@ -32,7 +33,7 @@ export function AmtPanel(props: { client: McClient; nodeid: string; toast: (s: s
       }
     })
     const offE = client.on('*', (m: any) => {
-      if (m.error != null) { setErr(typeof m.error === 'string' ? m.error : JSON.stringify(m.error)); offA(); offE() }
+      if (m.error != null) { clearTimeout(t); offA(); offE(); setErr(typeof m.error === 'string' ? m.error : JSON.stringify(m.error)) }
     })
     const t = setTimeout(() => { offA(); offE(); setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection (wake it or check its CIRA profile).') }, 12000)
     client.send({ action: 'amt', nodeid, mode: 2, command: 'Get-GeneralSettings' })
@@ -72,19 +73,21 @@ export function AmtPanel(props: { client: McClient; nodeid: string; toast: (s: s
                 class="flex items-center gap-1.5 px-2 py-1 rounded-md text-[12px] bg-bad/20 text-bad hover:bg-bad/30 disabled:opacity-40"><Trash2 size={13} /> Confirm decommission</button>}
         </div>
         <div class="flex-1 min-h-0 overflow-auto p-3">
-          {err != null ? <div class="text-[13px] text-warn">{err}</div> :
-            fields == null ? <div class="text-[13px] text-ink-dim">Querying device…</div> : (
-              <table class="w-full text-[12px]">
-                <tbody>
-                  {fields.map(([k, v]) => (
-                    <tr key={k} class="border-b border-line/40">
-                      <td class="py-1 pr-3 text-ink-dim whitespace-nowrap align-top">{k}</td>
-                      <td class="py-1 font-mono break-all">{v}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+          {fields != null ? (
+            <table class="w-full text-[12px]">
+              <tbody>
+                {fields.map(([k, v]) => (
+                  <tr key={k} class="border-b border-line/40">
+                    <td class="py-1 pr-3 text-ink-dim whitespace-nowrap align-top">{k}</td>
+                    <td class="py-1 font-mono break-all">{v}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : err != null ? <div class="text-[13px] text-warn">{err}</div> : (
+            <div class="text-[13px] text-ink-dim">Querying device…</div>
+          )}
+
         </div>
     </FloatingWindow>
   )
