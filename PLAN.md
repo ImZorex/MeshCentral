@@ -157,3 +157,9 @@ is logged as a later modernization candidate.)
 1. Tag baseline `upstream-baseline` in fork; set up CI (Phase 0)
 2. Prove the stack end-to-end locally: SQLite + Docker compose run
 3. Spike: SPA skeleton connecting to a running server's WS to list devices (de-risks Phase 3 early)
+
+## 6. AMT wireless (Wi-Fi-only) CIRA
+Research + implementation map in **`AMT-WIRELESS.md`** (EMA/LMS mechanism, what
+`attemptWifiSync` already covers, Lane A = enable `CIM_WiFiPort`, Lane B = agent
+host-profile sync replacing LMS — spec review required before build). Wired CIRA
+proven live on NUC11 2026-12-25 via the `--cert`/LANonly fix.
