@@ -449,7 +449,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                 for (var i in qopList) { qopList[i] = qopList[i].trim(); }
                 if (qopList.indexOf('auth-int') >= 0) { obj.challengeParams['qop'] = 'auth-int'; } else { obj.challengeParams['qop'] = 'auth'; }
             }
-            if (obj.mpsConnection == null) { obj.socket.end(); } else { obj.socket.close(); }
+            if (obj.mpsConnection == null) { obj.socket.end(); } else if (typeof obj.socket.close == 'function') { obj.socket.close(); } else { obj.socket.end(); }   // CIRA serial-tunnel adapter has end() but no close() (TypeError at close-time 401 finalize since #92)
         } else {
             var r = obj.pendingAjaxCall.shift();
             if ((r == null) || (r.length < 1)) { /*console.log("pendingAjaxCall error, " + r);*/ return; } // Get a response without any pending requests.
@@ -505,7 +505,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                 if (obj.mpsConnection == null) {
                     obj.socket.destroy();
                 } else {
-                    if (obj.cirasocket != null) { obj.cirasocket.close(); } else { obj.socket.close(); } 
+                    if (obj.cirasocket != null) { obj.cirasocket.close(); } else if (typeof obj.socket.close == 'function') { obj.socket.close(); } else { obj.socket.end(); } 
                 }
             } catch (ex) { }
             obj.socket = null;
@@ -529,7 +529,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                 if (obj.mpsConnection == null) {
                     obj.socket.destroy();
                 } else {
-                    if (obj.cirasocket != null) { obj.cirasocket.close(); } else { obj.socket.close(); }
+                    if (obj.cirasocket != null) { obj.cirasocket.close(); } else if (typeof obj.socket.close == 'function') { obj.socket.close(); } else { obj.socket.end(); }
                 }
             } catch (ex) { }
             delete obj.socket;
