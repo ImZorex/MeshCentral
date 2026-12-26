@@ -9212,7 +9212,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     }
                     var cname = batchList.shift();
                     try {
-                        amt.Get(cname, function (o, n, res, st) { batchOut[cname] = { status: st, response: res }; batchNext() });
+                        // Enumerate, not Get: the ME returns selectorless instances via Enum (commander's batch is Enum-based)
+                        amt.Enum(cname, function (o, n, res, st) { batchOut[cname] = { status: st, responses: res, response: (Array.isArray(res) && res.length > 0) ? res[0] : (res != null && !Array.isArray(res) ? res : null) }; batchNext() });
                     } catch (ex4) { batchOut[cname] = { status: 400 }; batchNext() }
                 };
                 batchNext();
