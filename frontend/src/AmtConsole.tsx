@@ -22,19 +22,6 @@ const MENU: [Pane, string][] = [
   ['wsman', 'WSMAN Browser'],
 ]
 
-let libsLoading: Promise<void> | null = null
-function loadRedirLibs (): Promise<void> {
-  if (libsLoading != null) return libsLoading
-  const one = (src: string) => new Promise<void>((res, rej) => {
-    if (document.querySelector('script[src="' + src + '"]') != null) { res(); return }
-    const s = document.createElement('script')
-    s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('load ' + src))
-    document.head.appendChild(s)
-  })
-  libsLoading = Promise.all([one('/scripts/amt-desktop-0.0.2.js'), one('/scripts/amt-redir-ws-0.1.0.js')]).then(() => { })
-  return libsLoading
-}
-
 interface Props { client: any; nodeid: string; amtflags?: number; toast?: (m: string) => void; onClose: () => void }
 
 export function AmtConsole (props: Props) {
@@ -69,16 +56,14 @@ export function AmtConsole (props: Props) {
   function startKvm () {
     const host = deskRef.current
     if (host == null) return
+    if (!(window as any).Q) (window as any).Q = function (x: string) { return document.getElementById(x) }
     const id = 'amt-desk-' + (++seq.current)
-    host.innerHTML = '<div id="' + id + '" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;overflow:hidden"></div>'
-    loadRedirLibs().then(() => {
-      const w = window as any
-      if (w.CreateAmtRedirect == null || w.CreateAmtRemoteDesktop == null) { setErr('Redirection modules failed to load'); return }
-      stopStream()
-      // user='*' asks the SERVER to inject AMT credentials (webrelay serverauth=1) — none reach the browser
-      redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, document.getElementById(id)), '')
-      redirRef.current.Start(props.nodeid, 16994, '*', null, 0)
-    }).catch((e: any) => setErr(String(e)))
+    host.innerHTML = '<div style="width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000"><canvas id="' + id + '"></canvas></div>'
+    const w = window as any
+    if (w.CreateAmtRedirect == null || w.CreateAmtRemoteDesktop == null) { setErr('Redirection modules not loaded'); return }
+    stopStream()
+    redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
+    redirRef.current.Start(props.nodeid, 16994, '*', null, 0)
   }
 
   useEffect(() => { if (pane === 'kvm') setTimeout(startKvm, 60) }, [pane])
