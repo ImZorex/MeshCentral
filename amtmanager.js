@@ -2770,22 +2770,22 @@ module.exports.CreateAmtManager = function (parent) {
         if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
         if (status != 200) { dev.consoleMsg("Failed to activate Intel AMT to CCM."); removeAmtDevice(dev, 43); return; }
 
-        // Starting with Intel CSME 19.0, a CommitChanges is required after Setup in order for
-        // Intel AMT to move to post-provisioning state.
+        // CSME 19+ (and AMT 15/16 in our lab): a CommitChanges is required after Setup to reach
+        // post-provisioning. But Setup also transitions the ME into ADMIN_REALM auth on wsman, and
+        // this comm was created before activation WITHOUT credentials - committing as-is faults
+        // e:AccessDenied 'The sender was not authorized to access the resource' (HTTP 400, seen on
+        // AMT 16.1 and 15.0 alike). Install the credentials Setup just created, drop stale digest
+        // state, and let the normal 401-challenge negotiation authenticate the commit.
         if ((dev.temp != null) && (dev.temp.tlsconnect == 1)) {
             dev.consoleMsg("Committing changes...");
-            // CSME19+ faults (HTTP 400) on an EMPTY UserSerialNumber element: read the device's own
-            // UserSerialNumber from GeneralSettings and pass it only if actually set; otherwise the
-            // binding omits the element entirely (pre-19 wire shape).
-            dev.amtstack.Get('AMT_GeneralSettings', function (stack2, name2, response2, status2) {
-                if (isAmtDeviceValid(dev) == false) return;
-                var commitSerial = null;
-                try {
-                    var gs = (status2 == 200 && response2 != null) ? (response2.Body != null ? response2.Body.AMT_GeneralSettings : response2.AMT_GeneralSettings) : null;
-                    if (gs != null && typeof gs.UserSerialNumber == 'string' && gs.UserSerialNumber.length > 0) commitSerial = gs.UserSerialNumber;
-                } catch (ex) { }
-                dev.amtstack.AMT_SetupAndConfigurationService_CommitChanges(commitSerial, activateIntelAmtCcmEx3);
-            });
+            try {
+                var cc = dev.amtstack.wsman.comm;
+                cc.user = ((typeof dev.temp.user == 'string') && dev.temp.user.length > 0) ? dev.temp.user : 'admin';
+                cc.pass = dev.temp.pass;
+                cc.challengeParams = null;
+                cc.noncecounter = 1;
+            } catch (ex) { }
+            dev.amtstack.AMT_SetupAndConfigurationService_CommitChanges(null, activateIntelAmtCcmEx3);
             return;
         }
 
