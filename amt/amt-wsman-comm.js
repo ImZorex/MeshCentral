@@ -205,6 +205,14 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                 obj.socket.onStateChange = function (ccon, state) {
                     if (state == 0) {
                         // Channel closed
+                        if (obj.socketParseState == 2) { // Finish a close-terminated response before dropping state
+                            obj.socketParseState = 0;
+                            var ch = obj.socketXHeader, cb = obj.socketData;
+                            obj.socketXHeader = null; obj.socketData = '';
+                            obj.socketAccumulator = ''; obj.socketHeader = null; obj.socketState = 0;
+                            if (ch != null && ch.Directive != null) obj.xxProcessHttpResponse(ch, cb);
+                            obj.xxOnSocketClosed(); return;
+                        }
                         obj.socketParseState = 0;
                         obj.socketAccumulator = '';
                         obj.socketHeader = null;
@@ -375,6 +383,10 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
         obj.socketAccumulator += data;
         while (true) {
             //console.log('ACC(' + obj.socketAccumulator + '): ' + obj.socketAccumulator);
+            if (obj.socketParseState == 2) { // Waiting for the socket/channel close to complete a close-terminated body
+                if (obj.socketAccumulator.length > 0) { obj.socketData += obj.socketAccumulator; obj.socketAccumulator = ''; }
+                return;
+            }
             if (obj.socketParseState == 0) {
                 var headersize = obj.socketAccumulator.indexOf('\r\n\r\n');
                 if (headersize < 0) return;
@@ -395,8 +407,12 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
             if (obj.socketParseState == 1) {
                 var csize = -1;
                 if ((obj.socketXHeader['connection'] != undefined) && (obj.socketXHeader['connection'].toLowerCase() == 'close') && ((obj.socketXHeader["transfer-encoding"] == undefined) || (obj.socketXHeader["transfer-encoding"].toLowerCase() != 'chunked'))) {
-                    // The body ends with a close, in this case, we will only process the header
-                    csize = 0;
+                    // The body ends with the close: buffer the body until the socket closes. Intel AMT answers
+                    // many 4xx faults in exactly this shape; the old header-only handling threw the fault XML
+                    // away, making AMT protocol errors undiagnosable (every wsman 400 looked bodyless).
+                    obj.socketParseState = 2;
+                    if (obj.socketAccumulator.length > 0) { obj.socketData += obj.socketAccumulator; obj.socketAccumulator = ''; }
+                    continue;
                 } else if (obj.socketXHeader['content-length'] != undefined) {
                     // The body length is specified by the content-length
                     csize = parseInt(obj.socketXHeader['content-length']);
@@ -455,6 +471,12 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
     // NODE.js specific private method
     obj.xxOnSocketClosed = function () {
         //obj.Debug("xxOnSocketClosed");
+        if (obj.socketParseState == 2) { // The socket closed: the buffered body is complete, process the response now
+            obj.socketParseState = 0;
+            var closeHeader = obj.socketXHeader, closeBody = obj.socketData;
+            obj.socketXHeader = null; obj.socketData = '';
+            if (closeHeader != null && closeHeader.Directive != null) obj.xxProcessHttpResponse(closeHeader, closeBody);
+        }
         obj.socketState = 0;
         if (obj.socket != null) {
             if (obj.socket.removeAllListeners) {
