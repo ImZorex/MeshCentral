@@ -1,9 +1,10 @@
 // AmtConsole — MeshCommander-style Intel AMT console (P0 spike).
-// Left sidebar menu per Lawrence; KVM streams over the existing server-side
-// webrelay.ashx?p=2 CIRA relay (no new server surface); other wsman panes land in phase 2.
+// Left sidebar menu per Lawrence's plan; System Status replicates the legacy
+// commander row-for-row; Remote Desktop streams KVM over the existing
+// server-side webrelay.ashx?p=2 CIRA redirection relay.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { FloatingWindow } from './FloatingWindow'
-import { Cpu, Radio } from 'lucide-preact'
+import { ShieldCheck, OctagonX } from 'lucide-preact'
 
 type Pane = 'status' | 'kvm' | 'sol' | 'hw' | 'evlog' | 'audit' | 'net' | 'presence' | 'users' | 'subs' | 'alarms' | 'wsman'
 
@@ -22,51 +23,59 @@ const MENU: [Pane, string][] = [
   ['wsman', 'WSMAN Browser'],
 ]
 
-interface Props { client: any; nodeid: string; amtflags?: number; toast?: (m: string) => void; onClose: () => void }
+// wsman classes behind the legacy System Status tab (commander PullSystemStatus)
+const STATUS_CLASSES = ['AMT_GeneralSettings', 'AMT_SetupAndConfigurationService', 'AMT_RedirectionService', 'IPS_KVMRedirectionSettingData', 'IPS_OptInService', 'CIM_ServiceAvailableToElement', 'CIM_ComputerSystem', 'CIM_ElementSettingData', 'CIM_ServiceTime', 'IPS_ScreenConfigurationService', 'CIM_KVMRedirectionSAP']
+const STATUS_ENUMS = ['AMT_SystemPowerScheme']
+
+interface Props { client: any; nodeid: string; conn?: number; amtflags?: number; toast?: (m: string) => void; onClose: () => void }
 
 export function AmtConsole (props: Props) {
   const [pane, setPane] = useState<Pane>('status')
-  const [fields, setFields] = useState<[string, string][] | null>(null)
+  const [rows, setRows] = useState<[string, string][] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const deskRef = useRef<HTMLDivElement | null>(null)
   const redirRef = useRef<any>(null)
   const seq = useRef(0)
   const client = props.client
 
+  useEffect(() => {
+    stopStream()
+    if (pane === 'status') loadStatus()
+    if (pane === 'kvm') setTimeout(startKvm, 60)
+    return () => stopStream()
+  }, [pane, props.nodeid])
+
   function loadStatus () {
-    setFields(null); setErr(null)
+    setRows(null); setErr(null)
     const off = client.on('amt', (m: any) => {
-      if (m.nodeid !== props.nodeid || m.command !== 'Get-GeneralSettings') return
+      if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch') return
       clearTimeout(t); off()
       if (m.error != null) { setErr(String(m.error)); return }
-      const gs = (m.value != null ? (m.value.AMT_GeneralSettings != null ? m.value.AMT_GeneralSettings : m.value) : {})
-      setFields(Object.keys(gs).filter((k: string) => typeof gs[k] !== 'object' || gs[k] == null).map((k: string) => [k, String(gs[k])] as [string, string]))
+      try { setRows(buildStatusRows(m.value)) } catch (e) { setErr('Status parse: ' + (e as any).message) }
     })
-    const t = setTimeout(() => { off(); setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 15000)
-    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'Get-GeneralSettings' })
-  }
-
-  useEffect(() => { if (pane === 'status') loadStatus(); return () => stopStream() }, [pane, props.nodeid])
-
-  function stopStream () {
-    try { if (redirRef.current != null) redirRef.current.Stop() } catch (e) { }
-    redirRef.current = null
+    const t = setTimeout(() => { off(); setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 30000)
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_CLASSES, enums: STATUS_ENUMS })
   }
 
   function startKvm () {
     const host = deskRef.current
     if (host == null) return
-    if (!(window as any).Q) (window as any).Q = function (x: string) { return document.getElementById(x) }
-    const id = 'amt-desk-' + (++seq.current)
-    host.innerHTML = '<div style="width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000"><canvas id="' + id + '"></canvas></div>'
     const w = window as any
+    if (w.Q == null) w.Q = function (x: string) { return document.getElementById(x) }
     if (w.CreateAmtRedirect == null || w.CreateAmtRemoteDesktop == null) { setErr('Redirection modules not loaded'); return }
+    const id = 'amt-desk-' + (++seq.current)
+    host.innerHTML = '<div style="width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000"><canvas id="' + id + '" style="max-width:100%;max-height:100%"></canvas></div>'
     stopStream()
-    redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
-    redirRef.current.Start(props.nodeid, 16994, '*', null, 0)
+    try {
+      redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
+      redirRef.current.Start(props.nodeid, 16994, '*', null, 0)
+    } catch (e) { setErr('KVM: ' + (e as any).message) }
   }
 
-  useEffect(() => { if (pane === 'kvm') setTimeout(startKvm, 60) }, [pane])
+  function stopStream () {
+    try { if (redirRef.current != null) redirRef.current.Stop() } catch (e) { }
+    redirRef.current = null
+  }
 
   function op (name: string) {
     if (!confirm(name === 'decommission' ? 'Decommission Intel AMT on this device (un-provision)? This cannot be undone remotely.' : 'Attempt CCM-to-ACM upgrade on this device?')) return
@@ -80,14 +89,14 @@ export function AmtConsole (props: Props) {
   return (
     <FloatingWindow name="Intel AMT" tool={props.nodeid.slice(-8)} onClose={props.onClose} width="72rem" height="82vh"
       header={<>
-        <div class="flex items-center gap-1 mr-auto text-[11px] text-ink-dim"><Radio size={13} />{props.nodeid.slice(-8)}</div>
-        <button onClick={() => op('upgradetoacm')} class="px-2 py-1 rounded border border-line hover:bg-hover text-[11px]">Upgrade to ACM</button>
-        <button onClick={() => op('decommission')} class="px-2 py-1 rounded border border-line hover:bg-hover text-[11px] ml-1">Decommission…</button>
+        <div class="flex-1" />
+        <button onClick={() => op('upgradetoacm')} class="flex items-center gap-1 px-2 py-1 rounded border border-line hover:bg-hover text-[11px]"><ShieldCheck size={12} />Upgrade to ACM</button>
+        <button onClick={() => op('decommission')} class="flex items-center gap-1 px-2 py-1 ml-1 rounded border border-bad/50 hover:bg-bad/10 text-[11px] text-bad"><OctagonX size={12} />Decommission…</button>
       </>}>
       <div class="flex h-full min-h-0">
         <div class="w-48 shrink-0 border-r border-line overflow-y-auto py-1">
           {MENU.map(([k, label]) => (
-            <button onClick={() => setPane(k)}
+            <button key={k} onClick={() => setPane(k)}
               class={'block w-full text-left px-3 py-1.5 text-[11.5px] ' + (pane === k ? 'bg-raised text-ink font-medium' : 'text-ink-dim hover:bg-hover')}>
               {label}
             </button>
@@ -97,16 +106,16 @@ export function AmtConsole (props: Props) {
           {pane === 'status' && (
             <div class="h-full overflow-auto p-3">
               {err != null && <div class="text-[12px] text-warn mb-2">{err}</div>}
-              {fields != null && (
-                <table class="w-full text-[11.5px]">
+              {rows != null && (
+                <table class="w-full text-[12px]">
                   <tbody>
-                    {fields.map(([k, v]) => (
-                      <tr key={k}><td class="py-0.5 pr-3 text-ink-dim align-top whitespace-nowrap">{k}</td><td class="py-0.5 font-mono">{v}</td></tr>
+                    {rows.map(([k, val]) => (
+                      <tr key={k}><td class="py-1 pr-4 text-ink-dim align-top whitespace-nowrap w-44">{k}</td><td class="py-1">{val}</td></tr>
                     ))}
                   </tbody>
                 </table>
               )}
-              {fields == null && err == null && <div class="text-[12px] text-ink-dim"><Cpu size={14} /> Reading AMT GeneralSettings…</div>}
+              {rows == null && err == null && <div class="text-[12px] text-ink-dim">Reading AMT status…</div>}
             </div>
           )}
           {pane === 'kvm' && <div ref={deskRef} class="absolute inset-0 bg-black" />}
@@ -124,6 +133,99 @@ export function AmtConsole (props: Props) {
       </div>
     </FloatingWindow>
   )
+}
+
+function resp (v: any, cls: string): any { return v != null && v[cls] != null && v[cls].status === 200 ? v[cls].response : null }
+
+function buildStatusRows (v: any): [string, string][] {
+  const rows: [string, string][] = []
+  const gs = resp(v, 'AMT_GeneralSettings') ?? {}
+  const sac = resp(v, 'AMT_SetupAndConfigurationService') ?? {}
+  const rdr = resp(v, 'AMT_RedirectionService') ?? {}
+  const kvm = resp(v, 'IPS_KVMRedirectionSettingData') ?? {}
+  const opt = resp(v, 'IPS_OptInService') ?? {}
+  const saver = (v?.CIM_ServiceAvailableToElement?.responses != null ? v.CIM_ServiceAvailableToElement.responses[0] : v?.CIM_ServiceAvailableToElement?.response) ?? null
+  const csys = resp(v, 'CIM_ComputerSystem') ?? {}
+
+  // Power — CIM_ServiceAvailableToElement element power state (legacy labels)
+  const powerNames: Record<number, string> = { 1: 'Other', 2: 'Standby (Connected)', 3: 'Standby (Connected)', 4: 'Powered On (Connected)', 5: 'Power Cycle (Connected)', 6: 'Dormant', 7: 'Powered Off (Disconnected)', 8: 'Sleep (Connected)', 9: 'Goto Sleep (Connected)', 10: 'Power Cycle (Disconnected)' }
+  rows.push(['Power', saver != null ? (powerNames[saver.PowerState] ?? ('Power State ' + saver.PowerState)) : (gs.OSPowerSavingState === 1 ? 'Standby (Connected)' : 'S0 (On)')])
+
+  // Name & Domain — HostName[.DomainName], None when empty (legacy)
+  const fqdn = (typeof gs.HostName === 'string' ? gs.HostName : '') + ((typeof gs.DnsSuffixOfDomainName === 'string' && gs.DnsSuffixOfDomainName.length > 0) ? '.' + gs.DnsSuffixOfDomainName : '')
+  rows.push(['Name & Domain', fqdn.length > 0 ? fqdn : 'None'])
+
+  // System ID — UUID
+  rows.push(['System ID', guidStr(csys.Name) ?? 'None'])
+
+  // Intel® ME — version + control mode
+  if (sac.AMTVersion != null) {
+    const mode = sac.ProvisioningMode === 4 ? ' activated in Client Control Mode (CCM)' : sac.ProvisioningMode === 3 ? ' activated in Admin Control Mode (ACM)' : ''
+    rows.push(['Intel® ME', 'v' + sac.AMTVersion + (sac.ProvisioningState === 2 ? mode : ' not activated')])
+  } else rows.push(['Intel® ME', 'None'])
+
+  // Active Features — redir listener + EnabledState bits + KVM SAP state (commander math)
+  const feats: string[] = []
+  if (rdr.ListenerEnabled === 1) feats.push('Redirection Port')
+  if ((rdr.EnabledState & 2) !== 0) feats.push('Serial-over-LAN')
+  if ((rdr.EnabledState & 1) !== 0) feats.push('IDE-Redirect')
+  const ksap = resp(v, 'CIM_KVMRedirectionSAP')
+  if (ksap != null && (ksap.EnabledState === 6 || ksap.EnabledState === 2)) feats.push('KVM')
+  rows.push(['Active Features', feats.length > 0 ? feats.join(', ') : 'None'])
+
+  // Remote Desktop — display, 5900, opt-in seconds, session timeout (commander math)
+  const screens = ['Primary display', 'Secondary display', '3rd display']
+  let rd = typeof kvm.DefaultScreen === 'number' && kvm.DefaultScreen >= 0 && kvm.DefaultScreen < 3 ? screens[kvm.DefaultScreen] : 'Primary display'
+  if (kvm.Is5900PortEnabled === true || kvm.Is5900PortEnabled === 1) rd += ', Port 5900 enabled'
+  if (kvm.OptInPolicy === true || kvm.OptInPolicy === 1) rd += ', ' + kvm.OptInPolicyTimeout + ' seconds opt-in'
+  if (kvm.SessionTimeout != null) rd += ', ' + kvm.SessionTimeout + ' minute' + (kvm.SessionTimeout > 1 ? 's' : '') + ' session timeout'
+  rows.push(['Remote Desktop', rd])
+
+  // User Consent — IPS_OptInService.OptInRequired (legacy dialog values)
+  const or = opt.OptInRequired
+  const oc = or === 4294967295 || or === -1 ? 'Always Required' : or === 1 ? 'Required for KVM only' : or === 0 ? 'Not Required' : 'None'
+  rows.push(['User Consent', opt.OptInServiceState != null && opt.OptInServiceState !== 2 && opt.OptInServiceState !== 5 ? 'Not Supported' : oc])
+
+  // Power Policy — current AMT_SystemPowerScheme description (ME-provided)
+  let pp: string | null = null
+  const esd = v?.CIM_ElementSettingData?.responses ?? v?.CIM_ElementSettingData?.response ?? null
+  let cur: string | null = null
+  if (Array.isArray(esd)) for (const e of esd) {
+    const uri = e?.SettingData?.ReferenceParameters?.ResourceURI
+    if (e?.IsCurrent === 1 && typeof uri === 'string' && /AMT_SystemPowerScheme/.test(uri)) {
+      const sel = e?.SettingData?.ReferenceParameters?.SelectorSet?.Selector
+      cur = Array.isArray(sel) && sel[1] != null ? sel[1].Value : null
+    }
+  }
+  const schemes = Array.isArray(v?.AMT_SystemPowerScheme?.responses) ? v.AMT_SystemPowerScheme.responses : (v?.AMT_SystemPowerScheme?.responses != null ? [v.AMT_SystemPowerScheme.responses] : [])
+  for (const s of schemes) {
+    if (s != null && (cur == null || s.SchemeGUID === cur || s.InstanceID === cur) && typeof s.Description === 'string') {
+      const parts = s.Description.split(':')
+      pp = parts.length > 1 ? parts.slice(1).join(':').trim() : s.Description
+      break
+    }
+  }
+  rows.push(['Power Policy', pp ?? 'None'])
+
+  // Date & Time — CIM_ServiceTime clock (ME local time)
+  const st = resp(v, 'CIM_ServiceTime')
+  let dt: string
+  if (typeof st?.CurrentClockTime === 'string') {
+    const m = String(st.CurrentClockTime).match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/)
+    dt = m != null ? new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6]).toLocaleString() : new Date().toLocaleString()
+  } else dt = new Date().toLocaleString()
+  rows.push(['Date & Time', dt])
+
+  return rows
+}
+
+function guidStr (x: any): string | null {
+  if (typeof x !== 'string' || x.length === 0) return null
+  if (/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-/.test(x)) return x.toLowerCase()
+  const h = x.length === 16 ? Array.from(x).map(c => ('0' + c.charCodeAt(0).toString(16)).slice(-2)).join('') : null
+  if (h == null || h.length !== 32) return x
+  const f = (s: string) => s.match(/../g)!.reverse().join('')
+  return (f(h.slice(0, 8)) + '-' + f(h.slice(8, 12)) + '-' + f(h.slice(12, 16)) + '-' + h.slice(16, 20) + '-' + h.slice(20, 32)).toLowerCase()
 }
 
 function Placeholder (props: { label: string }) {
