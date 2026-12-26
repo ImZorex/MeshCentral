@@ -236,7 +236,7 @@ module.exports.CreateAmtManager = function (parent) {
         dev = { nodeid: nodeid, connType: connType, domainid: nodeid.split('/')[1] };
         if (typeof connection == 'string') { dev.host = connection; }
         if (typeof connection == 'object') { dev.mpsConnection = connection; }
-        dev.consoleMsg = function deviceConsoleMsg(msg) { console.log('LABAMT', dev.name, msg); parent.debug('amt', deviceConsoleMsg.dev.name, msg); if (typeof deviceConsoleMsg.conn == 'object') { deviceConsoleMsg.conn.ControlMsg({ action: 'console', msg: msg }); } }
+        dev.consoleMsg = function deviceConsoleMsg(msg) { parent.debug('amt', deviceConsoleMsg.dev.name, msg); if (typeof deviceConsoleMsg.conn == 'object') { deviceConsoleMsg.conn.ControlMsg({ action: 'console', msg: msg }); } }
         dev.consoleMsg.conn = connection;
         dev.consoleMsg.dev = dev;
         dev.controlMsg = function deviceControlMsg(msg) { if (typeof deviceControlMsg.conn == 'object') { deviceControlMsg.conn.ControlMsg(msg); } }
@@ -2796,7 +2796,7 @@ module.exports.CreateAmtManager = function (parent) {
     function activateIntelAmtCcmEx3(stack, name, responses, status) {
         const dev = stack.dev;
         if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
-        if (status != 200) { console.log('LABFAULT-ELITE', status, JSON.stringify(responses).substring(0, 600)); dev.consoleMsg("Failed to commit Intel AMT changes."); removeAmtDevice(dev, 55); return; }
+        if (status != 200) { dev.consoleMsg("Failed to commit Intel AMT changes."); removeAmtDevice(dev, 55); return; }
 
         // Complete the activation
         activateIntelAmtCcmEx4(stack, name, responses, status);
