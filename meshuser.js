@@ -9126,20 +9126,35 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     var conns = (parent.parent.mpsserver != null) ? parent.parent.mpsserver.ciraConnections[node._id] : null;
                     if (Array.isArray(conns)) { for (var ci in conns) { if (conns[ci] != null) { ciraconn = conns[ci]; break; } } } else if (conns != null) { ciraconn = conns; }
                 }
-                if (ciraconn == null && node.intelamt != null && typeof node.intelamt.uuid == 'string' && parent.parent.mpsserver != null) {
+                if (ciraconn == null && node.intelamt != null && typeof node.intelamt.uuid == 'string') {
                     // Node ids can change (mesh merges, re-pairing) while the CIRA socket keeps the tag it
-                    // resolved at activation. Fall back to the immutable AMT GUID (tag.SystemId) lookup.
+                    // resolved at activation. Fall back to the immutable AMT GUID: match
+                    // mpsserver socket tag.SystemId and amtmanager device .uuid.
                     var xuuid = node.intelamt.uuid.toLowerCase().replace(/-/g, '');
-                    for (var xk in parent.parent.mpsserver.ciraConnections) {
-                        var xa = parent.parent.mpsserver.ciraConnections[xk];
-                        if (!Array.isArray(xa)) continue;
-                        for (var xi in xa) {
-                            if (xa[xi] != null && xa[xi].tag != null && typeof xa[xi].tag.SystemId == 'string' && xa[xi].tag.SystemId.toLowerCase().replace(/-/g, '') == xuuid) { ciraconn = xa[xi]; break; }
+                    if (parent.parent.mpsserver != null) {
+                        for (var xk in parent.parent.mpsserver.ciraConnections) {
+                            var xa = parent.parent.mpsserver.ciraConnections[xk];
+                            if (!Array.isArray(xa)) continue;
+                            for (var xi in xa) {
+                                if (xa[xi] != null && xa[xi].tag != null && typeof xa[xi].tag.SystemId == 'string' && xa[xi].tag.SystemId.toLowerCase().replace(/-/g, '') == xuuid) { ciraconn = xa[xi]; break; }
+                            }
+                            if (ciraconn != null) break;
                         }
-                        if (ciraconn != null) break;
+                    }
+                    if (ciraconn == null && parent.parent.amtManager != null) {
+                        for (var xk2 in parent.parent.amtManager.amtDevices) {
+                            var xa2 = parent.parent.amtManager.amtDevices[xk2];
+                            if (!Array.isArray(xa2)) continue;
+                            for (var xi2 in xa2) {
+                                var xd = xa2[xi2];
+                                if ((xd != null) && (xd.device != null) && (xd.device.uuid != null) && (typeof xd.device.uuid == 'string') && xd.device.uuid.toLowerCase().replace(/-/g, '') == xuuid) { ciraconn = xd.mpsConnection; break; }
+                                if ((xd != null) && (xd.uuid != null) && (typeof xd.uuid == 'string') && xd.uuid.toLowerCase().replace(/-/g, '') == xuuid) { ciraconn = xd.mpsConnection; break; }
+                            }
+                            if (ciraconn != null) break;
+                        }
                     }
                 }
-                if (ciraconn == null) { try { ws.send(JSON.stringify({ 'error': 'No live Intel AMT connection to this device (CIRA down or ME asleep)' })); } catch (ex) { } return; }
+                if (ciraconn == null) { try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: cmd.command, error: 'No live Intel AMT connection to this device (CIRA down or ME asleep)' })); } catch (ex) { } return; }
                 wscomm = WsmanComm(node._id, port, user, pass, tls, null, ciraconn);   // 7th arg = MPS connection: wsman-over-CIRA, exactly the amtmanager pattern
             }
             wscomm.xtlsFingerprint = 0;   // Self-signed ME certificate, no cert checking (same policy as amtmanager)
@@ -9149,10 +9164,27 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             case 'Get-GeneralSettings': {
                 amt.Get('AMT_GeneralSettings', function (obj, name, response, status) {
                     if (status == 200) {
-                        var resp = { action: 'amt', nodeid: cmd.nodeid, command: 'Get-GeneralSettings', value: response.Body }
+                        var resp = { action: 'amt', nodeid: cmd.nodeid, command: 'Get-GeneralSettings', value: response.Body };
                         ws.send(JSON.stringify(resp));
+                    } else if (status == 408 && tls == 1) {
+                        // The cached intelamt.tls flag can be stale (e.g. set by earlier experiments, while the
+                        // ME's TLS is actually disabled and 16993 is closed). One retry on the cleartext port
+                        // keeps wsman working regardless of what the doc claims.
+                        try {
+                            var wscomm2 = (cmd.mode == 2) ? WsmanComm(node._id, 16992, user, pass, 0, null, ciraconn) : WsmanComm(node.host, 16992, user, pass, 0, null);
+                            wscomm2.xtlsFingerprint = 0;
+                            Amt(Wsman(wscomm2)).Get('AMT_GeneralSettings', function (obj2, name2, response2, status2) {
+                                if (status2 == 200) {
+                                    ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'Get-GeneralSettings', value: response2.Body }));
+                                } else {
+                                    ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'Get-GeneralSettings', error: 'AMT request failed with status ' + status2 + ' (tried TLS and cleartext)' }));
+                                }
+                            });
+                        } catch (ex2) {
+                            ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'Get-GeneralSettings', error: 'AMT retry failed: ' + ex2 }));
+                        }
                     } else {
-                        ws.send(JSON.stringify({ 'error': 'AMT request failed with status ' + status }));
+                        ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'Get-GeneralSettings', error: 'AMT request failed with status ' + status }));
                     }
                 });
                 break;

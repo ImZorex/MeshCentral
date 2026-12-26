@@ -84,10 +84,13 @@ module.exports.CreateAmtUiProxy = function (parent) {
             // Device must have a live agent (the tunnel endpoint is the agent)
             if (parent.wsagents[tail] == null) { res.writeHead(502); res.end('Device agent is not connected'); return; }
 
-            // AMT web credentials from the device group
+            // AMT web credentials: device record wins, then group policy, then domain adminaccounts
             const mesh = parent.meshes[node.meshid];
-            const amtuser = (mesh != null && mesh.amt != null && typeof mesh.amt.user == 'string') ? mesh.amt.user : 'admin';
-            const amtpass = (mesh != null && mesh.amt != null && typeof mesh.amt.password == 'string') ? mesh.amt.password : null;
+            var amtuser = (mesh != null && mesh.amt != null && typeof mesh.amt.user == 'string') ? mesh.amt.user : null;
+            var amtpass = (mesh != null && mesh.amt != null && typeof mesh.amt.password == 'string') ? mesh.amt.password : null;
+            if ((amtuser == null || amtpass == null) && node.intelamt != null) { if (amtuser == null && typeof node.intelamt.user == 'string') amtuser = node.intelamt.user; if (amtpass == null && typeof node.intelamt.pass == 'string') amtpass = node.intelamt.pass; }
+            if ((amtuser == null || amtpass == null) && domain.amtmanager != null && Array.isArray(domain.amtmanager.adminaccounts) && domain.amtmanager.adminaccounts.length > 0) { if (amtuser == null) amtuser = domain.amtmanager.adminaccounts[0].user; if (amtpass == null) amtpass = domain.amtmanager.adminaccounts[0].pass; }
+            if (amtuser == null) amtuser = 'admin';
 
             ensureRouter(nodeid, function (port) { fetchAmt(port, subpath, 0); });
 
