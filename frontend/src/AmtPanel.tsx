@@ -23,7 +23,8 @@ export function AmtPanel(props: { client: McClient; nodeid: string; toast: (s: s
     setFields(null); setErr(null)
     const offA = client.on('amt', (m: any) => {
       if (m.nodeid === nodeid && m.command === 'Get-GeneralSettings') {
-        clearTimeout(t)
+        clearTimeout(t); offA(); offE()
+        if (m.error != null) { setErr(String(m.error)); return }
         const gs = m.value?.AMT_GeneralSettings ?? m.value ?? {}
         const flat: [string, string][] = []
         const walk = (o: any, pre: string) => {
