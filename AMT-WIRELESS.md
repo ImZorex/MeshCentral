@@ -65,9 +65,15 @@ Supporting agent modules exist: `agents/modules_meshcore/wifi-scanner.js`(+
 
 1. **No code change needed** (see retraction above) — port enable + sync flag ride
    the existing checkin chain once the device has an AMT policy and connType 2 link.
-2. Lab config: add the office SSID under `domains...amtmanager.wifiprofiles`
-   (name/ssid/authentication/encryption/type + password for PSK). ValueMap per DMTF
-   `CIM_WiFiEndpointSettings` (code branches above give the PSK vs 802.1x sets).
+2. Lab config: add the office SSID under `domains...amtmanager.wifiprofiles` —
+   **array form** `[{name, ssid, authentication, encryption, type, password}]`
+   (map form `{name:{...}}` is also accepted since #82; earlier builds silently
+   DELETED it). Encryption valueMap: **4=CCMP**, 3=TKIP (not 5 — 5 means "None").
+   Authentication: 6=WPA2-PSK, 4=WPA-PSK, 5=WPI, 7/32768/32769=802.1x variants
+   (802.1x entries additionally require an `802.1x` object). `type` forced to 3
+   (infrastructure). Per-group profiles now live in the device-group AMT policy
+   (`mesh.amt.wifiprofiles` + `mesh.amt.wifisync`, editable in the SPA since #82;
+   group entries override domain entries on name clash).
 3. Let the EliteBook's agent-relay sync run (device checkin triggers the chain),
    then expect an ME dial from **any Wi-Fi source port → server :4433**;
    `ss -tn state established '( sport = :4433 )'` and node conn bitmask bit 2.
@@ -87,6 +93,16 @@ in transit — encrypt channel already; retention = none server-side), policy ga
 starting implementation.
 
 ## 6. Related merged work
+
+- **#81 (2026-12-26):** CSME19+ firmware faults `CommitChanges` unless the
+  `UserSerialNumber` element is present (empty string OK). Captured live from the
+  EliteBook G1i's AMT 20.0.11 fault XML — this was THE reason CCM activation
+  looped "Failed to commit Intel AMT changes".
+- **#82 (2026-12-26):** Lane-B step 1 — per-group `wifiprofiles` + `wifisync` in
+  the device-group AMT policy, merged (group > domain by name) into the
+  `attemptWifiSync` reconcile; SPA group editor gained a "Wi-Fi & AMT wireless"
+  block. Step 2 (agent relays Windows WLAN profiles, replacing LMS) NOT built
+  yet — that is the remaining Lane B gap above.
 
 - CIRA over **wired** is fully live on NUC11 (LANonly/`--cert` fix, 2026-12-25 —
   see skill reference "LANonly / MPS / silent-CIRA chain").
