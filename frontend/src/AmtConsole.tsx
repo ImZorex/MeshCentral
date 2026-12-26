@@ -55,7 +55,7 @@ export function AmtConsole (props: Props) {
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch') return
       if (m.error != null) { off(); clearTimeout(t); setErr(String(m.error)); return }
-      if (m.entry != null) { acc[m.entry] = m.value; done(); return }
+      if (m.entry != null) { acc[m.entry] = m.value; if (m.sysid != null) acc.__sysid = m.sysid; done(); return }
       if (m.value != null) { for (const k in m.value) acc[k] = m.value[k]; done() }
     })
     const t = setTimeout(() => { off(); if (Object.keys(acc).length > 0) { try { setRows(buildStatusRows(acc)) } catch (e) { setErr('Status parse: ' + (e as any).message) } } else setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 75000)
@@ -151,27 +151,30 @@ function buildStatusRows (v: any): [string, string][] {
   const opt = resp(v, 'IPS_OptInService') ?? {}
   const saver = (v?.CIM_ServiceAvailableToElement?.responses != null ? v.CIM_ServiceAvailableToElement.responses[0] : v?.CIM_ServiceAvailableToElement?.response) ?? null
   const csys = resp(v, 'CIM_ComputerSystem') ?? {}
+  const amtVerStr = (x: any): string => { const h = typeof x === 'string' ? x.replace(/[^0-9a-fA-F]/g, '') : ''; if (h.length >= 8) { const b = (i: number) => parseInt(h.substr(i * 2, 2), 16); return b(0) + '.' + b(1) + '.' + b(2) } return typeof x === 'string' ? x : '' }
 
   // Power — CIM_ServiceAvailableToElement element power state (legacy labels)
   const powerNames: Record<number, string> = { 1: 'Other', 2: 'Standby (Connected)', 3: 'Standby (Connected)', 4: 'Powered On (Connected)', 5: 'Power Cycle (Connected)', 6: 'Dormant', 7: 'Powered Off (Disconnected)', 8: 'Sleep (Connected)', 9: 'Goto Sleep (Connected)', 10: 'Power Cycle (Disconnected)' }
-  rows.push(['Power', saver != null ? (powerNames[saver.PowerState] ?? ('Power State ' + saver.PowerState)) : (gs.OSPowerSavingState === 1 ? 'Standby (Connected)' : 'S0 (On)')])
+  const ps = saver != null && typeof saver.PowerState === 'number' ? saver.PowerState : (gs.OSPowerSavingState === 1 ? 2 : null)
+  rows.push(['Power', ps != null ? (powerNames[ps] ?? ('Power State ' + ps)) : 'Standby (Connected)'])
 
   // Name & Domain — HostName[.DomainName], None when empty (legacy)
   const fqdn = (typeof gs.HostName === 'string' ? gs.HostName : '') + ((typeof gs.DnsSuffixOfDomainName === 'string' && gs.DnsSuffixOfDomainName.length > 0) ? '.' + gs.DnsSuffixOfDomainName : '')
   rows.push(['Name & Domain', fqdn.length > 0 ? fqdn : 'None'])
 
   // System ID — UUID
-  rows.push(['System ID', guidStr(csys.Name) ?? 'None'])
+  rows.push(['System ID', guidStr(csys.Name) ?? guidStr(v.__sysid) ?? 'None'])
 
   // Intel® ME — version + control mode
   if (sac.AMTVersion != null) {
+    const vs = /^[0-9a-fA-F ]+$/.test(String(sac.AMTVersion)) ? amtVerStr(sac.AMTVersion) : String(sac.AMTVersion)
     const mode = sac.ProvisioningMode === 4 ? ' activated in Client Control Mode (CCM)' : sac.ProvisioningMode === 3 ? ' activated in Admin Control Mode (ACM)' : ''
-    rows.push(['Intel® ME', 'v' + sac.AMTVersion + (sac.ProvisioningState === 2 ? mode : ' not activated')])
+    rows.push(['Intel® ME', 'v' + vs + (sac.ProvisioningState === 2 ? mode : ' not activated')])
   } else rows.push(['Intel® ME', 'None'])
 
   // Active Features — redir listener + EnabledState bits + KVM SAP state (commander math)
   const feats: string[] = []
-  if (rdr.ListenerEnabled === 1) feats.push('Redirection Port')
+  if (rdr.ListenerEnabled === 1 || rdr.ListenerEnabled === true) feats.push('Redirection Port')
   if ((rdr.EnabledState & 2) !== 0) feats.push('Serial-over-LAN')
   if ((rdr.EnabledState & 1) !== 0) feats.push('IDE-Redirect')
   const ksap = resp(v, 'CIM_KVMRedirectionSAP')

@@ -9199,6 +9199,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', error: 'no valid classes requested' })); break;
                 }
                 var batchOut = {};
+                var batchSysId = (node.intelamt != null && typeof node.intelamt.uuid == 'string') ? node.intelamt.uuid : null;
                 // intelamt.tls can be stale (16993 actually closed on CCM units) — same one-shot cleartext
                 // retry the single Get-GeneralSettings path uses (#88), applied per class here.
                 var amtClear = null;
@@ -9213,7 +9214,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (batchEnumList.length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', value: batchOut })); return }
                             var ename = batchEnumList.shift();
                             try {
-                                amt.Enum(ename, function (o2, n2, res2, st2) { batchOut[ename] = { status: st2, responses: res2 }; try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: ename, value: batchOut[ename] })) } catch (ex7) { } fin() });
+                                var erun = function (stack, retried) { try { stack.Enum(ename, function (o2, n2, res2, st2) { if (st2 == 408 && tls == 1 && !retried) { erun(getStack(), true); return } batchOut[ename] = { status: st2, responses: res2 }; try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: ename, value: batchOut[ename] })) } catch (ex7) { } fin() }); } catch (ex9) { batchOut[ename] = { status: 400 }; fin() } }; erun(amt, false);
                             } catch (ex3) { batchOut[ename] = { status: 400 }; fin() }
                         };
                         fin(); return;
@@ -9225,7 +9226,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         var ent = { status: st };
                         if (Array.isArray(inner)) { ent.responses = inner; ent.response = inner.length > 0 ? inner[0] : null } else ent.response = inner
                         batchOut[cname] = ent;
-                        try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: cname, value: ent })) } catch (ex6) { }
+                        try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: cname, value: ent, sysid: batchSysId })) } catch (ex6) { }
                         batchNext()
                     };
                     var run = function (stack, retried) {
