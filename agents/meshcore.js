@@ -971,6 +971,36 @@ function sendHostWifiProfiles() {
     } catch (ex) { try { fs.rmdirSync(tdir); } catch (exx) { } }
 }
 
+// Linux variant: enumerate NetworkManager wireless connections and harvest SSID + PSK (agent runs as root, no
+// prompts, no keychain). Per-connection `nmcli -t -f 802-11-wireless.ssid,802-11-wireless-security.psk connection show`
+// keeps parsing trivial; nothing is ever written to disk. WPA3-SAE-only or 802.1x connections report no psk field and
+// are relayed passwordless, which the server filter drops (same rule as Windows enterprise profiles).
+function sendHostWifiProfilesLinux() {
+    try {
+        require('child_process').execFile('nmcli', ['-t', '-f', 'NAME,TYPE', 'connection', 'show'], { timeout: 15000, windowsHide: true }, function (err, out) {
+            if ((err != null) || (typeof out != 'string')) return;
+            var lines = out.split('\n'), names = [], i;
+            for (i in lines) { var p = lines[i].split(':'); if ((p.length >= 2) && ((p[1] == 'wireless') || (p[1] == '802-11-wireless'))) { names.push(p.slice(0, p.length - 1).join(':')); if (names.length >= 32) break; } }
+            var profiles = [];
+            var next = function (j) {
+                if (j >= names.length) { try { mesh.SendCommand({ action: 'wifiprofiles', value: profiles }); } catch (ex) { } return; }
+                try {
+                    require('child_process').execFile('nmcli', ['-t', '-f', '802-11-wireless.ssid,802-11-wireless-security.psk', 'connection', 'show', names[j]], { timeout: 8000, windowsHide: true }, function (e2, o2) {
+                        if ((e2 == null) && (typeof o2 == 'string')) {
+                            var ssid = null, psk = null;
+                            var ls = o2.split('\n');
+                            for (var k in ls) { var v = ls[k]; var c = v.indexOf(':'); if (c < 0) continue; var fn = v.substring(0, c), fv = v.substring(c + 1).replace(/\\:/g, ':'); if (fn == '802-11-wireless.ssid') ssid = fv; else if (fn == '802-11-wireless-security.psk') psk = fv; }
+                            if ((ssid != null) && (ssid.length > 0)) profiles.push({ name: names[j], ssid: ssid, authentication: (psk != null && psk.length > 0) ? 'wpa2-psk' : 'open', encryption: 'aes', password: (psk != null && psk.length > 0) ? psk : undefined });
+                        }
+                        next(j + 1);
+                    });
+                } catch (ex) { next(j + 1); }
+            };
+            next(0);
+        });
+    } catch (ex) { }
+}
+
 var wifiScannerLib = null;
 var wifiScanner = null;
 var networkMonitor = null;
@@ -2184,7 +2214,7 @@ function handleServerCommand(data) {
             }
             case 'amtconfig': {
                 // Perform Intel AMT activation and/or configuration
-                if ((data.relaywifi != null) && (process.platform == 'win32')) { try { sendHostWifiProfiles(); } catch (ex) { } } // Lane B step 2: policy wifisync==2 asks for host Wi-Fi profile relay
+                if (data.relaywifi != null) { try { if (process.platform == 'win32') { sendHostWifiProfiles(); } else if (process.platform == 'linux') { sendHostWifiProfilesLinux(); } } catch (ex) { } } // Lane B step 2: policy wifisync==2 asks for host Wi-Fi profile relay
                 if ((apftunnel != null) || (amt == null) || (typeof data.user != 'string') || (typeof data.pass != 'string')) break;
                 amt.getMeiState(15, function (state) {
                     if ((apftunnel != null) || (amt == null)) return;

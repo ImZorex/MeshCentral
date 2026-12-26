@@ -1585,6 +1585,7 @@ module.exports.CreateAmtManager = function (parent) {
                             var authN = (typeof hp1.authentication == 'number') ? hp1.authentication : hostWifiAuthMap[(String(hp1.authentication || '')).toLowerCase()] ;
                             var encN = (typeof hp1.encryption == 'number') ? hp1.encryption : hostWifiEncMap[(String(hp1.encryption || '')).toLowerCase()];
                             if ((typeof authN != 'number') || isNaN(authN) || (authN === 0) || (authN === 7) || (authN === 32768) || (authN === 32769)) continue; // Skip open, unknown, and 802.1x/SAE auths (those need fields we do not harvest)
+                            if ((typeof hp1.password != 'string') || (hp1.password.length < 8) || (hp1.password.length > 63)) continue; // PSK auths require a harvestable key; drop profileless entries instead of pushing broken settings
                             mergedWifiProfiles.push({ name: hp1.name, ssid: hp1.ssid, authentication: authN, encryption: (typeof encN == 'number' && !isNaN(encN)) ? encN : 4, password: (typeof hp1.password == 'string' && hp1.password.length >= 8 && hp1.password.length <= 63) ? hp1.password : undefined, type: 3 });
                         }
                     }
