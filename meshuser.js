@@ -5016,7 +5016,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     var state = parent.parent.GetConnectivityState(command.nodeid);
                     if ((state == null) || (state.connectivity & 4) == 0) break;
                 } else if (command.mode == 2) {
-                    if (parent.parent.mpsserver.ciraConnections[command.nodeid] == null) break;
+                    // Was: silent break when ciraConnections[nodeid] == null. The socket key is resolved
+                    // at CIRA activation and goes stale after mesh merges / re-pairing, so this dropped the
+                    // command with no reply (SPA saw a timeout). handleAmtCommand now resolves by nodeid AND
+                    // AMT GUID and sends an explicit error when there is truly no connection.
                 }
                 /*
                 else if (command.mode == 3) {
