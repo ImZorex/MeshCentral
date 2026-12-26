@@ -47,13 +47,18 @@ export function AmtConsole (props: Props) {
 
   function loadStatus () {
     setRows(null); setErr(null)
+    const acc: any = {}
+    const expect = STATUS_CLASSES.concat(STATUS_ENUMS)
+    const done = () => {
+      if (expect.every(k => acc[k] != null)) { off(); clearTimeout(t); try { setRows(buildStatusRows(acc)) } catch (e) { setErr('Status parse: ' + (e as any).message) } }
+    }
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch') return
-      clearTimeout(t); off()
-      if (m.error != null) { setErr(String(m.error)); return }
-      try { setRows(buildStatusRows(m.value)) } catch (e) { setErr('Status parse: ' + (e as any).message) }
+      if (m.error != null) { off(); clearTimeout(t); setErr(String(m.error)); return }
+      if (m.entry != null) { acc[m.entry] = m.value; done(); return }
+      if (m.value != null) { for (const k in m.value) acc[k] = m.value[k]; done() }
     })
-    const t = setTimeout(() => { off(); setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 30000)
+    const t = setTimeout(() => { off(); if (Object.keys(acc).length > 0) { try { setRows(buildStatusRows(acc)) } catch (e) { setErr('Status parse: ' + (e as any).message) } } else setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 75000)
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_CLASSES, enums: STATUS_ENUMS })
   }
 
