@@ -205,6 +205,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                 obj.socket.onStateChange = function (ccon, state) {
                     if (state == 0) {
                         // Channel closed
+                        if (obj.socketParseState == 1 || obj.socketParseState == 2) { obj.xxOnSocketClosed(); } // Finalize any mid-delivery/close-terminated response before dropping buffers
                         obj.socketParseState = 0;
                         obj.socketAccumulator = '';
                         obj.socketHeader = null;
@@ -375,6 +376,10 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
         obj.socketAccumulator += data;
         while (true) {
             //console.log('ACC(' + obj.socketAccumulator + '): ' + obj.socketAccumulator);
+            if (obj.socketParseState == 2) { // Waiting for the socket/channel close to complete a close-terminated body
+                if (obj.socketAccumulator.length > 0) { obj.socketData += obj.socketAccumulator; obj.socketAccumulator = ''; }
+                return;
+            }
             if (obj.socketParseState == 0) {
                 var headersize = obj.socketAccumulator.indexOf('\r\n\r\n');
                 if (headersize < 0) return;
@@ -395,8 +400,12 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
             if (obj.socketParseState == 1) {
                 var csize = -1;
                 if ((obj.socketXHeader['connection'] != undefined) && (obj.socketXHeader['connection'].toLowerCase() == 'close') && ((obj.socketXHeader["transfer-encoding"] == undefined) || (obj.socketXHeader["transfer-encoding"].toLowerCase() != 'chunked'))) {
-                    // The body ends with a close, in this case, we will only process the header
-                    csize = 0;
+                    // The body ends with the close: buffer the body until the socket closes. Intel AMT answers
+                    // many 4xx faults in exactly this shape; the old header-only handling threw the fault XML
+                    // away, making AMT protocol errors undiagnosable (every wsman 400 looked bodyless).
+                    obj.socketParseState = 2;
+                    if (obj.socketAccumulator.length > 0) { obj.socketData += obj.socketAccumulator; obj.socketAccumulator = ''; }
+                    continue;
                 } else if (obj.socketXHeader['content-length'] != undefined) {
                     // The body length is specified by the content-length
                     csize = parseInt(obj.socketXHeader['content-length']);
@@ -455,6 +464,35 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
     // NODE.js specific private method
     obj.xxOnSocketClosed = function () {
         //obj.Debug("xxOnSocketClosed");
+        if (obj.socketParseState == 2) { // The socket closed: the buffered body is complete, process the response now
+            obj.socketParseState = 0;
+            var closeHeader = obj.socketXHeader, closeBody = obj.socketData;
+            obj.socketXHeader = null; obj.socketData = '';
+            if (closeHeader != null && closeHeader.Directive != null) obj.xxProcessHttpResponse(closeHeader, closeBody);
+        } else if (obj.socketParseState == 1 && obj.ActiveAjaxCount > 0 && (obj.socketAccumulator.length > 0 || obj.socketData.length > 0)) {
+            // A body was mid-delivery (content-length short-read, or chunked+close where the ME never sent the
+            // terminating 0-chunk). Process whatever arrived instead of dropping the pending response: Intel AMT
+            // 4xx faults are frequently this shape. Best-effort dechunk for close-terminated chunked bodies.
+            obj.socketParseState = 0;
+            var endHeader = obj.socketXHeader, endBody = obj.socketData + obj.socketAccumulator;
+            obj.socketAccumulator = ''; obj.socketXHeader = null; obj.socketData = ''; obj.socketHeader = null;
+            if ((endHeader != null) && (endHeader.Directive != null)) {
+                if ((endHeader['transfer-encoding'] != undefined) && (endHeader['transfer-encoding'].toLowerCase() == 'chunked')) {
+                    var decoded = '', rest = endBody;
+                    while (true) {
+                        var cl = rest.indexOf('\r\n');
+                        if (cl < 0) { decoded += rest; break; } // Incomplete framing tail: keep raw bytes as-is
+                        var cs = parseInt(rest.substring(0, cl), 16);
+                        if (isNaN(cs) || cs < 0) { decoded += rest; break; } // Not a chunk header, keep raw
+                        if (rest.length < cl + 2 + cs + 2) { decoded += rest.substring(cl + 2); break; } // Truncated final chunk, keep its data
+                        decoded += rest.substring(cl + 2, cl + 2 + cs);
+                        rest = rest.substring(cl + 2 + cs + 2);
+                    }
+                    endBody = decoded;
+                }
+                obj.xxProcessHttpResponse(endHeader, endBody);
+            }
+        }
         obj.socketState = 0;
         if (obj.socket != null) {
             if (obj.socket.removeAllListeners) {
