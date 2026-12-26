@@ -82,7 +82,7 @@ export function App() {
         setDevices(ds => ds.map(d => d.id === e.nodeid ? { ...d, online: e.action === 'connected', power: (e.pwr != null) ? e.pwr : d.power } : d))
       } else if (e.nodeid && (e.action === 'agentpower' || (e.action === 'power' && e.pwr != null))) {
         setDevices(ds => ds.map(d => d.id === e.nodeid ? { ...d, power: e.pwr } : d))
-      } else if (e.action === 'addchange' || e.action === 'deleted' || e.action === 'meshchange' || e.action === 'userchange' || e.action === 'nodemeshchange' || e.newmesh || e.deletemesh) {
+      } else if (e.action === 'addchange' || e.action === 'deleted' || e.action === 'meshchange' || e.action === 'userchange' || e.action === 'nodemeshchange' || e.action === 'addnode' || e.action === 'removenode' || e.newmesh || e.deletemesh) {
         c.request('meshes') // roster changed -> reconcile (meshes re-request also refreshes users)
       }
     })
