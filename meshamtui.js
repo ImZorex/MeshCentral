@@ -95,9 +95,12 @@ module.exports.CreateAmtUiProxy = function (parent) {
                 const headers = Object.assign({}, amtres.headers);
                 delete headers['www-authenticate'];
                 delete headers['transfer-encoding'];
+                headers['x-frame-options'] = 'SAMEORIGIN';    // override device DENY + server middleware for same-origin embed
+                delete headers['content-security-policy'];    // device CSP would block frame embedding
                 // Keep page assets on the proxy: rewrite absolute references to device port 16992/16994
                 if (typeof headers['location'] == 'string') {
-                    headers['location'] = headers['location'].replace(/^https?:\/\/[^\/]+(:16992|:443)?/i, '/amtui.ashx/' + tail);
+                    if (headers['location'].startsWith('/')) { headers['location'] = '/amtui.ashx/' + tail + headers['location']; }
+                    else { headers['location'] = headers['location'].replace(/^https?:\/\/[^\/]+(:16992|:443)?/i, '/amtui.ashx/' + tail); }
                 }
                 res.writeHead(amtres.statusCode, headers);
                 amtres.pipe(res);
