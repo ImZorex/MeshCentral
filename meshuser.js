@@ -9199,6 +9199,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', error: 'no valid classes requested' })); break;
                 }
                 var batchOut = {};
+                // intelamt.tls can be stale (16993 actually closed on CCM units) — same one-shot cleartext
+                // retry the single Get-GeneralSettings path uses (#88), applied per class here.
+                var amtClear = null;
+                var getStack = function () {
+                    if (tls != 1) return amt;
+                    if (amtClear == null) { try { var c2 = WsmanComm(node._id, 16992, user, pass, 0, null, ciraconn); c2.xtlsFingerprint = 0; amtClear = Amt(Wsman(c2)); } catch (ex8) { return amt } }
+                    return amtClear;
+                };
                 var batchNext = function () {
                     if (batchList.length === 0) {
                         var fin = function () {
@@ -9211,18 +9219,24 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         fin(); return;
                     }
                     var cname = batchList.shift();
-                    try {
-                        // response = SOAP body; unwrap to the class's field object (as the single-command path does)
-                        amt.Get(cname, function (o, n, res, st) {
-                            var inner = null;
-                            try { var body = (res != null && res.Body != null) ? res.Body : res; inner = (body != null && body[cname] != null) ? body[cname] : body; } catch (ex5) { inner = null }
-                            var ent = { status: st };
-                            if (Array.isArray(inner)) { ent.responses = inner; ent.response = inner.length > 0 ? inner[0] : null } else ent.response = inner
-                            batchOut[cname] = ent;
-                            try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: cname, value: ent })) } catch (ex6) { }
-                            batchNext()
-                        });
-                    } catch (ex4) { batchOut[cname] = { status: 400 }; batchNext() }
+                    var emit = function (st, res) {
+                        var inner = null;
+                        try { var body = (res != null && res.Body != null) ? res.Body : res; inner = (body != null && body[cname] != null) ? body[cname] : body; } catch (ex5) { inner = null }
+                        var ent = { status: st };
+                        if (Array.isArray(inner)) { ent.responses = inner; ent.response = inner.length > 0 ? inner[0] : null } else ent.response = inner
+                        batchOut[cname] = ent;
+                        try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: cname, value: ent })) } catch (ex6) { }
+                        batchNext()
+                    };
+                    var run = function (stack, retried) {
+                        try {
+                            stack.Get(cname, function (o, n, res, st) {
+                                if (st == 408 && tls == 1 && !retried) { run(getStack(), true); return }   // stale tls flag → cleartext retry (#88 parity)
+                                emit(st, res)
+                            });
+                        } catch (ex4) { batchOut[cname] = { status: 400 }; batchNext() }
+                    };
+                    run(amt, false);
                 };
                 batchNext();
                 break;
