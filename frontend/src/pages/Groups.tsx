@@ -376,7 +376,10 @@ function AmtEditor({ g, onSave }: { g: McGroup; onSave: (pol: any) => void }) {
       </div>
       {creds && <div class="mt-1.5 rounded-md border border-line/60 bg-raised/20 p-2 grid gap-1.5">
         <div class="text-[11px] uppercase tracking-wide text-ink-dim">Wi-Fi &amp; AMT wireless</div>
-        <label class="text-[12px] flex items-center gap-1.5"><input type="checkbox" checked={wifisync === 1} onChange={(e: any) => setWifisync(e.target.checked ? 1 : 0)} />Synchronize host Wi-Fi profiles into AMT (LMS / agent relay)</label>
+        <label class="text-[12px] flex items-center gap-1.5">Host Wi-Fi profiles:
+          <select class={sel} value={wifisync} onInput={(e: any) => setWifisync(Number((e.target as HTMLSelectElement).value))}>
+            <option value={0}>Off</option><option value={1}>OS sync (LMS)</option><option value={2}>Agent relay (no LMS)</option>
+          </select></label>
         <div class="text-[11px] text-ink-dim">Profiles pushed directly to AMT (independent of the OS, active in S0/Sx):</div>
         {wifs.map((w: any, i: number) => (
           <div key={i} class="flex flex-wrap items-center gap-2">
