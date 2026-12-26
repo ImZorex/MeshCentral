@@ -496,7 +496,7 @@ module.exports.CreateAmtManager = function (parent) {
                     if ((typeof mesh.amt.password == 'string') && (mesh.amt.password != '')) { password = mesh.amt.password; }
                 }
                 if (mesh.amt.wifiprofiles != null) { wifiProfiles = normalizeWifiProfileList(mesh.amt.wifiprofiles); }
-                if ((mesh.amt.wifisync == 0) || (mesh.amt.wifisync == 1)) { wifisync = mesh.amt.wifisync; }
+                if ((mesh.amt.wifisync >= 0) && (mesh.amt.wifisync <= 2)) { wifisync = mesh.amt.wifisync; }
             }
             if (amtPolicy == 0) { ciraPolicy = 0; } // If no policy, don't change CIRA state.
             if (amtPolicy == 1) { ciraPolicy = 1; } // If deactivation policy, clear CIRA.
@@ -1462,6 +1462,18 @@ module.exports.CreateAmtManager = function (parent) {
     // This method will sync the WIFI profiles from the device and the server, but does not care about profile priority.
     // We also sync wired 802.1x at the same time since we only allow a single 802.1x profile per device shared between wired and wireless
     // We may want to work on an alternate version that does do priority if requested.
+    // Host-relayed Wi-Fi profiles (Lane B step 2): agent-sourced { name, ssid, authentication, encryption, password, connectionMode }
+    // with WELO/WEPE strings, held in MEMORY ONLY (never persisted), 24h TTL. Keyed by nodeid. Set via setHostWifiProfiles().
+    var hostWifiProfiles = {};
+    var hostWifiAuthMap = { 'open': 0, 'wpa': 5, 'wpa-psk': 5, 'wpapsk': 5, 'wpa2': 6, 'wpa2-psk': 6, 'wpa2psk': 6, 'wpa3-sae': 32768, 'wpa3-psk': 32768, 'wpa3': 32768, 'wpa3-enterprise': 32769, 'wpa2-enterprise': 7, 'wpa-enterprise': 7 };
+    var hostWifiEncMap = { 'none': 5, 'wep': 0, 'aes': 4, 'ccmp': 4, 'tkip': 3, 'aes-cmac-256': 6 };
+    func.setHostWifiProfiles = function (nodeid, profiles) {
+        if (typeof nodeid != 'string' || !Array.isArray(profiles)) return;
+        hostWifiProfiles[nodeid] = { profiles: profiles, time: Date.now() };
+        const dev = amtDevices[nodeid];
+        if ((dev != null) && (dev.amtstack != null)) { attemptWifiSync(dev, function () { }); } // Resync now, checkins keep it fresh
+    };
+
     // Normalize a wifi profile list given as array or { name: profile } map. Defaults: WPA2-PSK / CCMP / Infrastructure.
     function normalizeWifiProfileList(list) {
         var out = [];
@@ -1560,6 +1572,23 @@ module.exports.CreateAmtManager = function (parent) {
                 // If we have server WIFI profiles to sync, do this now.
                 var mergedWifiProfiles = [];
                 if (parent.config.domains[dev.domainid].amtmanager.wifiprofiles != null) { for (var mgi in parent.config.domains[dev.domainid].amtmanager.wifiprofiles) mergedWifiProfiles.push(parent.config.domains[dev.domainid].amtmanager.wifiprofiles[mgi]); }
+                if (dev.policy.wifisync == 2) { // Agent-relay host profiles (Lane B step 2): lowest precedence, memory-only, 24h TTL
+                    const hp = hostWifiProfiles[dev.nodeid];
+                    if ((hp != null) && ((Date.now() - hp.time) < 86400000)) {
+                        for (var hpi in hp.profiles) {
+                            var hp1 = hp.profiles[hpi];
+                            if ((hp1 == null) || (typeof hp1.ssid != 'string') || (hp1.ssid.length == 0) || (hp1.ssid.length > 32)) continue;
+                            if (typeof hp1.name != 'string' || hp1.name.length == 0) hp1.name = hp1.ssid;
+                            var clashH = false;
+                            for (var mh in mergedWifiProfiles) { if (mergedWifiProfiles[mh].name == hp1.name) { clashH = true; break; } }
+                            if (clashH) continue; // IT-defined profiles always win
+                            var authN = (typeof hp1.authentication == 'number') ? hp1.authentication : hostWifiAuthMap[(String(hp1.authentication || '')).toLowerCase()] ;
+                            var encN = (typeof hp1.encryption == 'number') ? hp1.encryption : hostWifiEncMap[(String(hp1.encryption || '')).toLowerCase()];
+                            if ((typeof authN != 'number') || isNaN(authN) || (authN === 0) || (authN === 7) || (authN === 32768) || (authN === 32769)) continue; // Skip open, unknown, and 802.1x/SAE auths (those need fields we do not harvest)
+                            mergedWifiProfiles.push({ name: hp1.name, ssid: hp1.ssid, authentication: authN, encryption: (typeof encN == 'number' && !isNaN(encN)) ? encN : 4, password: (typeof hp1.password == 'string' && hp1.password.length >= 8 && hp1.password.length <= 63) ? hp1.password : undefined, type: 3 });
+                        }
+                    }
+                }
                 if (dev.policy.wifiProfiles != null) { // Per-group profiles merge over domain-level ones by name
                     for (var mgj in dev.policy.wifiProfiles) { var clash = false; for (var mgk in mergedWifiProfiles) { if (mergedWifiProfiles[mgk].name == dev.policy.wifiProfiles[mgj].name) { mergedWifiProfiles[mgk] = dev.policy.wifiProfiles[mgj]; clash = true; } } if (clash == false) mergedWifiProfiles.push(dev.policy.wifiProfiles[mgj]); }
                 }

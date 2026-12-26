@@ -1053,7 +1053,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             if (policy == null) { var mesh = parent.meshes[obj.dbMeshKey]; if (mesh == null) return; policy = mesh.amt; }
             if ((policy != null) && (policy.type != 0)) {
                 const cookie = parent.parent.encodeCookie({ a: 'apf', n: obj.dbNodeKey, m: obj.dbMeshKey }, parent.parent.loginCookieEncryptionKey);
-                try { obj.send(JSON.stringify({ action: 'amtconfig', user: '**MeshAgentApfTunnel**', pass: cookie })); } catch (ex) { }
+                try { obj.send(JSON.stringify({ action: 'amtconfig', user: '**MeshAgentApfTunnel**', pass: cookie, relaywifi: (policy.wifisync == 2) ? 1 : undefined })); } catch (ex) { }
             }
         }
     }
@@ -1649,6 +1649,26 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     // Example: {"action":"lmsinfo","value":{"ports":["623","16992"]}}
                     break;
                 }
+                case 'wifiprofiles': {
+                    // Lane B step 2: agent-relayed host Wi-Fi profiles (opt-in via group policy wifisync==2, which makes
+                    // the amtconfig push carry relaywifi:1; agents answer on Windows only). Held in memory ONLY, never
+                    // persisted; the PSK material is dropped unless it is a valid WPA PSK length. Feed goes to amtmanager,
+                    // lowest-precedence merge in attemptWifiSync.
+                    if ((parent.parent.amtManager == null) || !Array.isArray(command.value)) break;
+                    var wfp = [];
+                    for (var wfi in command.value) {
+                        var wf = command.value[wfi];
+                        if ((wf == null) || (typeof wf != 'object')) continue;
+                        if ((typeof wf.ssid != 'string') || (wf.ssid.length == 0) || (wf.ssid.length > 32)) continue;
+                        if ((wf.name != null) && ((typeof wf.name != 'string') || (wf.name.length > 63))) continue;
+                        if ((wf.password != null) && ((typeof wf.password != 'string') || (wf.password.length < 8) || (wf.password.length > 63))) { wf = Object.assign({}, wf); delete wf.password; }
+                        if ((wf.connectionMode != null) && (String(wf.connectionMode).toLowerCase() != 'auto connect')) continue; // Only auto-connect profiles make sense on the ME
+                        wfp.push(wf);
+                        if (wfp.length > 32) break;
+                    }
+                    try { parent.parent.amtManager.setHostWifiProfiles(obj.dbNodeKey, wfp); } catch (ex) { }
+                    break;
+                }
                 case 'plugin': {
                     if ((parent.parent.pluginHandler == null) || (typeof command.plugin != 'string')) break;
                     try {
@@ -1854,7 +1874,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 case 'amtconfig': {
                     // Sent by the agent when the agent needs a Intel AMT APF connection to the server
                     const cookie = parent.parent.encodeCookie({ a: 'apf', n: obj.dbNodeKey, m: obj.dbMeshKey }, parent.parent.loginCookieEncryptionKey);
-                    try { obj.send(JSON.stringify({ action: 'amtconfig', user: '**MeshAgentApfTunnel**', pass: cookie })); } catch (ex) { }
+                    try { obj.send(JSON.stringify({ action: 'amtconfig', user: '**MeshAgentApfTunnel**', pass: cookie, relaywifi: (policy.wifisync == 2) ? 1 : undefined })); } catch (ex) { }
                     break;
                 }
                 case 'script-task': {

