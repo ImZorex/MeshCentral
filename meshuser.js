@@ -9123,6 +9123,19 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     var conns = (parent.parent.mpsserver != null) ? parent.parent.mpsserver.ciraConnections[node._id] : null;
                     if (Array.isArray(conns)) { for (var ci in conns) { if (conns[ci] != null) { ciraconn = conns[ci]; break; } } } else if (conns != null) { ciraconn = conns; }
                 }
+                if (ciraconn == null && node.intelamt != null && typeof node.intelamt.uuid == 'string' && parent.parent.mpsserver != null) {
+                    // Node ids can change (mesh merges, re-pairing) while the CIRA socket keeps the tag it
+                    // resolved at activation. Fall back to the immutable AMT GUID (tag.SystemId) lookup.
+                    var xuuid = node.intelamt.uuid.toLowerCase().replace(/-/g, '');
+                    for (var xk in parent.parent.mpsserver.ciraConnections) {
+                        var xa = parent.parent.mpsserver.ciraConnections[xk];
+                        if (!Array.isArray(xa)) continue;
+                        for (var xi in xa) {
+                            if (xa[xi] != null && xa[xi].tag != null && typeof xa[xi].tag.SystemId == 'string' && xa[xi].tag.SystemId.toLowerCase().replace(/-/g, '') == xuuid) { ciraconn = xa[xi]; break; }
+                        }
+                        if (ciraconn != null) break;
+                    }
+                }
                 if (ciraconn == null) { try { ws.send(JSON.stringify({ 'error': 'No live Intel AMT connection to this device (CIRA down or ME asleep)' })); } catch (ex) { } return; }
                 wscomm = WsmanComm(node._id, port, user, pass, tls, null, ciraconn);   // 7th arg = MPS connection: wsman-over-CIRA, exactly the amtmanager pattern
             }

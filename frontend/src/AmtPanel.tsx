@@ -83,7 +83,7 @@ export function AmtPanel(props: { client: McClient; nodeid: string; toast: (s: s
           </>}
         </div>
         {tab === 'console' ? (
-          <iframe title="Intel AMT Console" src={'/amtui.ashx/' + nid + '/'} class="flex-1 min-h-0 w-full border-0 bg-white" />
+          <iframe title="Intel AMT Console" src={'/amtui.ashx/' + nid + '/index.htm'} class="flex-1 min-h-0 w-full border-0 bg-white" />
         ) : (
         <div class="flex-1 min-h-0 overflow-auto p-3">
           {fields != null ? (
