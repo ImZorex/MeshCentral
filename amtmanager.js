@@ -236,7 +236,7 @@ module.exports.CreateAmtManager = function (parent) {
         dev = { nodeid: nodeid, connType: connType, domainid: nodeid.split('/')[1] };
         if (typeof connection == 'string') { dev.host = connection; }
         if (typeof connection == 'object') { dev.mpsConnection = connection; }
-        dev.consoleMsg = function deviceConsoleMsg(msg) { parent.debug('amt', deviceConsoleMsg.dev.name, msg); if (typeof deviceConsoleMsg.conn == 'object') { deviceConsoleMsg.conn.ControlMsg({ action: 'console', msg: msg }); } }
+        dev.consoleMsg = function deviceConsoleMsg(msg) { console.log('LABAMT', dev.name, msg); parent.debug('amt', deviceConsoleMsg.dev.name, msg); if (typeof deviceConsoleMsg.conn == 'object') { deviceConsoleMsg.conn.ControlMsg({ action: 'console', msg: msg }); } }
         dev.consoleMsg.conn = connection;
         dev.consoleMsg.dev = dev;
         dev.controlMsg = function deviceControlMsg(msg) { if (typeof deviceControlMsg.conn == 'object') { deviceControlMsg.conn.ControlMsg(msg); } }
@@ -2774,7 +2774,18 @@ module.exports.CreateAmtManager = function (parent) {
         // Intel AMT to move to post-provisioning state.
         if ((dev.temp != null) && (dev.temp.tlsconnect == 1)) {
             dev.consoleMsg("Committing changes...");
-            dev.amtstack.AMT_SetupAndConfigurationService_CommitChanges(null, activateIntelAmtCcmEx3);
+            // CSME19+ faults (HTTP 400) on an EMPTY UserSerialNumber element: read the device's own
+            // UserSerialNumber from GeneralSettings and pass it only if actually set; otherwise the
+            // binding omits the element entirely (pre-19 wire shape).
+            dev.amtstack.Get('AMT_GeneralSettings', function (stack2, name2, response2, status2) {
+                if (isAmtDeviceValid(dev) == false) return;
+                var commitSerial = null;
+                try {
+                    var gs = (status2 == 200 && response2 != null) ? (response2.Body != null ? response2.Body.AMT_GeneralSettings : response2.AMT_GeneralSettings) : null;
+                    if (gs != null && typeof gs.UserSerialNumber == 'string' && gs.UserSerialNumber.length > 0) commitSerial = gs.UserSerialNumber;
+                } catch (ex) { }
+                dev.amtstack.AMT_SetupAndConfigurationService_CommitChanges(commitSerial, activateIntelAmtCcmEx3);
+            });
             return;
         }
 
@@ -2785,7 +2796,7 @@ module.exports.CreateAmtManager = function (parent) {
     function activateIntelAmtCcmEx3(stack, name, responses, status) {
         const dev = stack.dev;
         if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
-        if (status != 200) { dev.consoleMsg("Failed to commit Intel AMT changes."); removeAmtDevice(dev, 55); return; }
+        if (status != 200) { console.log('LABFAULT-ELITE', status, JSON.stringify(responses).substring(0, 600)); dev.consoleMsg("Failed to commit Intel AMT changes."); removeAmtDevice(dev, 55); return; }
 
         // Complete the activation
         activateIntelAmtCcmEx4(stack, name, responses, status);
