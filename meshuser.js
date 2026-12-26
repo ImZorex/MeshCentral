@@ -9192,7 +9192,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             case 'wsmanBatch': {
                 // System Status & phase-2 panes: one round-trip for many classes (sequential, CIRA-safe).
                 var batchAllowed = ['AMT_GeneralSettings', 'AMT_SetupAndConfigurationService', 'AMT_RedirectionService', 'IPS_KVMRedirectionSettingData', 'IPS_OptInService', 'CIM_ServiceAvailableToElement', 'CIM_ComputerSystem', 'CIM_ElementSettingData', 'CIM_ServiceTime', 'IPS_ScreenConfigurationService', 'CIM_KVMRedirectionSAP', 'AMT_EnvironmentDetectionSettingData']
-                var batchEnums = ['AMT_SystemPowerScheme']
+                var batchEnums = ['AMT_SystemPowerScheme', 'AMT_SystemPowerScheme:root/cimv2', 'CIM_ServiceAvailableToElement', 'CIM_ElementSettingData', 'CIM_KVMRedirectionSAP']
                 var batchList = Array.isArray(cmd.classes) ? cmd.classes.filter(function (c) { return batchAllowed.indexOf(c) >= 0 }) : []
                 var batchEnumList = Array.isArray(cmd.enums) ? cmd.enums.filter(function (c) { return batchEnums.indexOf(c) >= 0 }) : []
                 if (batchList.length === 0 && batchEnumList.length === 0) {
@@ -9200,6 +9200,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 }
                 var batchOut = {};
                 var batchSysId = (node.intelamt != null && typeof node.intelamt.uuid == 'string') ? node.intelamt.uuid : null;
+                var batchVer = (node.intelamt != null && typeof node.intelamt.ver == 'string') ? node.intelamt.ver : null;
                 // intelamt.tls can be stale (16993 actually closed on CCM units) — same one-shot cleartext
                 // retry the single Get-GeneralSettings path uses (#88), applied per class here.
                 var amtClear = null;
@@ -9214,7 +9215,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (batchEnumList.length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', value: batchOut })); return }
                             var ename = batchEnumList.shift();
                             try {
-                                var erun = function (stack, retried) { try { stack.Enum(ename, function (o2, n2, res2, st2) { if (st2 == 408 && tls == 1 && !retried) { erun(getStack(), true); return } batchOut[ename] = { status: st2, responses: res2 }; try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: ename, value: batchOut[ename] })) } catch (ex7) { } fin() }); } catch (ex9) { batchOut[ename] = { status: 400 }; fin() } }; erun(amt, false);
+                                var erun = function (stack, retried) { try { stack.Enum(ename, function (o2, n2, res2, st2) { if (st2 == 408 && tls == 1 && !retried) { erun(getStack(), true); return } batchOut[ename] = { status: st2, responses: res2 }; try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: ename, value: batchOut[ename], sysid: batchSysId, server: batchVer })) } catch (ex7) { } fin() }); } catch (ex9) { batchOut[ename] = { status: 400 }; fin() } }; erun(amt, false);
                             } catch (ex3) { batchOut[ename] = { status: 400 }; fin() }
                         };
                         fin(); return;
@@ -9226,7 +9227,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         var ent = { status: st };
                         if (Array.isArray(inner)) { ent.responses = inner; ent.response = inner.length > 0 ? inner[0] : null } else ent.response = inner
                         batchOut[cname] = ent;
-                        try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: cname, value: ent, sysid: batchSysId })) } catch (ex6) { }
+                        try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: cname, value: ent, sysid: batchSysId, server: batchVer })) } catch (ex6) { }
                         batchNext()
                     };
                     var run = function (stack, retried) {

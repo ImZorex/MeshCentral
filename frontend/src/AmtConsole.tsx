@@ -24,8 +24,8 @@ const MENU: [Pane, string][] = [
 ]
 
 // wsman classes behind the legacy System Status tab (commander PullSystemStatus)
-const STATUS_CLASSES = ['AMT_GeneralSettings', 'AMT_SetupAndConfigurationService', 'AMT_RedirectionService', 'IPS_KVMRedirectionSettingData', 'IPS_OptInService', 'CIM_ServiceAvailableToElement', 'CIM_ComputerSystem', 'CIM_ElementSettingData', 'CIM_ServiceTime', 'IPS_ScreenConfigurationService', 'CIM_KVMRedirectionSAP']
-const STATUS_ENUMS = ['AMT_SystemPowerScheme']
+const STATUS_CLASSES = ['AMT_GeneralSettings', 'AMT_SetupAndConfigurationService', 'AMT_RedirectionService', 'IPS_KVMRedirectionSettingData', 'IPS_OptInService', 'IPS_ScreenConfigurationService']
+const STATUS_ENUMS = ['CIM_ServiceAvailableToElement', 'CIM_ElementSettingData', 'AMT_SystemPowerScheme', 'CIM_KVMRedirectionSAP']
 
 interface Props { client: any; nodeid: string; conn?: number; amtflags?: number; toast?: (m: string) => void; onClose: () => void }
 
@@ -50,15 +50,15 @@ export function AmtConsole (props: Props) {
     const acc: any = {}
     const expect = STATUS_CLASSES.concat(STATUS_ENUMS)
     const done = () => {
-      if (expect.every(k => acc[k] != null)) { off(); clearTimeout(t); try { setRows(buildStatusRows(acc)) } catch (e) { setErr('Status parse: ' + (e as any).message) } }
+      if (expect.every(k => acc[k] != null)) { off(); clearTimeout(t); try { setRows(buildStatusRows(acc, { sysid: acc.__sysid, ver: acc.__ver })) } catch (e) { setErr('Status parse: ' + (e as any).message) } }
     }
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch') return
       if (m.error != null) { off(); clearTimeout(t); setErr(String(m.error)); return }
-      if (m.entry != null) { acc[m.entry] = m.value; if (m.sysid != null) acc.__sysid = m.sysid; done(); return }
+      if (m.entry != null) { acc[m.entry] = m.value; if (m.sysid != null) acc.__sysid = m.sysid; if (m.server != null) acc.__ver = m.server; done(); return }
       if (m.value != null) { for (const k in m.value) acc[k] = m.value[k]; done() }
     })
-    const t = setTimeout(() => { off(); if (Object.keys(acc).length > 0) { try { setRows(buildStatusRows(acc)) } catch (e) { setErr('Status parse: ' + (e as any).message) } } else setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 75000)
+    const t = setTimeout(() => { off(); if (Object.keys(acc).length > 0) { try { setRows(buildStatusRows(acc, { sysid: acc.__sysid, ver: acc.__ver })) } catch (e) { setErr('Status parse: ' + (e as any).message) } } else setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 75000)
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_CLASSES, enums: STATUS_ENUMS })
   }
 
@@ -142,7 +142,7 @@ export function AmtConsole (props: Props) {
 
 function resp (v: any, cls: string): any { return v != null && v[cls] != null && v[cls].status === 200 ? v[cls].response : null }
 
-function buildStatusRows (v: any): [string, string][] {
+function buildStatusRows (v: any, extra?: any): [string, string][] {
   const rows: [string, string][] = []
   const gs = resp(v, 'AMT_GeneralSettings') ?? {}
   const sac = resp(v, 'AMT_SetupAndConfigurationService') ?? {}
@@ -163,11 +163,12 @@ function buildStatusRows (v: any): [string, string][] {
   rows.push(['Name & Domain', fqdn.length > 0 ? fqdn : 'None'])
 
   // System ID — UUID
-  rows.push(['System ID', guidStr(csys.Name) ?? guidStr(v.__sysid) ?? 'None'])
+  rows.push(['System ID', guidStr((extra != null && extra.sysid != null) ? extra.sysid : csys.Name) ?? 'None'])
 
   // Intel® ME — version + control mode
-  if (sac.AMTVersion != null) {
-    const vs = /^[0-9a-fA-F ]+$/.test(String(sac.AMTVersion)) ? amtVerStr(sac.AMTVersion) : String(sac.AMTVersion)
+  if (sac.AMTVersion != null || (extra != null && extra.ver != null)) {
+    const rawV = sac.AMTVersion != null ? sac.AMTVersion : extra.ver
+    const vs = /^[0-9a-fA-F ]+$/.test(String(rawV)) ? amtVerStr(rawV) : String(rawV)
     const mode = sac.ProvisioningMode === 4 ? ' activated in Client Control Mode (CCM)' : sac.ProvisioningMode === 3 ? ' activated in Admin Control Mode (ACM)' : ''
     rows.push(['Intel® ME', 'v' + vs + (sac.ProvisioningState === 2 ? mode : ' not activated')])
   } else rows.push(['Intel® ME', 'None'])
