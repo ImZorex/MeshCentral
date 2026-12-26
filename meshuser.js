@@ -9189,6 +9189,60 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 });
                 break;
             }
+            case 'wsmanBatch': {
+                // System Status & phase-2 panes: one round-trip for many classes (sequential, CIRA-safe).
+                var batchAllowed = ['AMT_GeneralSettings', 'AMT_SetupAndConfigurationService', 'AMT_RedirectionService', 'IPS_KVMRedirectionSettingData', 'IPS_OptInService', 'CIM_ServiceAvailableToElement', 'CIM_ComputerSystem', 'CIM_ElementSettingData', 'CIM_ServiceTime', 'IPS_ScreenConfigurationService', 'CIM_KVMRedirectionSAP', 'AMT_EnvironmentDetectionSettingData']
+                var batchEnums = ['AMT_SystemPowerScheme', 'AMT_SystemPowerScheme:root/cimv2', 'CIM_ServiceAvailableToElement', 'CIM_ElementSettingData', 'CIM_KVMRedirectionSAP']
+                var batchList = Array.isArray(cmd.classes) ? cmd.classes.filter(function (c) { return batchAllowed.indexOf(c) >= 0 }) : []
+                var batchEnumList = Array.isArray(cmd.enums) ? cmd.enums.filter(function (c) { return batchEnums.indexOf(c) >= 0 }) : []
+                if (batchList.length === 0 && batchEnumList.length === 0) {
+                    ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', error: 'no valid classes requested' })); break;
+                }
+                var batchOut = {};
+                var batchSysId = (node.intelamt != null && typeof node.intelamt.uuid == 'string') ? node.intelamt.uuid : null;
+                var batchVer = (node.intelamt != null && typeof node.intelamt.ver == 'string') ? node.intelamt.ver : null;
+                // intelamt.tls can be stale (16993 actually closed on CCM units) — same one-shot cleartext
+                // retry the single Get-GeneralSettings path uses (#88), applied per class here.
+                var amtClear = null;
+                var getStack = function () {
+                    if (tls != 1) return amt;
+                    if (amtClear == null) { try { var c2 = WsmanComm(node._id, 16992, user, pass, 0, null, ciraconn); c2.xtlsFingerprint = 0; amtClear = Amt(Wsman(c2)); } catch (ex8) { return amt } }
+                    return amtClear;
+                };
+                var batchNext = function () {
+                    if (batchList.length === 0) {
+                        var fin = function () {
+                            if (batchEnumList.length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', value: batchOut })); return }
+                            var ename = batchEnumList.shift();
+                            try {
+                                var erun = function (stack, retried) { try { stack.Enum(ename, function (o2, n2, res2, st2) { if (st2 == 408 && tls == 1 && !retried) { erun(getStack(), true); return } batchOut[ename] = { status: st2, responses: res2 }; try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: ename, value: batchOut[ename], sysid: batchSysId, server: batchVer })) } catch (ex7) { } fin() }); } catch (ex9) { batchOut[ename] = { status: 400 }; fin() } }; erun(amt, false);
+                            } catch (ex3) { batchOut[ename] = { status: 400 }; fin() }
+                        };
+                        fin(); return;
+                    }
+                    var cname = batchList.shift();
+                    var emit = function (st, res) {
+                        var inner = null;
+                        try { var body = (res != null && res.Body != null) ? res.Body : res; inner = (body != null && body[cname] != null) ? body[cname] : body; } catch (ex5) { inner = null }
+                        var ent = { status: st };
+                        if (Array.isArray(inner)) { ent.responses = inner; ent.response = inner.length > 0 ? inner[0] : null } else ent.response = inner
+                        batchOut[cname] = ent;
+                        try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: cname, value: ent, sysid: batchSysId, server: batchVer })) } catch (ex6) { }
+                        batchNext()
+                    };
+                    var run = function (stack, retried) {
+                        try {
+                            stack.Get(cname, function (o, n, res, st) {
+                                if (st == 408 && tls == 1 && !retried) { run(getStack(), true); return }   // stale tls flag → cleartext retry (#88 parity)
+                                emit(st, res)
+                            });
+                        } catch (ex4) { batchOut[cname] = { status: 400 }; batchNext() }
+                    };
+                    run(amt, false);
+                };
+                batchNext();
+                break;
+            }
             default: {
                 // Do nothing
             }

@@ -11,7 +11,7 @@ import { openFileSession, fmtSize, type FileEntry } from '../files'
 import { openAgentDesktop } from '../desktop'
 import { ServicesPanel } from '../ServicesPanel'
 import { ConsolePanel } from '../ConsolePanel'
-import { AmtPanel } from '../AmtPanel'
+import { AmtConsole } from '../AmtConsole'
 import { runConsole, parsePs } from '../console'
 import { RegistryPanel } from '../RegistryPanel'
 import { SoftwarePanel } from '../SoftwarePanel'
@@ -475,7 +475,7 @@ function ToolWin({ w, portal, onClose }: { w: Win; portal: Portal; onClose: () =
     case 'console': return client && <ConsolePanel client={client} nodeid={w.dev.id} toast={portal.toast} onClose={onClose} />
     case 'software': return client && <SoftwarePanel client={client} dev={{ id: w.dev.id, name: w.dev.name }} toast={portal.toast} onClose={onClose} />
     case 'sessions': return <SessionsPanel client={client} nodeid={w.dev.id} name={w.dev.name} onClose={onClose} />
-    case 'amt': return client && <AmtPanel client={client} nodeid={w.dev.id} amtflags={w.dev.amtflags} toast={portal.toast} onClose={onClose} />
+    case 'amt': return client && <AmtConsole client={client} nodeid={w.dev.id} amtflags={w.dev.amtflags} toast={portal.toast} onClose={onClose} />
     default: return null
   }
 }
