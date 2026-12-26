@@ -9212,8 +9212,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     }
                     var cname = batchList.shift();
                     try {
-                        // Enumerate, not Get: the ME returns selectorless instances via Enum (commander's batch is Enum-based)
-                        amt.Enum(cname, function (o, n, res, st) { batchOut[cname] = { status: st, responses: res, response: (Array.isArray(res) && res.length > 0) ? res[0] : (res != null && !Array.isArray(res) ? res : null) }; batchNext() });
+                        // response = SOAP body; unwrap to the class's field object (as the single-command path does)
+                        amt.Get(cname, function (o, n, res, st) {
+                            var inner = null;
+                            try { var body = (res != null && res.Body != null) ? res.Body : res; inner = (body != null && body[cname] != null) ? body[cname] : body; } catch (ex5) { inner = null }
+                            var ent = { status: st };
+                            if (Array.isArray(inner)) { ent.responses = inner; ent.response = inner.length > 0 ? inner[0] : null } else ent.response = inner
+                            batchOut[cname] = ent; batchNext()
+                        });
                     } catch (ex4) { batchOut[cname] = { status: 400 }; batchNext() }
                 };
                 batchNext();
