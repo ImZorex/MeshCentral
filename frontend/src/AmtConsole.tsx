@@ -27,6 +27,15 @@ const MENU: [Pane, string][] = [
 const STATUS_CLASSES = ['AMT_GeneralSettings', 'AMT_SetupAndConfigurationService', 'AMT_RedirectionService', 'IPS_KVMRedirectionSettingData', 'IPS_OptInService', 'IPS_ScreenConfigurationService']
 const STATUS_ENUMS = ['CIM_ServiceAvailableToElement', 'CIM_ElementSettingData', 'AMT_SystemPowerScheme', 'CIM_KVMRedirectionSAP']
 
+const PANE_ENUMS: Record<string, string[]> = {
+  hw: ['CIM_BIOSElement', 'CIM_Processor', 'CIM_PhysicalMemory', 'CIM_MediaAccessDevice', 'CIM_Card', 'CIM_Chip', 'CIM_SoftwareIdentity', 'Win32_ComputerSystemProduct', 'AMT_ComputerSystemPackage'],
+  users: ['CIM_Account', 'CIM_AccountOnSystem', 'CIM_AccountManagementService'],
+  subs: ['AMT_EventSubscriber', 'AMT_SNMPEventSubscriber', 'CIM_AbstractIndicationSubscription'],
+  presence: ['AMT_AgentPresenceService', 'AMT_AgentPresenceWatchdog', 'AMT_AgentPresenceInterfacePolicy', 'AMT_ManagementPresenceRemoteSAP'],
+  alarms: ['AMT_AlarmClockService', 'IPS_AlarmClockOccurrence'],
+  net: ['AMT_EthernetPortSettings', 'AMT_RemoteAccessService', 'AMT_TLSSettingData', 'AMT_PublicKeyCertificate', 'CIM_IEEE8021xSettings', 'IPS_IPv6PortSettings'],
+}
+
 interface Props { client: any; nodeid: string; conn?: number; amtflags?: number; toast?: (m: string) => void; onClose: () => void }
 
 export function AmtConsole (props: Props) {
@@ -125,18 +134,105 @@ export function AmtConsole (props: Props) {
           )}
           {pane === 'kvm' && <div ref={deskRef} class="absolute inset-0 bg-black" />}
           {pane === 'sol' && <Placeholder label="Serial over LAN" />}
-          {pane === 'hw' && <Placeholder label="Hardware Information" />}
-          {pane === 'evlog' && <Placeholder label="Event Log" />}
-          {pane === 'audit' && <Placeholder label="Audit Log" />}
-          {pane === 'net' && <Placeholder label="Network / Internet / Security Settings" />}
-          {pane === 'presence' && <Placeholder label="Agent Presence" />}
-          {pane === 'users' && <Placeholder label="User Accounts" />}
-          {pane === 'subs' && <Placeholder label="Subscriptions" />}
-          {pane === 'alarms' && <Placeholder label="Wake Alarms" />}
           {pane === 'wsman' && <Placeholder label="WSMAN Browser" />}
+          {pane === 'evlog' && client && <LogPane client={client} nodeid={props.nodeid} kind="event" />}
+          {pane === 'audit' && client && <LogPane client={client} nodeid={props.nodeid} kind="audit" />}
+          {PANE_ENUMS[pane] != null && client && <EnumPane key={pane} client={client} nodeid={props.nodeid} classes={PANE_ENUMS[pane]} />}
         </div>
       </div>
     </FloatingWindow>
+  )
+}
+
+
+function EnumPane (props: { client: any; nodeid: string; classes: string[] }) {
+  const [acc, setAcc] = useState<Record<string, any>>({})
+  const client = props.client
+  useEffect(() => {
+    setAcc({})
+    const off = client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch') return
+      if (m.error != null) { setAcc({ __error: m.error }); return }
+      if (m.entry != null) setAcc((a: any) => ({ ...a, [m.entry]: m.value }))
+      else if (m.value != null) setAcc((a: any) => ({ ...a, ...m.value }))
+    })
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: [], enums: props.classes })
+    return () => { off() }
+  }, [props.nodeid])
+  const done = props.classes.filter(k => acc[k] != null).length
+  return (
+    <div class="h-full overflow-auto p-3">
+      {acc.__error != null && <div class="text-[12px] text-warn mb-2">{String(acc.__error)}</div>}
+      {done === 0 && <div class="text-[12px] text-ink-dim">Reading {props.classes.length} WSMAN classes…</div>}
+      {done > 0 && <div class="text-[10.5px] text-ink-dim mb-2">{done}/{props.classes.length} classes read{done < props.classes.length ? '…' : ''}</div>}
+      {props.classes.map(cls => (
+        <div key={cls} class="mb-4">
+          {acc[cls] != null && <div class="text-[11px] font-medium text-ink mb-1">{cls.replace(/^(CIM|AMT|IPS|Win32)_/, '').replace(/([a-z])([A-Z])/g, '$1 $2')}<span class="text-ink-dim font-normal"> · {cls}</span></div>}
+          {acc[cls] != null && acc[cls].status !== 200 && <div class="text-[11px] text-warn">no data (status {acc[cls].status})</div>}
+          {acc[cls] != null && acc[cls].status === 200 && clsRows(acc[cls]).map((r: any, ri: number) => (
+            <div key={ri} class="mb-2 border border-line rounded overflow-hidden">
+              {r.map(([k, v]: [string, string]) => (
+                <div key={k} class="flex text-[11.5px] border-b border-line last:border-0">
+                  <div class="w-56 shrink-0 px-2 py-0.5 text-ink-dim bg-raised/40 whitespace-nowrap overflow-hidden text-ellipsis">{k}</div>
+                  <div class="px-2 py-0.5 font-mono break-all">{v}</div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function clsRows (ent: any): [string, string][][] {
+  const list = Array.isArray(ent.responses) ? ent.responses : (ent.response != null ? [ent.response] : [])
+  return list.map((inst: any) => Object.keys(inst ?? {})
+    .filter(k => !/^(Header|__|ReferenceParameters|SelectorSet|Address|Port|CreationClass|SystemCreation|ElementName$)/.test(k) && (typeof inst[k] !== 'object' || inst[k] == null))
+    .map((k: string) => [k, String(inst[k])] as [string, string]))
+    .filter((r: [string, string][]) => r.length > 0)
+}
+
+function LogPane (props: { client: any; nodeid: string; kind: 'audit' | 'event' }) {
+  const [list, setList] = useState<any[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const client = props.client
+  useEffect(() => {
+    setList(null); setErr(null)
+    const off = client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid || m.command !== 'amtlogs' || m.kind !== props.kind) return
+      off(); clearTimeout(t)
+      if (m.error != null) { setErr(String(m.error)); return }
+      setList(Array.isArray(m.value) ? m.value : [])
+    })
+    const t = setTimeout(() => { off(); setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 45000)
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'amtlogs', kind: props.kind })
+    return () => { off(); clearTimeout(t) }
+  }, [props.nodeid, props.kind])
+  const cols: [string, string][] = props.kind === 'audit'
+    ? [['Time', 'Time'], ['AuditApp', 'Application'], ['Event', 'Event'], ['Initiator', 'Initiator']]
+    : []
+  return (
+    <div class="h-full overflow-auto p-3">
+      {err != null && <div class="text-[12px] text-warn mb-2">{err}</div>}
+      {list != null && list.length === 0 && <div class="text-[12px] text-ink-dim">Log empty — {props.kind === 'audit' ? 'no audit entries' : 'no message log entries'}</div>}
+      {list != null && cols.length > 0 && (
+        <table class="w-full text-[11.5px]">
+          <thead><tr class="text-left text-ink-dim">{cols.map(([, lab]) => <th key={lab} class="py-1 pr-4 font-normal">{lab}</th>)}</tr></thead>
+          <tbody>
+            {list.map((e: any, i: number) => (
+              <tr key={i} class="border-t border-line">
+                {cols.map(([k]) => <td key={k} class="py-0.5 pr-4 align-top whitespace-pre-wrap">{String(e[k] ?? '')}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {list != null && cols.length === 0 && (
+        <div>{list.map((e: any, i: number) => <div key={i} class="text-[11.5px] py-0.5 border-b border-line font-mono">{JSON.stringify(e).slice(1, 200)}</div>)}</div>
+      )}
+      {list == null && err == null && <div class="text-[12px] text-ink-dim">Pulling {props.kind === 'audit' ? 'audit' : 'message'} log…</div>}
+    </div>
   )
 }
 
