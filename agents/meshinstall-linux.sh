@@ -68,7 +68,7 @@ CheckInstallAgent() {
 
 
     meshidlen=${#meshid}
-    if [ $meshidlen -gt 63 ]
+    if [ $meshidlen -ge 32 ]
     then
       machineid=0
       machinetype=$( uname -m )
@@ -136,7 +136,7 @@ CheckInstallAgent() {
       fi
 
     else
-      echo "Device group identifier is not correct, must be at least 64 characters long."
+      echo "Device group identifier is not correct, must be at least 32 characters long."
     fi
   else
     echo "URI and/or device group identifier have not been specified, must be passed in as arguments."

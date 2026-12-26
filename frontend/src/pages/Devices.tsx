@@ -62,6 +62,23 @@ const COLDEFS: ColDef[] = [
 const COLS_DEFAULT = ['group', 'os', 'ip', 'user', 'conn', 'lastseen']
 const DEVLS_KEY = '_spaDeviceViewCols'
 
+// Cohesive in-app confirmation card (same shell as the user/group delete gates) —
+// replaces every window.confirm so destructive actions feel consistent.
+export function ConfirmCard(props: { title: string; body: string; danger?: boolean; yesLabel?: string; onYes: () => void; onNo: () => void }) {
+  return (
+    <div class="fixed inset-0 z-40 bg-black/40 flex items-center justify-center" onClick={props.onNo}>
+      <div class="rounded-card border border-line bg-surface p-5 max-w-sm grid gap-3" onClick={(e) => e.stopPropagation()}>
+        <div class="text-[14px] font-semibold">{props.title}</div>
+        <div class="text-[12px] text-ink-soft leading-relaxed">{props.body}</div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button onClick={props.onNo} class="h-7 px-3 rounded-md border border-line text-[12px] hover:bg-hover">Cancel</button>
+          <button onClick={props.onYes} class={"h-7 px-3 rounded-md text-[12px] " + (props.danger ? 'bg-bad/90 hover:bg-bad text-white' : 'bg-accent hover:bg-accent-hi text-white')}>{props.yesLabel ?? (props.danger ? 'Delete' : 'Confirm')}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function DevicesPage(props: { portal: Portal; groups?: { id: string; name: string }[] }) {
   const { portal } = props
   const { client, devices } = portal
@@ -81,6 +98,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
   const [powerMenuFor, setPowerMenuFor] = useState<McDevice | null>(null)
   const powerMenuPosRef = useRef({ x: 0, y: 0 })
   const [pendingPower, setPendingPower] = useState<{ dev: McDevice, type: number, label: string } | null>(null)
+  const [cdlg, setCdlg] = useState<null | { title: string; body: string; ids: string[]; kind: 'del' | 'uninst' }>(null)
   const searchRef = useRef<HTMLInputElement | null>(null)
 
   function openWin(kind: string, dev: McDevice) { setWins(ws => [...ws, { wid: ++widSeq, kind, dev }]) }
@@ -263,13 +281,11 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
         break
       }
       case 'uninstall':
-        if (!window.confirm(`Uninstall the MeshCentral agent from ${nodeids.length} device(s)? This cannot be undone remotely.`)) return
-        client.send({ action: 'uninstallagent', nodeids })
-        portal.toast(`Agent uninstall sent to ${nodeids.length} device(s)`); break
+        setCdlg({ title: 'Uninstall agent', body: `Uninstall the MeshCentral agent from ${nodeids.length} device(s)? This cannot be undone remotely.`, ids: nodeids, kind: 'uninst' })
+        return
       case 'delete':
-        if (!window.confirm(`Delete ${nodeids.length} device(s) from the server? Online agents will re-register.`)) return
-        client.send({ action: 'removedevices', nodeids })
-        portal.toast(`Removed ${nodeids.length} device(s)`); break
+        setCdlg({ title: 'Delete device(s)', body: `Delete ${nodeids.length} device(s) from the server? Online agents will re-register.`, ids: nodeids, kind: 'del' })
+        return
     }
     setTimeout(() => { clear() }, 100)
   }
@@ -399,7 +415,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
         <div class="fixed inset-0 z-20" onClick={() => setPowerMenuFor(null)}>
           <div ref={(el: any) => { if (el) { el.style.left = powerMenuPosRef.current.x + 'px'; el.style.top = powerMenuPosRef.current.y + 'px' } }}
             class="absolute rounded-card border border-line bg-surface shadow-lg py-1 text-[13px] min-w-[11rem]" onClick={(ev) => ev.stopPropagation()}>
-            <div class="px-3 py-1.5 text-[11px] uppercase tracking-wide text-ink-dim">{powerMenuFor.name}</div>
+            <div class="px-3 py-1.5 text-[11px] uppercase tracking-wide text-ink-dim">Actions</div>
             <PowerItem label="Sleep" icon={MoonStar} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 4, label: 'sleep' }); setPowerMenuFor(null) }} />
             <PowerItem label="Restart / Reset" icon={RotateCcw} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 3, label: 'reset' }); setPowerMenuFor(null) }} />
             <PowerItem label="Power off" icon={OctagonX} danger onClick={() => { setPendingPower({ dev: powerMenuFor, type: 2, label: 'power off' }); setPowerMenuFor(null) }} />
@@ -429,6 +445,16 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
             </div>
           </div>
         </div>
+      )}
+
+      {cdlg && (
+        <ConfirmCard title={cdlg.title} body={cdlg.body} danger={cdlg.kind === 'del'} yesLabel={cdlg.kind === 'del' ? 'Delete' : 'Uninstall'}
+          onNo={() => setCdlg(null)}
+          onYes={() => {
+            if (cdlg.kind === 'del') { client?.send({ action: 'removedevices', nodeids: cdlg.ids }); portal.toast(`Removed ${cdlg.ids.length} device(s)`); setSel({}) }
+            else { client?.send({ action: 'uninstallagent', nodeids: cdlg.ids }); portal.toast(`Agent uninstall sent to ${cdlg.ids.length} device(s)`) }
+            setCdlg(null)
+          }} />
       )}
 
       {wins.map(w => (
@@ -763,6 +789,7 @@ function DetailPane(props: {
     toast(`Killed ${pid} — reload to refresh`)
   }
   const [msgBox, setMsgBox] = useState(false)
+  const [dcdlg, setDcdlg] = useState<null | 'del' | 'uninst'>(null)
   const [mTitle, setMTitle] = useState('MeshCentral')
   const [mText, setMText] = useState('')
   const [mStyle, setMStyle] = useState<'toast' | 'messagebox'>('toast')
@@ -901,16 +928,31 @@ function DetailPane(props: {
       </div>
       <div class="flex items-center gap-2 border-t border-line pt-3">
         <button disabled={!dev.online} title="Uninstall the agent from this device (dangerous)"
-          onClick={() => { if (window.confirm('Uninstall MeshCentral agent from ' + dev.name + '?')) client?.send({ action: 'uninstallagent', nodeids: [dev.id] }) }}
+          onClick={() => setDcdlg('uninst')}
           class="h-7 px-2.5 rounded-md border border-line text-[12px] text-ink-dim hover:text-bad hover:border-bad disabled:opacity-40">Uninstall agent</button>
         <button title="Remove this device from the server"
-          onClick={() => { if (window.confirm('Delete device ' + dev.name + ' from MeshCentral? An online agent will re-register.')) delDevice() }}
+          onClick={() => setDcdlg('del')}
           class="h-7 px-2.5 rounded-md border border-bad/50 text-[12px] text-bad hover:bg-bad/10"><Trash2 size={12} class="inline -mt-px" /> Delete device</button>
         <button class="ml-auto h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px] disabled:opacity-50"
           disabled={!dev.online || busy} onClick={loadProcs}>{busy ? 'Loading…' : 'Processes'}</button>
         <button class="h-[var(--input-h)] px-3 rounded-md bg-raised border border-line hover:border-accent text-[12px]"
           disabled={!dev.online} onClick={() => setMsgBox(true)}>Send message…</button>
       </div>
+      {dcdlg && (
+        <ConfirmCard
+          title={dcdlg === 'del' ? 'Delete device' : 'Uninstall agent'}
+          body={dcdlg === 'del'
+            ? 'Delete device ' + dev.name + ' from MeshCentral? An online agent will re-register.'
+            : 'Uninstall the MeshCentral agent from ' + dev.name + '? This cannot be undone remotely.'}
+          danger={dcdlg === 'del'}
+          yesLabel={dcdlg === 'del' ? 'Delete' : 'Uninstall'}
+          onNo={() => setDcdlg(null)}
+          onYes={() => {
+            if (dcdlg === 'del') delDevice()
+            else client?.send({ action: 'uninstallagent', nodeids: [dev.id] })
+            setDcdlg(null)
+          }} />
+      )}
       {msgBox && (
         <div class="fixed inset-0 z-30 bg-black/40 flex items-center justify-center" onClick={() => setMsgBox(false)}>
           <div class="rounded-card border border-line bg-surface p-5 w-[26rem] grid gap-3" onClick={(e) => e.stopPropagation()}>

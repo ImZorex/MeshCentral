@@ -75,8 +75,9 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
 
   function setAmtPolicy(g: McGroup, pol: any) {
     if (!client) return
-    const off = client.on('meshchange', (m: any) => {
-      if ((m.meshid === g.id || m.id === g.id)) { props.portal.toast('AMT policy saved — connected agents will apply it'); props.refresh(); off() }
+    const off = client.on('event', (m: any) => {
+      const e = m.event
+      if (e && e.etype === 'mesh' && (e.meshid === g.id || e._id === g.id)) { props.portal.toast('AMT policy saved — connected agents will apply it'); props.refresh(); off() }
     })
     client.send({ action: 'meshamtpolicy', meshid: g.id, amtpolicy: pol, responseid: 'spa-amt' })
     setTimeout(() => off(), 8000)
@@ -269,9 +270,11 @@ function AmtTools({ onSetupBin, onScan, onImport }: { onSetupBin: (a: { oldmebxp
 
 function BoundAgents({ g }: { g: McGroup }) {
   const [open, setOpen] = useState(false)
+  const [scripts, setScripts] = useState(false)
   const tail = g.id.split('/')[2]
   const msh = '/meshsettings?id=' + tail
   const scr = '/meshagents?script=1'
+  const sv = location.origin
   const win: [string, number][] = [['Windows 64-bit', 4], ['Windows 32-bit', 3], ['Windows ARM64', 43]]
   const nix: [string, number, string][] = [
     ['Linux x64', 6, 'sudo ./meshinstall.sh <server-url> ' + tail + '  ·  uninstall: sudo ./meshinstall.sh -x'],
@@ -284,7 +287,7 @@ function BoundAgents({ g }: { g: McGroup }) {
     <div class="mt-2 rounded-md border border-line bg-raised/30 overflow-hidden">
       <button onClick={() => setOpen(o => !o)} class="w-full h-8 px-3 flex items-center gap-2 text-[12px] font-medium text-ink-soft hover:text-ink">
         <ChevronRight size={13} class={open ? 'rotate-90 transition-transform' : 'transition-transform'} /> Agent downloads
-        {!open && <span class="ml-2 text-[11px] font-normal text-ink-dim">Agent files for {g.name}</span>}
+        {!open && <span class="ml-2 text-[11px] font-normal text-ink-dim">Agent files for “{g.name}”</span>}
       </button>
       {open && (
         <div class="px-3 pb-3 grid gap-1.5 text-[12px]">
@@ -292,16 +295,34 @@ function BoundAgents({ g }: { g: McGroup }) {
             <div class={row}><span class="w-28 text-ink-dim">{l}</span>
               <a class={a} href={'/meshagents?id=' + id + '&meshid=' + tail}>installer .exe (binding embedded)</a></div>
           ))}
-          {nix.map(([l, id, hint]) => (
-            <div class="grid gap-0.5">
-              <div class={row}><span class="w-28 text-ink-dim">{l}</span>
-                <a class={a} href={'/meshagents?id=' + id}>binary</a>
-                <a class={a} href={msh}>meshagent.msh</a>
-                <a class={a} href={scr}>meshinstall.sh</a></div>
-              <div class="text-[11px] text-ink-dim font-mono pl-28 truncate" title={hint}>{hint}</div>
+          <div class={row}><span class="w-28 text-ink-dim">Linux / macOS</span>
+            {nix.map(([l, id]) => <a key={l} class={a} href={'/meshagents?id=' + id} title={l + ' agent binary'}>{l} binary</a>)}
+            <a class={a} href={msh}>meshagent.msh</a>
+            <button class={a + ' hover:decoration-accent'} onClick={() => setScripts(true)} title="Install & uninstall commands for Linux and macOS">install / uninstall scripts…</button>
+          </div>
+          {scripts && (
+            <div class="fixed inset-0 z-40 bg-black/40 flex items-center justify-center" onClick={() => setScripts(false)}>
+              <div class="rounded-card border border-line bg-surface p-5 w-[34rem] max-w-[92vw] grid gap-3" onClick={(e) => e.stopPropagation()}>
+                <div class="text-[14px] font-semibold">Agent install & uninstall — Linux / macOS</div>
+                <div class="text-[11px] text-ink-dim -mt-1">Group “{g.name}” — run on the target device; scripts auto-detect the OS/arch.</div>
+                <div class="grid gap-1">
+                  <div class="text-[11px] uppercase tracking-wide text-ink-dim">Linux — install</div>
+                  <pre class="rounded-md bg-raised border border-line p-2 text-[11px] font-mono whitespace-pre-wrap break-all">curl -skL {sv}/meshagents?script=1 -o meshinstall.sh
+sudo bash meshinstall.sh {sv} {tail}</pre>
+                  <div class="text-[11px] uppercase tracking-wide text-ink-dim pt-1">Linux — uninstall</div>
+                  <pre class="rounded-md bg-raised border border-line p-2 text-[11px] font-mono whitespace-pre-wrap break-all">sudo bash meshinstall.sh uninstall {sv} {tail}</pre>
+                  <div class="text-[11px] uppercase tracking-wide text-ink-dim pt-1">macOS — install</div>
+                  <pre class="rounded-md bg-raised border border-line p-2 text-[11px] font-mono whitespace-pre-wrap break-all">Download the macOS binary ({`'binary'}`} + meshagent.msh) into one folder, then:
+./meshagent -fullinstall</pre>
+                  <div class="text-[11px] uppercase tracking-wide text-ink-dim pt-1">macOS — uninstall</div>
+                  <pre class="rounded-md bg-raised border border-line p-2 text-[11px] font-mono whitespace-pre-wrap break-all">./meshagent -fulluninstall</pre>
+                </div>
+                <p class="text-[11px] text-ink-dim leading-relaxed border-t border-line/50 pt-2">To re-bind an already-installed agent, replace the .msh named after its binary and restart — the agent imports it and re-pairs on startup.</p>
+                <div class="flex justify-end"><button onClick={() => setScripts(false)} class="h-7 px-3 rounded-md border border-line text-[12px] hover:bg-hover">Close</button></div>
+              </div>
             </div>
-          ))}
-          <p class="text-[11px] text-ink-dim pt-1 leading-relaxed">To re-bind an already-installed agent, replace the .msh named after its binary and restart — the agent imports it and re-pairs on startup.</p>
+          )}
+<p class="text-[11px] text-ink-dim pt-1 leading-relaxed">To re-bind an already-installed agent, replace the .msh named after its binary and restart — the agent imports it and re-pairs on startup.</p>
         </div>
       )}
     </div>
