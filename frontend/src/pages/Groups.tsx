@@ -273,7 +273,6 @@ function BoundAgents({ g }: { g: McGroup }) {
   const [scripts, setScripts] = useState(false)
   const tail = g.id.split('/')[2]
   const msh = '/meshsettings?id=' + tail
-  const scr = '/meshagents?script=1'
   const sv = location.origin
   const win: [string, number][] = [['Windows 64-bit', 4], ['Windows 32-bit', 3], ['Windows ARM64', 43]]
   const nix: [string, number, string][] = [
