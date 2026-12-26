@@ -9189,6 +9189,35 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 });
                 break;
             }
+            case 'wsmanBatch': {
+                // System Status & phase-2 panes: one round-trip for many classes (sequential, CIRA-safe).
+                var batchAllowed = ['AMT_GeneralSettings', 'AMT_SetupAndConfigurationService', 'AMT_RedirectionService', 'IPS_KVMRedirectionSettingData', 'IPS_OptInService', 'CIM_ServiceAvailableToElement', 'CIM_ComputerSystem', 'CIM_ElementSettingData', 'CIM_ServiceTime', 'IPS_ScreenConfigurationService', 'CIM_KVMRedirectionSAP', 'AMT_EnvironmentDetectionSettingData']
+                var batchEnums = ['AMT_SystemPowerScheme']
+                var batchList = Array.isArray(cmd.classes) ? cmd.classes.filter(function (c) { return batchAllowed.indexOf(c) >= 0 }) : []
+                var batchEnumList = Array.isArray(cmd.enums) ? cmd.enums.filter(function (c) { return batchEnums.indexOf(c) >= 0 }) : []
+                if (batchList.length === 0 && batchEnumList.length === 0) {
+                    ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', error: 'no valid classes requested' })); break;
+                }
+                var batchOut = {};
+                var batchNext = function () {
+                    if (batchList.length === 0) {
+                        var fin = function () {
+                            if (batchEnumList.length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', value: batchOut })); return }
+                            var ename = batchEnumList.shift();
+                            try {
+                                amt.Enum(ename, function (o2, n2, res2, st2) { batchOut[ename] = { status: st2, responses: res2 }; fin() });
+                            } catch (ex3) { batchOut[ename] = { status: 400 }; fin() }
+                        };
+                        fin(); return;
+                    }
+                    var cname = batchList.shift();
+                    try {
+                        amt.Get(cname, function (o, n, res, st) { batchOut[cname] = { status: st, response: res }; batchNext() });
+                    } catch (ex4) { batchOut[cname] = { status: 400 }; batchNext() }
+                };
+                batchNext();
+                break;
+            }
             default: {
                 // Do nothing
             }
