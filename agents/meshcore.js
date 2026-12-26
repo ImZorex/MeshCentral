@@ -935,70 +935,80 @@ var fs = require('fs');
 var rtc = require('ILibWebRTC');
 var amt = null;
 var processManager = require('process-manager');
-// Export the host's Windows Wi-Fi profiles (name/SSID/auth/encryption/PSK) and report them to the server.
-// Triggered only by an amtconfig push carrying relaywifi (group policy wifisync == 2, opt-in). Temporary XML
-// exports are read and immediately deleted; nothing is written to disk permanently.
+// Export the host's Wi-Fi profiles (name/SSID/auth/encryption/PSK) and report them to the server.
+// Triggered only by an amtconfig push carrying relaywifi (group policy wifisync == 2, opt-in). Uses the agent's
+// native child_process API (execFile -> child + waitExit), NOT Node's callback form. Windows: netsh exports to a
+// private temp folder; XMLs are read and immediately deleted. Linux: nmcli per-connection fields, zero disk.
 function sendHostWifiProfiles() {
-    var fs = require('fs'), tdir = null, seq = '';
-    try { tdir = (process.env.TEMP != null) ? process.env.TEMP : 'C:\\Windows\\Temp'; } catch (ex) { tdir = 'C:\\Windows\\Temp'; }
-    tdir = tdir + '\\mchw' + Math.floor(Math.random() * 1000000);
+    var fs = require('fs');
+    var tdir = ((typeof process.env.TEMP == 'string') ? process.env.TEMP : 'C:\\Windows\\Temp') + '\\mchw' + Math.floor(Math.random() * 1000000);
     try { fs.mkdirSync(tdir); } catch (ex) { return; }
+    var profiles = [];
     try {
-        require('child_process').execFile('cmd.exe', ['/c', 'netsh', 'wlan', 'export', 'profile', 'key=clear', 'folder=' + tdir], { windowsHide: true, timeout: 20000 }, function (err, stdout, stderr) {
-            var profiles = [];
-            try {
-                var files = fs.readdirSync(tdir);
-                for (var i in files) {
-                    var fx = tdir + '\\' + files[i];
-                    if (files[i].toLowerCase().indexOf('.xml') < 0) continue;
-                    var xml = null; try { xml = fs.readFileSync(fx, 'utf8'); } catch (exx) { }
-                    try { fs.unlinkSync(fx); } catch (exx) { }
-                    if (xml == null) continue;
-                    var nm = xml.match(/<name>([^<]{1,63})<\/name>/i);
-                    var ss = xml.match(/<SSID\s+name="([^"]{1,32})"/i);
-                    var au = xml.match(/<authentication>([^<]*)<\/authentication>/i);
-                    var en = xml.match(/<encryption>([^<]*)<\/encryption>/i);
-                    var km = xml.match(/<keyMaterial>([^<]{1,64})<\/keyMaterial>/i);
-                    var cm = xml.match(/<connectionMode>([^<]*)<\/connectionMode>/i);
-                    if ((nm == null) || (ss == null)) continue;
-                    profiles.push({ name: nm[1], ssid: ss[1], authentication: (au != null) ? au[1] : 'open', encryption: (en != null) ? en[1] : 'none', password: (km != null) ? km[1] : undefined, connectionMode: (cm != null) ? cm[1] : undefined });
-                    if (profiles.length >= 32) break;
-                }
-                try { fs.rmdirSync(tdir); } catch (exx) { }
-            } catch (exx) { }
-            try { mesh.SendCommand({ action: 'wifiprofiles', value: profiles }); } catch (exx) { }
-        });
-    } catch (ex) { try { fs.rmdirSync(tdir); } catch (exx) { } }
+        var child = require('child_process').execFile(process.env['windir'] + '\\system32\\cmd.exe', ['/c', 'netsh wlan export profile key=clear folder=' + tdir]);
+        child.stdout.str = '';
+        child.stdout.on('data', function (chunk) { try { this.str += chunk.toString(); } catch (ex) { } });
+        child.waitExit();
+        var files = fs.readdirSync(tdir);
+        for (var i in files) {
+            var fx = tdir + '\\' + files[i];
+            if (String(files[i]).toLowerCase().indexOf('.xml') < 0) continue;
+            var xml = null; try { xml = fs.readFileSync(fx); if ((xml != null) && (typeof xml != 'string')) { var sx = ''; for (var q = 0; q < xml.length; q++) sx += String.fromCharCode(xml[q] & 0xff); xml = sx; } } catch (ex) { xml = null; }
+            try { fs.unlinkSync(fx); } catch (ex) { }
+            if (xml == null) continue;
+            var nm = xml.match(/<name>([^<]{1,63})<\/name>/i);
+            var hx = xml.match(/<SSID>[^<]*<hex>([0-9A-Fa-f]{2,64})<\/hex>/i);
+            var ss = null;
+            if (hx != null) { var bs = []; for (var z = 0; z < hx[1].length; z += 2) bs.push(parseInt(hx[1].substring(z, z + 2), 16)); try { ss = Buffer.from(bs).toString('utf8'); } catch (exz) { ss = null; } if ((ss == null) || (ss.length < 1) || (ss.length > 32)) ss = null; }
+            if (ss == null) { var sn = xml.match(/<SSID>\s*<name>([^<]{1,32})<\/name>/i); ss = (sn != null) ? sn[1] : null; }
+            var au = xml.match(/<authentication>([^<]*)<\/authentication>/i);
+            if ((au != null) && (au[1].toLowerCase() == 'wpa3sae') && (xml.indexOf('<transitionMode') >= 0) && (xml.indexOf('<transitionMode xmlns="http://www.microsoft.com/networking/WLAN/profile/v4">true') >= 0)) au = [au[0], 'WPA2PSK']; // WPA3-SAE transition (hybrid) APs are joinable as WPA2-PSK by AMT
+            var en = xml.match(/<encryption>([^<]*)<\/encryption>/i);
+            var km = xml.match(/<keyMaterial>([^<]{1,64})<\/keyMaterial>/i);
+            var cm = xml.match(/<connectionMode>([^<]*)<\/connectionMode>/i);
+            if ((nm == null) || (ss == null)) continue;
+            profiles.push({ name: nm[1], ssid: ss[1], authentication: (au != null) ? au[1] : 'open', encryption: (en != null) ? en[1] : 'none', password: (km != null) ? km[1] : undefined, connectionMode: (cm != null) ? cm[1] : undefined });
+            if (profiles.length >= 32) break;
+        }
+        try { fs.rmdirSync(tdir); } catch (ex) { }
+    } catch (ex) { try { fs.rmdirSync(tdir); } catch (ex2) { } }
+    try { mesh.SendCommand({ action: 'wifiprofiles', value: profiles }); } catch (ex) { }
 }
 
-// Linux variant: enumerate NetworkManager wireless connections and harvest SSID + PSK (agent runs as root, no
-// prompts, no keychain). Per-connection `nmcli -t -f 802-11-wireless.ssid,802-11-wireless-security.psk connection show`
-// keeps parsing trivial; nothing is ever written to disk. WPA3-SAE-only or 802.1x connections report no psk field and
-// are relayed passwordless, which the server filter drops (same rule as Windows enterprise profiles).
+// Linux variant: enumerate NetworkManager wireless connections, harvest SSID + PSK (agent runs as root, no prompts,
+// nothing written to disk). 802.1x / SAE-only connections expose no psk field and are relayed passwordless, which
+// the server filter drops (same rule as Windows enterprise profiles).
 function sendHostWifiProfilesLinux() {
+    var profiles = [];
     try {
-        require('child_process').execFile('nmcli', ['-t', '-f', 'NAME,TYPE', 'connection', 'show'], { timeout: 15000, windowsHide: true }, function (err, out) {
-            if ((err != null) || (typeof out != 'string')) return;
-            var lines = out.split('\n'), names = [], i;
-            for (i in lines) { var p = lines[i].split(':'); if ((p.length >= 2) && ((p[1] == 'wireless') || (p[1] == '802-11-wireless'))) { names.push(p.slice(0, p.length - 1).join(':')); if (names.length >= 32) break; } }
-            var profiles = [];
-            var next = function (j) {
-                if (j >= names.length) { try { mesh.SendCommand({ action: 'wifiprofiles', value: profiles }); } catch (ex) { } return; }
-                try {
-                    require('child_process').execFile('nmcli', ['-t', '-f', '802-11-wireless.ssid,802-11-wireless-security.psk', 'connection', 'show', names[j]], { timeout: 8000, windowsHide: true }, function (e2, o2) {
-                        if ((e2 == null) && (typeof o2 == 'string')) {
-                            var ssid = null, psk = null;
-                            var ls = o2.split('\n');
-                            for (var k in ls) { var v = ls[k]; var c = v.indexOf(':'); if (c < 0) continue; var fn = v.substring(0, c), fv = v.substring(c + 1).replace(/\\:/g, ':'); if (fn == '802-11-wireless.ssid') ssid = fv; else if (fn == '802-11-wireless-security.psk') psk = fv; }
-                            if ((ssid != null) && (ssid.length > 0)) profiles.push({ name: names[j], ssid: ssid, authentication: (psk != null && psk.length > 0) ? 'wpa2-psk' : 'open', encryption: 'aes', password: (psk != null && psk.length > 0) ? psk : undefined });
-                        }
-                        next(j + 1);
-                    });
-                } catch (ex) { next(j + 1); }
-            };
-            next(0);
-        });
+        var child = require('child_process').execFile('nmcli', ['-t', '-f', 'NAME,TYPE', 'connection', 'show']);
+        child.stdout.str = '';
+        child.stdout.on('data', function (chunk) { try { this.str += chunk.toString(); } catch (ex) { } });
+        child.waitExit();
+        var lines = child.stdout.str.split('\n'), names = [];
+        for (var i in lines) {
+            var p = lines[i].substring(0, lines[i].lastIndexOf(':'));
+            if ((lines[i].indexOf(':wireless') > 0) || (lines[i].indexOf(':802-11-wireless') > 0)) { if (p.length > 0) names.push(p); }
+            if (names.length >= 32) break;
+        }
+        for (var j in names) {
+            try {
+                var c2 = require('child_process').execFile('nmcli', ['-t', '-f', '802-11-wireless.ssid,802-11-wireless-security.psk', 'connection', 'show', names[j]]);
+                c2.stdout.str = '';
+                c2.stdout.on('data', function (chunk) { try { this.str += chunk.toString(); } catch (ex) { } });
+                c2.waitExit();
+                var ssid = null, psk = null;
+                var ls = c2.stdout.str.split('\n');
+                for (var k in ls) {
+                    var cix = ls[k].indexOf(':'); if (cix < 0) continue;
+                    var fn = ls[k].substring(0, cix), fv = ls[k].substring(cix + 1).replace(/\\:/g, ':');
+                    if (fn == '802-11-wireless.ssid') ssid = fv; else if (fn == '802-11-wireless-security.psk') psk = fv;
+                }
+                if ((ssid != null) && (ssid.length > 0)) profiles.push({ name: names[j], ssid: ssid, authentication: ((psk != null) && (psk.length > 0)) ? 'wpa2-psk' : 'open', encryption: 'aes', password: ((psk != null) && (psk.length > 0)) ? psk : undefined });
+            } catch (ex) { }
+        }
     } catch (ex) { }
+    try { mesh.SendCommand({ action: 'wifiprofiles', value: profiles }); } catch (ex) { }
 }
 
 var wifiScannerLib = null;
