@@ -5,7 +5,7 @@ import { MR, FULL } from '../roles'
 import type { Portal } from './Devices'
 import type { McUser } from './Users'
 
-export interface McGroup { id: string; name: string; mtype: number; users: number; devices: number; links?: Record<string, { rights?: number; name?: string }>; consent?: number; flags?: number; expireDevs?: number; amt?: { type: number; password?: string | number; badpass?: number; ccm?: number; cirasetup?: number } }
+export interface McGroup { id: string; name: string; mtype: number; users: number; devices: number; links?: Record<string, { rights?: number; name?: string }>; consent?: number; flags?: number; expireDevs?: number; amt?: { type: number; password?: string | number; badpass?: number; ccm?: number; cirasetup?: number; wifisync?: number; wifiprofiles?: any[] } }
 
 // Mesh-right presets mirror the server's MESHRIGHT_* semantics (agents/meshcore.js).
 const AMT_TYPES = ['No policy', 'Deactivate', 'Simple Client Control Mode (CCM)', 'Enterprise Activation (ACM)', 'Fully automatic']
@@ -311,6 +311,8 @@ function BoundAgents({ g }: { g: McGroup }) {
 function AmtEditor({ g, onSave }: { g: McGroup; onSave: (pol: any) => void }) {
   const cur = g.amt
   const [type, setType] = useState(cur?.type ?? 0)
+  const [wifisync, setWifisync] = useState(cur?.wifisync ?? 1)
+  const [wifs, setWifs] = useState<any[]>((cur?.wifiprofiles ?? []) as any[])
   const [fixedOn, setFixedOn] = useState(false)
   const [fixed, setFixed] = useState('')
   const [badpass, setBadpass] = useState(cur?.badpass ?? 0)
@@ -348,10 +350,28 @@ function AmtEditor({ g, onSave }: { g: McGroup; onSave: (pol: any) => void }) {
         </>}
         <button disabled={creds && fixedOn && fixed.length < 8} onClick={() => {
           const pol: any = { type }
-          if (creds) { pol.badpass = badpass; pol.cirasetup = cira; if (type === 3) pol.ccm = ccm; if (fixedOn) pol.password = fixed }
+          if (creds) { pol.badpass = badpass; pol.cirasetup = cira; if (type === 3) pol.ccm = ccm; if (fixedOn) pol.password = fixed; pol.wifisync = wifisync; pol.wifiprofiles = wifs.filter((w: any) => w.ssid).map((w: any) => ({ ...w, name: w.name || w.ssid, encryption: w.authentication === 4 ? 3 : 4, type: 3 })) }
           onSave(pol)
         }} class="h-7 px-2.5 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium">Save policy</button>
       </div>
+      {creds && <div class="mt-1.5 rounded-md border border-line/60 bg-raised/20 p-2 grid gap-1.5">
+        <div class="text-[11px] uppercase tracking-wide text-ink-dim">Wi-Fi &amp; AMT wireless</div>
+        <label class="text-[12px] flex items-center gap-1.5"><input type="checkbox" checked={wifisync === 1} onChange={(e: any) => setWifisync(e.target.checked ? 1 : 0)} />Synchronize host Wi-Fi profiles into AMT (LMS / agent relay)</label>
+        <div class="text-[11px] text-ink-dim">Profiles pushed directly to AMT (independent of the OS, active in S0/Sx):</div>
+        {wifs.map((w: any, i: number) => (
+          <div key={i} class="flex flex-wrap items-center gap-2">
+            <input class={sel + ' w-28'} placeholder="Name" value={w.name ?? ''} onInput={(e: any) => setWifs(p => p.map((x, j) => j === i ? { ...x, name: (e.target as HTMLInputElement).value } : x))} />
+            <input class={sel + ' w-28'} placeholder="SSID" value={w.ssid ?? ''} onInput={(e: any) => setWifs(p => p.map((x, j) => j === i ? { ...x, ssid: (e.target as HTMLInputElement).value } : x))} />
+            <select class={sel} value={w.authentication ?? 6} onInput={(e: any) => { const v = Number((e.target as HTMLSelectElement).value); setWifs(p => p.map((x, j) => j === i ? { ...x, authentication: v } : x)) }}>
+              <option value={6}>WPA2-Personal</option><option value={4}>WPA-Personal</option>
+            </select>
+            <input type="password" class={sel + ' w-36'} placeholder={w.password == null ? 'key (8-63 chars)' : 'key stored — blank keeps it'} value={w.password === 1 ? '' : (w.password ?? '')} onInput={(e: any) => setWifs(p => p.map((x, j) => j === i ? { ...x, password: (e.target as HTMLInputElement).value } : x))} />
+            <button class="p-1 text-ink-dim hover:text-bad" title="Remove profile" onClick={() => setWifs(p => p.filter((_, j) => j !== i))}><X size={13} /></button>
+          </div>
+        ))}
+        <button onClick={() => setWifs(p => [...p, { authentication: 6, encryption: 4 }])} class="self-start h-6 px-2 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1"><Plus size={12} />Add Wi-Fi profile</button>
+        </div>
+      }
       <div class="text-[11px] text-ink-dim">Windows agents apply this automatically: the agent tunnels its local Intel AMT to the server, which programs the CIRA profile (new CCM machines self-activate; see meshagent.js sendUpdatedIntelAmtPolicy).</div>
     </div>
   )
