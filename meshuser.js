@@ -9205,7 +9205,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (batchEnumList.length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', value: batchOut })); return }
                             var ename = batchEnumList.shift();
                             try {
-                                amt.Enum(ename, function (o2, n2, res2, st2) { batchOut[ename] = { status: st2, responses: res2 }; fin() });
+                                amt.Enum(ename, function (o2, n2, res2, st2) { batchOut[ename] = { status: st2, responses: res2 }; try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: ename, value: batchOut[ename] })) } catch (ex7) { } fin() });
                             } catch (ex3) { batchOut[ename] = { status: 400 }; fin() }
                         };
                         fin(); return;
@@ -9218,7 +9218,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             try { var body = (res != null && res.Body != null) ? res.Body : res; inner = (body != null && body[cname] != null) ? body[cname] : body; } catch (ex5) { inner = null }
                             var ent = { status: st };
                             if (Array.isArray(inner)) { ent.responses = inner; ent.response = inner.length > 0 ? inner[0] : null } else ent.response = inner
-                            batchOut[cname] = ent; batchNext()
+                            batchOut[cname] = ent;
+                            try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: cname, value: ent })) } catch (ex6) { }
+                            batchNext()
                         });
                     } catch (ex4) { batchOut[cname] = { status: 400 }; batchNext() }
                 };
