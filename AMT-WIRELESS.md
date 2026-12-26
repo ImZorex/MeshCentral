@@ -94,10 +94,23 @@ starting implementation.
 
 ## 6. Related merged work
 
-- **#81 (2026-12-26):** CSME19+ firmware faults `CommitChanges` unless the
-  `UserSerialNumber` element is present (empty string OK). Captured live from the
-  EliteBook G1i's AMT 20.0.11 fault XML — this was THE reason CCM activation
-  looped "Failed to commit Intel AMT changes".
+- **#81 (2026-12-26):** added the `UserSerialNumber` element to CommitChanges
+  (seen missing in an early EliteBook AMT 20.0.11 fault XML). Later proven NOT
+  the root cause — and an EMPTY element is itself a strict-schema fault on
+  newer firmware (#90 makes the binding omit the element when absent;
+  go-wsman-messages has no such INPUT at all — don't chase the serial angle
+  again).
+- **#91 (2026-12-26):** TRUE root cause of the CCM host-based-setup commit
+  failure: after `IPS_HostBasedSetupService.Setup` moves the ME to admin-realm
+  auth, the still-live wsman comm carries NULL credentials → `AccessDenied`
+  ("sender not authorized") surfaced as HTTP 400, reproducible on AMT 15/16/20
+  — not firmware-specific. Fix installs the new admin creds + clears digest
+  challengeParams before the commit calls. EliteBook G1i verified activating
+  clean to state 2 over Wi-Fi CIRA with this build.
+- **#92 (open):** the wsman tunnel parser DISCARDED close-terminated response
+  bodies (header-only processing) — every AMT 4xx fault arrived bodyless and
+  undiagnosable. The whole serial-credential detour stemmed from this blind
+  spot; fix buffers the body until socket/channel close.
 - **#82 (2026-12-26):** Lane-B step 1 — per-group `wifiprofiles` + `wifisync` in
   the device-group AMT policy, merged (group > domain by name) into the
   `attemptWifiSync` reconcile; SPA group editor gained a "Wi-Fi & AMT wireless"
