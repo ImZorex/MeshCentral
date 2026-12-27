@@ -80,8 +80,9 @@ export function AmtConsole (props: Props) {
   function cancelKvm () { stopStream() }
 
   function startKvm () {
+    const w0 = window as any; w0.__kvmcalls = (w0.__kvmcalls || 0) + 1
     const host = deskRef.current
-    if (host == null) return
+    if (host == null) { w0.__kvmbail = (w0.__kvmbail || 0) + 1; return }
     const w = window as any
     if (w.Q == null) w.Q = function (x: string) { return document.getElementById(x) }
     if (w.CreateAmtRedirect == null || w.CreateAmtRemoteDesktop == null) { setErr('Redirection modules not loaded'); return }
@@ -91,7 +92,7 @@ export function AmtConsole (props: Props) {
     try {
       redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
       ;(window as any).__amtredir = redirRef.current
-      try { redirRef.current.Start(props.nodeid, 16994, '*', null, 0) } catch (e: any) { const w = window as any; w.__kvmerrs = w.__kvmerrs || []; if (w.__kvmerrs.length < 6) w.__kvmerrs.push('Start(): ' + String(e && (e.stack ? String(e.stack).slice(0, 120) : e.message || e))) }
+      try { redirRef.current.Start(props.nodeid, 16994, '*', null, 0); w0.__kvmstarted = (w0.__kvmstarted || 0) + 1 } catch (e: any) { const w = window as any; w.__kvmerrs = w.__kvmerrs || []; if (w.__kvmerrs.length < 6) w.__kvmerrs.push('Start(): ' + String(e && (e.stack ? String(e.stack).slice(0, 120) : e.message || e))) }
     } catch (e) { setErr('KVM: ' + (e as any).message) }
   }
 
@@ -455,7 +456,8 @@ function DiagLine () {
         const red: any = (window as any).__amtredir
         const ws = red != null && red.socket != null ? ['CONN', 'OPEN', 'CLOSING', 'CLOSED'][red.socket.readyState] : (red != null ? 'nosock' : 'noredir')
         const errs = ((window as any).__kvmerrs || []).slice(-2).join(';;')
-        setS('canvas:' + (cvs.length ? 'on' : 'off') + ' lit:' + lit + ' relay:' + ws + (errs ? ' ERR:' + errs : ''))
+        const wd = window as any
+        setS('canvas:' + (cvs.length ? 'on' : 'off') + ' lit:' + lit + ' relay:' + ws + ' calls:' + (wd.__kvmcalls || 0) + '/' + (wd.__kvmstarted || 0) + '/' + (wd.__kvmbail || 0) + (errs ? ' ERR:' + errs : ''))
       } catch (e) { setS('probe:err') }
     }, 2000)
     return () => clearInterval(iv)
