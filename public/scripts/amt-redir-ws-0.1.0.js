@@ -6,6 +6,9 @@
 
 // Construct a MeshServer object
 var CreateAmtRedirect = function (module, authCookie) {
+    // Canonical relay path: same /m guard as agent-redir-ws-0.1.1.js:60. The socket route is mounted
+    // at the server root, so never derive it from an arbitrary subpath mount.
+    function relayBasePath() { var p = window.location.pathname; return (p === '/m/' || p === '/m') ? '' : p.substring(0, p.lastIndexOf('/')); }
     var obj = {};
     obj.m = module; // This is the inner module (Terminal or Desktop)
     module.parent = obj;
@@ -39,7 +42,7 @@ var CreateAmtRedirect = function (module, authCookie) {
         obj.tls = tls;
         obj.connectstate = 0;
         obj.inDataCount = 0;
-        var url = window.location.protocol.replace('http', 'ws') + '//' + window.location.host + window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/')) + '/webrelay.ashx?p=2&host=' + encodeURIComponent(host) + '&port=' + port + '&tls=' + tls + ((user == '*') ? '&serverauth=1' : '') + ((typeof pass === 'undefined') ? ('&serverauth=1&user=' + user) : ''); // The 'p=2' indicates to the relay that this is a REDIRECTION session
+        var url = window.location.protocol.replace('http', 'ws') + '//' + window.location.host + relayBasePath() + '/webrelay.ashx?p=2&host=' + encodeURIComponent(host) + '&port=' + port + '&tls=' + tls + ((user == '*') ? '&serverauth=1' : '') + ((typeof pass === 'undefined') ? ('&serverauth=1&user=' + user) : ''); // The 'p=2' indicates to the relay that this is a REDIRECTION session
         if ((authCookie != null) && (authCookie != '')) { url += '&auth=' + authCookie; }
         obj.socket = new WebSocket(url);
         obj.socket.binaryType = 'arraybuffer';
@@ -177,7 +180,11 @@ var CreateAmtRedirect = function (module, authCookie) {
                                 break;
                             }
                         }
-                    } else obj.Stop(3);
+                    } else {
+                        obj.lastAuthStatus = status;
+                        obj.stopReasonString = { 1: 'amt-auth-failed', 2: 'amt-auth-type-unsupported', 3: 'amt-audit-log-full-or-locked' }[status] || ('amt-auth-status-' + status);
+                        obj.Stop(3);
+                    }
                     break;
                 case 0x21: // Response to settings (33)
                     if (accArray.byteLength < 23) break;
@@ -247,7 +254,7 @@ var CreateAmtRedirect = function (module, authCookie) {
     obj.xxOnSocketClosed = function () {
         if ((obj.inDataCount == 0) && (obj.tlsv1only == 0)) {
             obj.tlsv1only = 1;
-            obj.socket = new WebSocket(window.location.protocol.replace('http', 'ws') + '//' + window.location.host + window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/')) + '/webrelay.ashx?p=2&host=' + encodeURIComponent(obj.host) + '&port=' + obj.port + '&tls=' + obj.tls + '&tls1only=1' + ((obj.user == '*') ? '&serverauth=1' : '') + ((typeof pass === 'undefined') ? ('&serverauth=1&user=' + obj.user) : '')); // The 'p=2' indicates to the relay that this is a REDIRECTION session
+            obj.socket = new WebSocket(window.location.protocol.replace('http', 'ws') + '//' + window.location.host + relayBasePath() + '/webrelay.ashx?p=2&host=' + encodeURIComponent(obj.host) + '&port=' + obj.port + '&tls=' + obj.tls + '&tls1only=1' + ((obj.user == '*') ? '&serverauth=1' : '') + ((typeof obj.pass === 'undefined') ? ('&serverauth=1&user=' + obj.user) : '')); // The 'p=2' indicates to the relay that this is a REDIRECTION session
             obj.socket.binaryType = 'arraybuffer';
             obj.socket.onopen = obj.xxOnSocketConnected;
             obj.socket.onmessage = obj.xxOnMessage;

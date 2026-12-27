@@ -6,6 +6,8 @@
 
 // Construct a WSMAN communication object
 var CreateWsmanComm = function (host, port, user, pass, tls) {
+    // Canonical relay path, mirroring agent-redir-ws-0.1.1.js:60 (see amt-redir-ws-0.1.0.js note).
+    function relayBasePath() { var p = window.location.pathname; return (p === '/m/' || p === '/m') ? '' : p.substring(0, p.lastIndexOf('/')); }
     var obj = {};
     obj.PendingAjax = [];               // List of pending AJAX calls. When one frees up, another will start.
     obj.ActiveAjaxCount = 0;            // Number of currently active AJAX calls
@@ -117,7 +119,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls) {
         obj.socketHeader = null;
         obj.socketData = '';
         obj.socketState = 1;
-        obj.socket = new WebSocket(window.location.protocol.replace('http', 'ws') + '//' + window.location.host + window.location.pathname.substring(0, window.location.pathname.lastIndexOf('/')) + '/webrelay.ashx?p=1&host=' + obj.host + '&port=' + obj.port + '&tls=' + obj.tls + '&tlsv1only=' + obj.tlsv1only + ((user == '*') ? '&serverauth=1' : '') + ((typeof pass === 'undefined') ? ('&serverauth=1&user=' + user) : '')); // The "p=1" indicates to the relay that this is a WSMAN session
+        obj.socket = new WebSocket(window.location.protocol.replace('http', 'ws') + '//' + window.location.host + relayBasePath() + '/webrelay.ashx?p=1&host=' + obj.host + '&port=' + obj.port + '&tls=' + obj.tls + '&tlsv1only=' + obj.tlsv1only + ((user == '*') ? '&serverauth=1' : '') + ((typeof pass === 'undefined') ? ('&serverauth=1&user=' + user) : '')); // The "p=1" indicates to the relay that this is a WSMAN session
         obj.socket.binaryType = 'arraybuffer';
         obj.socket.onopen = _OnSocketConnected;
         obj.socket.onmessage = _OnMessage;
