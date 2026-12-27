@@ -42,7 +42,6 @@ export function openFileSession(c: McClient, nodeid: string) {
     // agent replies carry no action field — dispatch on shape (verified on wire: ls -> {path,dir:[{n,t,d}]})
     if (m.dir !== undefined || m.path !== undefined) fire('lsdata', m)
     if (m.result !== undefined) fire('result', m)
-    if (m.action === 'upload') fire(m.sub === 'ack' ? 'uploadack' : 'upload', m)
     fire(m.action || 'x', m)
   }
   function wait(k: string, ms = 25000): Promise<any> {
@@ -64,35 +63,33 @@ export function openFileSession(c: McClient, nodeid: string) {
     },
     async mkdir(path: string) { sendText({ action: 'mkdir', reqid: Math.floor(Math.random() * 1e6), path }); return await wait('result').catch(() => null) },
     async rm(path: string, name: string) { sendText({ action: 'rm', reqid: Math.floor(Math.random() * 1e6), path, delfiles: [name], rec: false }); return await wait('result').catch(() => null) },
-    async rename(path: string, oldname: string, name: string) { sendText({ action: 'rename', reqid: Math.floor(Math.random() * 1e6), path, oldname, name }); return await wait('result').catch(() => null) },
+    async rename(path: string, oldname: string, name: string) { sendText({ action: 'rename', reqid: Math.floor(Math.random() * 1e6), path, oldname, newname: name }); await new Promise(r => setTimeout(r, 400)) },
+    async copy(scpath: string, dspath: string, names: string[]) { sendText({ action: 'copy', reqid: Math.floor(Math.random() * 1e6), scpath, dspath, names }); await new Promise(r => setTimeout(r, 400)) },
     async upload(dirPath: string, name: string, blob: Blob, onProgress?: (got: number, total: number) => void): Promise<boolean> {
-      // agent-side protocol source: MeshAgent modules/meshcmd.js (kvmCtrlData + case 'upload')
+      // agent-side protocol source: MeshAgent modules/RecoveryCore.js case 'upload' + s.on('data')
+      // start {action:'upload',reqid,path,name} -> {action:'uploadstart'}; every BINARY frame is then
+      // written VERBATIM to the file and answered by {action:'uploadack'} (stop-and-wait). There is no
+      // EOF frame: the fd closes on channel close - so we stage under a temp name and rename to final.
       const reqid = Math.floor(Math.random() * 1e6)
+      const tmpName = name + '.mcupload'
       try {
-        sendText({ action: 'upload', sub: 'start', reqid, path: dirPath, name })
-        const st = await wait('upload', 15000)
-        if (st.sub !== 'start') return false
-        const CHUNK = 32768
+        sendText({ action: 'upload', reqid, path: dirPath, name: tmpName })
+        const st = await wait('uploadstart', 15000)
+        if (st.reqid !== reqid) return false
+        const CHUNK = 65536
         let off = 0
         while (off < blob.size) {
-          const piece = new Uint8Array(await blob.slice(off, off + CHUNK).arrayBuffer())
-          const last = off + CHUNK >= blob.size
-          const frame = new Uint8Array(4 + piece.length)
-          const dv = new DataView(frame.buffer)
-          dv.setUint32(0, last ? 0x01000001 : 0x01000000, false)
-          frame.set(piece, 4)
+          const piece = blob.slice(off, off + CHUNK)
           if (!ws || ws.readyState !== 1) return false
-          // agent-side kvmCtrlData does Buffer.from(cmd,'base64'): chunks ride as BASE64 TEXT frames,
-          // not binary (verified: modules/meshcmd.js) - binary frames would base64-decode to garbage.
-          let bstr = ''
-          for (let bi = 0; bi < frame.length; bi += 8192) bstr += String.fromCharCode.apply(null, frame.subarray(bi, bi + 8192))
-          ws.send(btoa(bstr))
-          await wait('uploadack', 20000)
-          off += piece.length
+          ws.send(await piece.arrayBuffer())
+          const ack = await wait('uploadack', 20000)
+          if (ack.reqid !== reqid) return false
+          off += piece.size
           if (onProgress) onProgress(off, blob.size)
         }
+        await this.rename(dirPath, tmpName, name)
         return true
-      } catch { try { sendText({ action: 'upload', sub: 'cancel', reqid }) } catch { } return false }
+      } catch { return false }
     },
     async download(path: string, onProgress: (got: number, total: number) => void): Promise<Blob> {
       // meshctrl-proven framing: selector '5', id === remote path, chunks = [4B header][payload], byte3 bit0 = EOF
