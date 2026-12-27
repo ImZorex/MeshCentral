@@ -526,6 +526,10 @@ module.exports.CreateAmtManager = function (parent) {
                     if (flags & 2) { dev.aquired.controlMode = 1; } // CCM
                     if (flags & 4) { dev.aquired.controlMode = 2; } // ACM
                 }
+                // Authoritative ME-local TLS port state (agent-side TCP probe of 16993 on ME interfaces). When present,
+                // it outranks the historic intelamt.tls setting for deciding TLS-first local contact (CSME19 TLS-only boxes
+                // report tlsPortOpen=1 before any wsman contact happens, avoiding a guaranteed plain-16992 attempt).
+                if (typeof dev.mpsConnection.tag.meiState['tlsPortOpen'] == 'boolean') { dev.intelamt.tlsPortOpen = (dev.mpsConnection.tag.meiState['tlsPortOpen'] === true) ? 1 : 0; }
                 UpdateDevice(dev);
             }
 
@@ -671,7 +675,7 @@ module.exports.CreateAmtManager = function (parent) {
 
                 // Connect now
                 var comm;
-                if ((dev.tlsfail !== true) && (parent.config.domains[dev.domainid].amtmanager.tlsconnections !== false) && (dev.intelamt.tls == 1)) {
+                if ((dev.tlsfail !== true) && (parent.config.domains[dev.domainid].amtmanager.tlsconnections !== false) && (dev.intelamt.tlsPortOpen != null ? dev.intelamt.tlsPortOpen : dev.intelamt.tls) == 1) {
                     parent.debug('amt', dev.name, (dev.connType == 1) ? 'Relay-Connect' : 'LMS-Connect', "TLS", user);
                     comm = CreateWsmanComm(dev.nodeid, 16993, user, pass, 1, null, ciraconn); // Perform TLS
                     comm.xtlsFingerprint = 0; // Perform no certificate checking
@@ -703,7 +707,7 @@ module.exports.CreateAmtManager = function (parent) {
 
                     // Connect now
                     var comm;
-                    if ((dev.tlsfail !== true) && (parent.config.domains[dev.domainid].amtmanager.tlsconnections !== false) && (dev.intelamt.tls == 1)) {
+                    if ((dev.tlsfail !== true) && (parent.config.domains[dev.domainid].amtmanager.tlsconnections !== false) && (dev.intelamt.tlsPortOpen != null ? dev.intelamt.tlsPortOpen : dev.intelamt.tls) == 1) {
                         parent.debug('amt', dev.name, 'Direct-Connect', "TLS", dev.host, user);
                         comm = CreateWsmanComm(dev.host, 16993, user, pass, 1); // Always try with TLS first
                         comm.xtlsFingerprint = 0; // Perform no certificate checking

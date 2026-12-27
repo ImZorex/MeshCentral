@@ -84,7 +84,41 @@ function AmtManager(agent, db, isdebug) {
     // Get Intel MEI State in a flexible way
     // Flags: 1 = Versions, 2 = OsAdmin, 4 = Hashes, 8 = Network
     var getMeiStateCache = {}; // Some MEI calls will only be made once and cached here.
+
+    // Probe whether the Intel AMT TLS management port (16993) actually listens on this machine.
+    // Gives the server an authoritative, hardware-negotiated tls-capability signal so a stale or
+    // misreported cached tls flag can never send wsman to a closed port. Result is cached for the
+    // module lifetime (pass flag 16 to force a re-probe, e.g. after TLS settings change).
+    var meiTlsPortOpen = null;
+    function probeMeiTlsPort(state, func) {
+        if (meiTlsPortOpen != null && (state != null)) { state.tlsPortOpen = meiTlsPortOpen; func(state); return; }
+        var netmod = null; try { netmod = require('net'); } catch (ex) { }
+        if (netmod == null) { func(state); return; }
+        var open = false, seen = false, done = false;
+        var finish = function () { if (done) return; done = true; meiTlsPortOpen = seen; if (state != null) state.tlsPortOpen = seen; func(state); };
+        var timer = setTimeout(finish, 5000);
+        var targets = [];
+        var addip = function (ip) { if (typeof ip == 'string' && ip.indexOf('.') > 0 && ip != '0.0.0.0' && ip != '127.0.0.1' && targets.indexOf(ip) < 0) targets.push(ip); };
+        if (state != null) { if (state.net0 != null) addip(state.net0.address); if (state.net1 != null) addip(state.net1.address); }
+        if (targets.length == 0) { try { var ifs = require('os').networkInterfaces(); for (var k in ifs) for (var j in ifs[k]) { var a = ifs[k][j]; if (a && a.address) addip(a.address); } } catch (ex) { } }
+        if (targets.length == 0) { clearTimeout(timer); finish(); return; }
+        var pending = targets.length;
+        var sub = function () { if (--pending == 0) { clearTimeout(timer); finish(); } };
+        for (var i = 0; i < targets.length; i++) { (function (t) {
+            var so = null;
+            try {
+                so = netmod.createConnection({ host: t, port: 16993 });
+                so.setTimeout(2500);
+                so.on('connect', function () { seen = true; try { so.destroy(); } catch (ex) { } sub(); });
+                so.on('timeout', function () { try { so.destroy(); } catch (ex) { } sub(); });
+                so.on('error', function () { try { so.destroy(); } catch (ex) { } sub(); });
+            } catch (ex) { sub(); }
+        })(targets[i]); }
+    }
+
     obj.getMeiState = function(flags, func) {
+        var origMeiStateFunc = func;
+        func = function (state) { if (state == null || ((flags & 16) == 0 && meiTlsPortOpen == null && (flags & 8) == 0) || state.tlsPortOpen != null) { origMeiStateFunc(state); return; } probeMeiTlsPort(state, origMeiStateFunc); };
         if ((amtMei == null) || (amtMeiState < 2)) { if (func != null) { func(null); } return; }
         try {
             // On Windows os.hostname() is in the ANSI code page, which garbles non-ASCII names and with letters like ö makes the server drop the agent. The agent's own copy is UTF-8.
