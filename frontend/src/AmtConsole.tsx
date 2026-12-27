@@ -156,7 +156,7 @@ export function AmtConsole (props: Props) {
             </div>
           )}
           {pane === 'kvm' && <div ref={deskRef} class="absolute inset-0 bg-black" />}
-          {pane === 'kvm' && consent != null && <ConsentBox client={client} nodeid={props.nodeid} state={consent} />}
+          {pane === 'kvm' && <ConsentBox client={client} nodeid={props.nodeid} state={consent != null ? consent : { awaiting: false, timeout: 300 }} />}
           {pane === 'sol' && <Placeholder label="Serial over LAN" />}
           {pane === 'hw' && client && <EnumPane client={client} nodeid={props.nodeid} classes={PANE_ENUMS.hw} />}
           {pane === 'evlog' && client && <LogPane client={client} nodeid={props.nodeid} kind="event" />}
