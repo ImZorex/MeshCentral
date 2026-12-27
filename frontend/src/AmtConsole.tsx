@@ -173,7 +173,7 @@ export function AmtConsole (props: Props) {
             </div>
           )}
           {pane === 'kvm' && <div ref={deskRef} class="absolute inset-0 bg-black" />}
-          {pane === 'kvm' && <ConsentBox client={client} nodeid={props.nodeid} state={consent} onGranted={startKvm} onCheckAgain={recheckOptIn} onCodeShown={() => setConsent({ phase: 'code-shown' })} />}
+          {pane === 'kvm' && <ConsentBox client={client} nodeid={props.nodeid} state={consent || { phase: 'checking' }} onGranted={startKvm} onCheckAgain={recheckOptIn} onCodeShown={() => setConsent({ phase: 'code-shown' })} />}
           {pane === 'sol' && <Placeholder label="Serial over LAN" />}
           {pane === 'hw' && client && <EnumPane client={client} nodeid={props.nodeid} classes={PANE_ENUMS.hw} />}
           {pane === 'evlog' && client && <LogPane client={client} nodeid={props.nodeid} kind="event" />}
