@@ -5664,12 +5664,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         // cannot answer the ME's AUTH_CHALLENGE (no AMT password), so the server injects
                         // the AUTHENTICATE frame itself using node.intelamt credentials. Non-challenge
                         // frames pass through unchanged; the challenge frame is consumed here.
-                        if ((req.query.p == 2) && (req.query.serverauth == 1)) {
+                        if ((req.query.p == 2) && (req.query.serverauth == 1)) { try {
                             if (ws.amtdigestacc == null) { ws.amtdigestacc = ''; ws.amtdigested = 0; }
                             ws.amtdigestacc += data;
                             var dout = '';
                             while (ws.amtdigestacc.length >= 4) {
-                                var dcmd = ws.amtdigestacc.charCodeAt(0), dlen = parent.common.ReadInt(ws.amtdigestacc.substring(1, 4));
+                                var dcmd = ws.amtdigestacc.charCodeAt(0), dlen = (parent.common.ReadIntX != null) ? parent.common.ReadIntX(ws.amtdigestacc, 1) : (ws.amtdigestacc.charCodeAt(1) | (ws.amtdigestacc.charCodeAt(2) << 8) | (ws.amtdigestacc.charCodeAt(3) << 16));
                                 if (ws.amtdigestacc.length < 4 + dlen) break;
                                 var dframe = ws.amtdigestacc.substring(0, 4 + dlen);
                                 ws.amtdigestacc = ws.amtdigestacc.substring(4 + dlen);
@@ -5697,7 +5697,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 }
                             }
                             data = dout;
-                        }
+ } catch (derr) { parent.debug('webrelay', 'Digest injector error: ' + derr); }                        }
                         //console.log('AMT --> WS', Buffer.from(data, 'binary').toString('hex'));
                         if (data.length > 0) {
                             if (ws.logfile == null) {
