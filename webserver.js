@@ -5660,6 +5660,43 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         // Run data thru interceptor
                         if (ws.interceptor) { data = ws.interceptor.processAmtData(data); }
 
+// Server-side redir digest authentication for p=2 &serverauth=1 (SPA KVM): the browser
+                        // cannot answer the ME's AUTH_CHALLENGE (no AMT password), so the server injects
+                        // the AUTHENTICATE frame itself using node.intelamt credentials. Non-challenge
+                        // frames pass through unchanged; the challenge frame is consumed here.
+                        if ((req.query.p == 2) && (req.query.serverauth == 1)) {
+                            if (ws.amtdigestacc == null) { ws.amtdigestacc = ''; ws.amtdigested = 0; }
+                            ws.amtdigestacc += data;
+                            var dout = '';
+                            while (ws.amtdigestacc.length >= 4) {
+                                var dcmd = ws.amtdigestacc.charCodeAt(0), dlen = parent.common.ReadInt(ws.amtdigestacc.substring(1, 4));
+                                if (ws.amtdigestacc.length < 4 + dlen) break;
+                                var dframe = ws.amtdigestacc.substring(0, 4 + dlen);
+                                ws.amtdigestacc = ws.amtdigestacc.substring(4 + dlen);
+                                if (dcmd == 0x14 && ws.amtdigested == 0) { // AUTH_CHALLENGE, answer once
+                                    ws.amtdigested = 1;
+                                    var dpos = 4, dstatus = dframe.charCodeAt(dpos++), dtype = dframe.charCodeAt(dpos++);
+                                    if (dstatus == 1 && (dtype == 3 || dtype == 4)) {
+                                        var drealmLen = dframe.charCodeAt(dpos), drealm = dframe.substring(dpos + 1, dpos + 1 + drealmLen); dpos += (drealmLen + 1);
+                                        var dnonceLen = dframe.charCodeAt(dpos), dnonce = dframe.substring(dpos + 1, dpos + 1 + dnonceLen); dpos += (dnonceLen + 1);
+                                        var dqop = null;
+                                        if (dtype == 4) { var dqopLen = dframe.charCodeAt(dpos); dqop = dframe.substring(dpos + 1, dpos + 1 + dqopLen); }
+                                        var damtuser = node.intelamt.user, damtpass = node.intelamt.pass, dauthuri = '/RedirectionService';
+                                        var dcnonce = parent.crypto.randomBytes(16).toString('hex'), dsnc = '00000002';
+                                        var dextra = (dqop != null) ? (dsnc + ':' + dcnonce + ':' + dqop + ':') : '';
+                                        var md5hex = function (s) { return obj.crypto.createHash('md5').update(s, 'binary').digest('hex'); };
+                                        var ddigest = md5hex(md5hex(damtuser + ':' + drealm + ':' + damtpass) + ':' + dnonce + ':' + dextra + md5hex('POST:' + dauthuri));
+                                        var dtotallen = damtuser.length + drealm.length + dnonce.length + dauthuri.length + dcnonce.length + dsnc.length + ddigest.length + 7 + ((dtype == 4) ? (dqop.length + 1) : 0);
+                                        var dauthframe = String.fromCharCode(0x13, 0x00, 0x00, 0x00, dtype) + parent.common.IntToStrX(dtotallen) + String.fromCharCode(damtuser.length) + damtuser + String.fromCharCode(drealm.length) + drealm + String.fromCharCode(dnonce.length) + dnonce + String.fromCharCode(dauthuri.length) + dauthuri + String.fromCharCode(dcnonce.length) + dcnonce + String.fromCharCode(dsnc.length) + dsnc + String.fromCharCode(ddigest.length) + ddigest + ((dtype == 4) ? (String.fromCharCode(dqop.length) + dqop) : '');
+                                        try { ws.forwardclient.Send(Buffer.from(dauthframe, 'binary')); } catch (ex) { }
+                                        parent.debug('webrelay', 'Injected AMT redir digest authentication (serverauth).');
+                                    }
+                                } else {
+                                    dout += dframe;
+                                }
+                            }
+                            data = dout;
+                        }
                         //console.log('AMT --> WS', Buffer.from(data, 'binary').toString('hex'));
                         if (data.length > 0) {
                             if (ws.logfile == null) {
