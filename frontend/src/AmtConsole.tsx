@@ -53,7 +53,7 @@ export function AmtConsole (props: Props) {
   useEffect(() => {
     stopStream()
     if (pane === 'status') loadStatus()
-    if (pane === 'kvm') { setConsent({ phase: 'checking' }); probeConsentPolicy() } else { clearTimeout(optinTimer.current); setConsent(null) }
+    if (pane === 'kvm') { startKvm(); setConsent(null); optinTimer.current = setTimeout(() => { if (paneRef.current === 'kvm') setConsent({ phase: 'code-shown' }) }, 9000) } else { clearTimeout(optinTimer.current); setConsent(null) }
     return () => { stopStream(); clearTimeout(optinTimer.current) }
   }, [pane, props.nodeid])
 
@@ -74,42 +74,10 @@ export function AmtConsole (props: Props) {
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_CLASSES, enums: STATUS_ENUMS })
   }
 
-  function probeConsentPolicy () {
-    const off = client.on('amt', (m: any) => {
-      if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch' || (m.entry !== 'IPS_KVMRedirectionSettingData' && m.entry !== 'IPS_OptInService')) return
-      if (m.entry === 'IPS_KVMRedirectionSettingData' && m.value != null && m.value.response != null) {
-        off()
-        const pol = m.value.response.OptInPolicy
-        if ((pol & 2) === 2) { setConsent({ phase: 'ready' }) } else { setConsent(null); startKvm() }
-      } else if (m.entry === 'IPS_OptInService' && m.value != null && m.value.response != null) {
-        off()
-        const st = m.value.response.OptInState
-        if (st === 3 || st === 4) setConsent({ phase: 'code-shown' })
-        else if (consent != null && consent.phase === 'checking') setConsent({ phase: 'ready' })
-      }
-    })
-    setTimeout(() => { off(); if (paneRef.current === 'kvm') setConsent((c: any) => (c != null && c.phase === 'checking') ? { phase: 'ready' } : c) }, 12000)
-    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_KVMRedirectionSettingData', 'IPS_OptInService'], enums: [] })
-  }
-
-  function recheckOptIn () {
-    clearTimeout(optinTimer.current)
-    optinTimer.current = setTimeout(() => {
-      const off = client.on('amt', (m: any) => {
-        if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch' || m.entry !== 'IPS_OptInService') return
-        off()
-        const r = m.value != null ? m.value.response : null
-        if (r != null && (r.OptInState === 3 || r.OptInState === 4)) setConsent({ phase: 'code-shown' })
-      })
-      client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_OptInService'], enums: [] })
-      setTimeout(() => off(), 12000)
-    }, 1500)
-  }
 
 
-
-  function restartKvm () { stopStream(true); setTimeout(startKvm, 400) }
-  function cancelKvm () { stopStream(); setTimeout(startKvm, 800) }
+  function restartKvm () { stopStream(); setTimeout(startKvm, 600) }
+  function cancelKvm () { stopStream() }
 
   function startKvm () {
     const host = deskRef.current
@@ -177,7 +145,7 @@ export function AmtConsole (props: Props) {
             </div>
           )}
           {pane === 'kvm' && <div ref={deskRef} class="absolute inset-0 bg-black" />}
-          {pane === 'kvm' && <ConsentBox client={client} nodeid={props.nodeid} state={consent || { phase: 'checking' }} onGranted={startKvm} onRestart={restartKvm} onCancel={cancelKvm} onCheckAgain={recheckOptIn} onCodeShown={() => setConsent({ phase: 'code-shown' })} />}
+          {pane === 'kvm' && <ConsentBox client={client} nodeid={props.nodeid} state={consent || { phase: 'checking' }} onGranted={startKvm} onRestart={restartKvm} onCancel={cancelKvm} onCodeShown={() => setConsent({ phase: 'code-shown' })} />}
           {pane === 'sol' && <Placeholder label="Serial over LAN" />}
           {pane === 'hw' && client && <EnumPane client={client} nodeid={props.nodeid} classes={PANE_ENUMS.hw} />}
           {pane === 'evlog' && client && <LogPane client={client} nodeid={props.nodeid} kind="event" />}
@@ -383,8 +351,8 @@ function LogPane (props: { client: any; nodeid: string; kind: 'audit' | 'event' 
   )
 }
 
-function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted: () => void; onRestart: () => void; onCancel: () => void; onCheckAgain: () => void; onCodeShown: () => void }) {
-  const digits = ['0', '0', '0', '0', '0', '0']
+function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted: () => void; onRestart: () => void; onCancel: () => void; onCodeShown: () => void }) {
+  const digits = ['', '', '', '', '', '']
   const [otp, setOtp] = useState<string[]>(digits)
   const [msg, setMsg] = useState<string | null>(null)
   const [bad, setBad] = useState(false)
@@ -392,19 +360,7 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
   const [phase, setPhase] = useState<string>(props.state != null ? props.state.phase : 'checking')
   const client = props.client
   const refs = [useRef<any>(null), useRef<any>(null), useRef<any>(null), useRef<any>(null), useRef<any>(null), useRef<any>(null)]
-  useEffect(() => {
-    const off = client.on('amt', (m: any) => {
-      if (m.nodeid !== props.nodeid) return
-      if (m.command === 'wsmanBatch' && m.entry === 'IPS_OptInService' && m.value != null && m.value.response != null) {
-        const st2 = m.value.response.OptInState
-        if (st2 === 3 || st2 === 4) setPhase((p: string) => (p === 'checking' ? 'code-shown' : p))
-      }
-    })
-    const t1 = setTimeout(() => { client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_OptInService'], enums: [] }) }, 100)
-    const t2 = setTimeout(() => setPhase((p: string) => (p === 'checking' ? 'ready' : p)), 9000)
-    const t0 = setTimeout(() => props.onGranted(), 4000)
-    return () => { off(); clearTimeout(t0); clearTimeout(t1); clearTimeout(t2) }
-  }, [])
+  useEffect(() => () => { }, [])
   const reply = (op: string, ok: () => void, fail: (why: string) => void) => {
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'optin' || m.op !== op) return
@@ -428,9 +384,9 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
   }
   const paste = (e: any) => {
     const v = (e.clipboardData || (window as any).clipboardData).getData('text').replace(/[^0-9]/g, '').slice(0, 6)
-    if (v.length) { const next = otp.slice().fill('0'); for (let i = 0; i < 6; i++) next[i] = v[i] != null ? v[i] : '0'; setOtp(next); refs[Math.min(v.length, 5)].current && refs[Math.min(v.length, 5)].current.focus(); e.preventDefault() }
+    if (v.length) { const next = otp.slice().fill(''); for (let i = 0; i < 6; i++) next[i] = v[i] != null ? v[i] : '0'; setOtp(next); refs[Math.min(v.length, 5)].current && refs[Math.min(v.length, 5)].current.focus(); e.preventDefault() }
   }
-  const code = otp.join('')
+  const code = otp.join('').padEnd(6, '0')
   const card = 'absolute inset-0 flex items-center justify-center bg-panel/80'
   const inner = 'max-w-sm w-[22rem] p-6 rounded-card border border-line bg-surface grid gap-3 text-[13px]'
   const btn = 'h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
@@ -449,13 +405,9 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
           if (pending) return
           setPending(true); setMsg(null); setBad(false)
           send({ op: 'send', code })
-          reply('send', () => { setPhase('connected'); props.onRestart(); setTimeout(() => setPhase((p: string) => (p === 'connected' ? 'code-shown' : p)), 20000) }, (why) => { setBad(true); setMsg(why) })
+          reply('send', () => { setPhase('connected'); setMsg('Code accepted'); setTimeout(() => setPhase((p: string) => (p === 'connected' ? 'code-shown' : p)), 25000) }, (why) => { setBad(true); setMsg(why) })
         }}>{pending ? 'Verifying…' : 'Connect'}</button>
-        <button class={btn2} disabled={pending} onClick={() => {
-          send({ op: 'cancel' })
-          props.onCancel()
-          setPhase('ready'); setMsg(null); setBad(false)
-        }}>Cancel request</button>
+        <button class={btn2} disabled={pending} onClick={() => { send({ op: 'cancel' }); reply('cancel', () => setMsg('Consent request cancelled'), () => { }) }}>Cancel request</button>
         {msg != null && <div class={bad ? 'text-bad text-[12px]' : 'text-ink-dim text-[12px]'}>{msg}</div>}
       </div>
     </div>
@@ -469,10 +421,11 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
           if (pending) return
           setPending(true); setMsg(null); setBad(false)
           send({ op: 'start' })
-          reply('start', () => { setPhase('code-shown'); props.onCheckAgain(); setMsg('Code is now displayed on the device screen') }, () => { setPhase('code-shown'); props.onCheckAgain() })
+          reply('start', () => setMsg('Code request sent'), () => setMsg('Code request sent (the pending session shows it on CSME15)'))
         }}>Show code on device</button>
         <button class={btn2} disabled={pending} onClick={() => { props.onCancel(); setMsg('Session attempt cancelled — press Show code or re-enter to try again') }}>Cancel</button>
         {msg != null && <div class={bad ? 'text-bad text-[12px]' : 'text-ink-dim text-[12px]'}>{msg}</div>}
+        <button class={btn2} onClick={() => { props.onRestart(); setMsg('Reconnected — re-enter the code') }}>Reconnect session</button>
       </div>
     </div>
   )
