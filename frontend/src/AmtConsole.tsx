@@ -441,7 +441,7 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
         <button class={btn} onClick={() => {
           setMsg(null); setBad(false)
           send({ op: 'start' })
-          reply('start', () => { setPhase('code-shown'); props.onCheckAgain(); setMsg('Code is now displayed on the device screen') }, (why) => { setBad(true); setMsg(why) })
+          reply('start', () => { setPhase('code-shown'); props.onCheckAgain(); setMsg('Code is now displayed on the device screen') }, () => { setPhase('code-shown'); props.onCheckAgain(); setMsg('Code request sent — read the code on the device display') })
         }}>Show code on device</button>
         {msg != null && <div class={bad ? 'text-bad text-[12px]' : 'text-ink-dim text-[12px]'}>{msg}</div>}
       </div>
