@@ -93,10 +93,9 @@ export function AmtConsole (props: Props) {
       redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
       w0.__kvmsockwatch = (w0.__kvmsockwatch || 0) + 1
       w0.__kvmurl = (redirRef.current as any).url || ''
-      { const s0: any = (redirRef.current as any).socket
-        if (s0 != null && !(s0 as any).__kvmwatched) { s0.__kvmwatched = 1; const pv = s0.onclose; s0.onclose = function (ev: any) { w0.__kvmclose = 'code:' + ev.code + (ev.reason ? ' reason:' + String(ev.reason).slice(0, 50) : ''); if (typeof pv === 'function') { try { pv.apply(this, arguments) } catch (e) { } } } } }
+      { }
       ;(window as any).__amtredir = redirRef.current
-      try { redirRef.current.Start(props.nodeid, 16994, '*', null, 0); w0.__kvmstarted = (w0.__kvmstarted || 0) + 1 } catch (e: any) { const w = window as any; w.__kvmerrs = w.__kvmerrs || []; if (w.__kvmerrs.length < 6) w.__kvmerrs.push('Start(): ' + String(e && (e.stack ? String(e.stack).slice(0, 120) : e.message || e))) }
+      try { redirRef.current.Start(props.nodeid, 16994, '*', null, 0); w0.__kvmstarted = (w0.__kvmstarted || 0) + 1; const s0: any = redirRef.current.socket; if (s0 != null) { const pv = s0.onclose; s0.onclose = function (ev: any) { w0.__kvmclose = 'code:' + ev.code + (ev.reason ? ' reason:' + String(ev.reason).slice(0, 50) : ''); if (typeof pv === 'function') { try { pv.apply(this, arguments) } catch (e) { } } }; s0.onerror = function () { w0.__kvmclose = w0.__kvmclose || 'ws-error' } } } catch (e: any) { const w = window as any; w.__kvmerrs = w.__kvmerrs || []; if (w.__kvmerrs.length < 6) w.__kvmerrs.push('Start(): ' + String(e && (e.stack ? String(e.stack).slice(0, 120) : e.message || e))) }
     } catch (e) { setErr('KVM: ' + (e as any).message) }
   }
 
