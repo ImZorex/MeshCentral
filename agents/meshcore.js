@@ -957,10 +957,10 @@ function sendHostWifiProfiles() {
             try { fs.unlinkSync(fx); } catch (ex) { }
             if (xml == null) continue;
             var nm = xml.match(/<name>([^<]{1,63})<\/name>/i);
-            var hx = xml.match(/<SSID>[^<]*<hex>([0-9A-Fa-f]{2,64})<\/hex>/i);
+            var hx = xml.match(/<SSID>[\s\S]{0,80}?<hex>([0-9A-Fa-f]{2,64})<\/hex>/i);
             var ss = null;
-            if (hx != null) { var bs = []; for (var z = 0; z < hx[1].length; z += 2) bs.push(parseInt(hx[1].substring(z, z + 2), 16)); try { ss = Buffer.from(bs).toString('utf8'); } catch (exz) { ss = null; } if ((ss == null) || (ss.length < 1) || (ss.length > 32)) ss = null; }
-            if (ss == null) { var sn = xml.match(/<SSID>\s*<name>([^<]{1,32})<\/name>/i); ss = (sn != null) ? sn[1] : null; }
+            if (hx != null) { var cs = ''; for (var z = 0; z + 1 < hx[1].length; z += 2) { var b = parseInt(hx[1].substring(z, z + 2), 16); if ((b >= 32) && (b < 127)) cs += String.fromCharCode(b); } if ((cs.length >= 1) && (cs.length <= 32)) ss = cs; }
+            if (ss == null) { var sn = xml.match(/<SSID>[\s\S]{0,140}?<name>([^<]{1,32})<\/name>/i); ss = (sn != null) ? sn[1] : null; }
             var au = xml.match(/<authentication>([^<]*)<\/authentication>/i);
             if ((au != null) && (au[1].toLowerCase() == 'wpa3sae') && (xml.indexOf('<transitionMode') >= 0) && (xml.indexOf('<transitionMode xmlns="http://www.microsoft.com/networking/WLAN/profile/v4">true') >= 0)) au = [au[0], 'WPA2PSK']; // WPA3-SAE transition (hybrid) APs are joinable as WPA2-PSK by AMT
             var en = xml.match(/<encryption>([^<]*)<\/encryption>/i);
