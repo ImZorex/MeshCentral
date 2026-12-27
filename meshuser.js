@@ -5571,9 +5571,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     break;
                 }
 
-                // Generate a token username. Don't have any + or / in the username or password
-                var tokenUser = '~t:' + Buffer.from(parent.parent.crypto.randomBytes(12), 'binary').toString('base64');
-                while ((tokenUser.indexOf('+') >= 0) || (tokenUser.indexOf('/') >= 0)) { tokenUser = '~t:' + Buffer.from(parent.parent.crypto.randomBytes(12), 'binary').toString('base64'); };
+                // Generate a token username. Token user names are IDENTIFIERS (they appear in session
+                // ids), so they follow common.sessionId()'s format switch (hex24 unless settings.idformat
+                // == 'legacy'). The token password stays base64: it is a password, not an identifier.
+                var tokenUser = '~t:' + require('./common.js').sessionId(parent.parent.crypto);
                 var tokenPass = Buffer.from(parent.parent.crypto.randomBytes(15), 'binary').toString('base64');
                 while ((tokenPass.indexOf('+') >= 0) || (tokenPass.indexOf('/') >= 0)) { tokenPass = Buffer.from(parent.parent.crypto.randomBytes(15), 'binary').toString('base64'); };
 

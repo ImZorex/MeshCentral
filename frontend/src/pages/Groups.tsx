@@ -340,9 +340,15 @@ function AmtEditor({ g, onSave }: { g: McGroup; onSave: (pol: any) => void }) {
   const [cira, setCira] = useState(cur?.cirasetup ?? 2)
   const creds = type === 2 || type === 3
   const sel = 'h-7 px-2 rounded-md bg-raised border border-line text-[12px] text-ink'
+  const [open, setOpen] = useState(false)
   return (
-    <div class="grid gap-1.5">
-      <div class="text-[11px] uppercase tracking-wide text-ink-dim">Intel AMT policy{cur?.type ? ` — current: ${AMT_TYPES[cur.type] ?? cur.type}${cur.password != null ? ' (password stored)' : ''}` : ''}</div>
+    <div class="mt-2 rounded-md border border-line bg-raised/30 overflow-hidden">
+      <button onClick={() => setOpen(o => !o)} class="w-full h-8 px-3 flex items-center gap-2 text-[12px] font-medium text-ink hover:bg-raised/40">
+        <ChevronRight size={13} class={open ? 'rotate-90 transition-transform' : 'transition-transform'} /> Intel AMT policy
+        {cur?.type ? <span class="ml-2 text-[11px] font-normal text-ink-dim truncate">{`current: ${AMT_TYPES[cur.type] ?? cur.type}${cur.password != null ? ' (password stored)' : ''}`}</span> : null}
+      </button>
+      {open && (
+      <div class="px-3 pb-3 grid gap-1.5">
       <div class="flex flex-wrap items-center gap-2 text-[12px]">
         <select class={sel} value={type} onInput={(e: any) => setType(Number((e.target as HTMLSelectElement).value))}>
           {AMT_TYPES.map((l, i) => <option value={i}>{l}</option>)}
@@ -396,6 +402,8 @@ function AmtEditor({ g, onSave }: { g: McGroup; onSave: (pol: any) => void }) {
         </div>
       }
       <div class="text-[11px] text-ink-dim">Windows agents apply this automatically: the agent tunnels its local Intel AMT to the server, which programs the CIRA profile (new CCM machines self-activate; see meshagent.js sendUpdatedIntelAmtPolicy).</div>
+      </div>
+      )}
     </div>
   )
 }

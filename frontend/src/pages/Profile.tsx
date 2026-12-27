@@ -73,8 +73,9 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
 
   return (
     <div class="grid gap-[var(--gap)] max-w-3xl">
-      <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] grid gap-3">
-        <div class="flex items-center gap-2 font-semibold text-[14px]"><UserCircle size={16} class="text-accent-hi" /> Account</div>
+      <div class="rounded-card border border-line bg-surface overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-line font-medium text-[13px] flex items-center gap-2"><UserCircle size={14} class="text-accent-hi" /> Account</div>
+        <div class="px-4 py-3 grid gap-3">
         <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
           <label class="grid gap-1 text-[12px] text-ink-dim"><span>Username <span class="invisible">*</span></span>
             <input class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink-dim opacity-70" value={username} disabled title="Username cannot be changed" />
@@ -90,10 +91,12 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
           <button disabled={!loaded || !name.trim() || !email.includes('@')} onClick={saveProfile}
             class="h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[13px] font-medium flex items-center gap-1.5"><Save size={14} /> Save profile</button>
         </div>
+        </div>
       </div>
 
-      <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] grid gap-3">
-        <div class="flex items-center gap-2 font-semibold text-[14px]"><KeyRound size={16} class="text-accent-hi" /> Password</div>
+      <div class="rounded-card border border-line bg-surface overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-line font-medium text-[13px] flex items-center gap-2"><KeyRound size={14} class="text-accent-hi" /> Password</div>
+        <div class="px-4 py-3 grid gap-3">
         <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
           <label class="grid gap-1 text-[12px] text-ink-dim col-start-1"><span>Current password <span class="text-bad">*</span></span>
             <PwInput autocomplete="current-password" value={oldpw} setValue={setOldpw} />
@@ -110,10 +113,12 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
           <button disabled={!oldpw || newpw.length < 6 || newpw !== newpw2} onClick={changePassword}
             class="h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[13px] font-medium">Change password</button>
         </div>
+        </div>
       </div>
 
-      <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] grid gap-3">
-        <div class="flex items-center gap-2 font-semibold text-[14px]"><ShieldCheck size={16} class="text-accent-hi" /> Two-factor authentication (TOTP)</div>
+      <div class="rounded-card border border-line bg-surface overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-line font-medium text-[13px] flex items-center gap-2"><ShieldCheck size={14} class="text-accent-hi" /> Two-factor authentication (TOTP)</div>
+        <div class="px-4 py-3 grid gap-3">
         {otp.state === 'off' && (<>
           <p class="text-[13px] text-ink-dim">Enroll an authenticator app (Microsoft Authenticator, Google Authenticator, Aegis…).</p>
           <div class="flex justify-end"><button onClick={start2fa} class="h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi text-white text-[13px] font-medium flex items-center gap-1.5"><QrCode size={14} /> Set up 2FA</button></div>
@@ -140,6 +145,7 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
             <button onClick={disable2fa} class="ml-auto h-7 px-2.5 rounded-md border border-bad/50 text-[12px] text-bad hover:bg-bad/10 flex items-center gap-1.5"><Trash2 size={12} /> Remove 2FA</button>
           </div>
         )}
+        </div>
       </div>
     </div>
   )

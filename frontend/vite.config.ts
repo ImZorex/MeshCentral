@@ -2,6 +2,8 @@ import preact from '@preact/preset-vite'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 import { fileURLToPath } from 'node:url'
+import { execSync } from 'node:child_process'
+const GIT_SHA = (() => { try { return execSync('git rev-parse --short HEAD', { cwd: fileURLToPath(new URL('..', import.meta.url)) }).toString().trim() } catch { return 'dev' } })()
 
 // Dev-only: MeshCentral's session cookie is Secure+HttpOnly, which browsers drop over plain-HTTP
 // LAN origins. Strip Secure here so the dev SPA works from other machines; in production the SPA
@@ -23,6 +25,7 @@ const demoteCookies = {
 export default defineConfig({
   base: '/m/',
   build: { outDir: '../public/m', emptyOutDir: true, sourcemap: false },
+  define: { __GIT_SHA__: JSON.stringify(GIT_SHA) },
   plugins: [preact(), tailwindcss()],
   server: {
     https: {

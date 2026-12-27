@@ -244,7 +244,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
         portal.toast(`Moving ${nodeids.length} device(s)…`); setBulkArg(''); break
       case 'notify':
         if (!bulkArg.trim()) { portal.toast('Type a message first'); return }
-        client.send({ action: 'toast', nodeids, title: 'MeshCentral', msg: bulkArg, responseid: 'spa-bulk' })
+        client.send({ action: 'toast', nodeids, title: 'MeshCentral Next', msg: bulkArg, responseid: 'spa-bulk' })
         portal.toast(`Notifying ${nodeids.length} device(s)`); setBulkArg(''); break
       case 'tags': {
         if (!bulkArg.trim()) { portal.toast('Enter a tag to add'); return }
@@ -281,7 +281,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
         break
       }
       case 'uninstall':
-        setCdlg({ title: 'Uninstall agent', body: `Uninstall the MeshCentral agent from ${nodeids.length} device(s)? This cannot be undone remotely.`, ids: nodeids, kind: 'uninst' })
+        setCdlg({ title: 'Uninstall agent', body: `Uninstall the MeshCentral Next agent from ${nodeids.length} device(s)? This cannot be undone remotely.`, ids: nodeids, kind: 'uninst' })
         return
       case 'delete':
         setCdlg({ title: 'Delete device(s)', body: `Delete ${nodeids.length} device(s) from the server? Online agents will re-register.`, ids: nodeids, kind: 'del' })
@@ -421,7 +421,7 @@ export function DevicesPage(props: { portal: Portal; groups?: { id: string; name
             <PowerItem label="Power off" icon={OctagonX} danger onClick={() => { setPendingPower({ dev: powerMenuFor, type: 2, label: 'power off' }); setPowerMenuFor(null) }} />
             {powerMenuFor.amt === 2 && <>
               <div class="mx-3 my-1 border-t border-line/50" />
-              <div class="px-3 py-0.5 text-[10px] uppercase tracking-wide text-ink-dim">Intel AMT</div>
+              <div class="px-3 py-1.5 text-[11px] uppercase tracking-wide text-ink-dim">Intel AMT</div>
               <PowerItem label="Wake (AMT)" icon={Power} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 302, label: 'wake (AMT)' }); setPowerMenuFor(null) }} />
               <PowerItem label="Boot to BIOS (AMT)" icon={RotateCcw} onClick={() => { setPendingPower({ dev: powerMenuFor, type: 311, label: 'boot to BIOS' }); setPowerMenuFor(null) }} />
             </>}
@@ -790,7 +790,7 @@ function DetailPane(props: {
   }
   const [msgBox, setMsgBox] = useState(false)
   const [dcdlg, setDcdlg] = useState<null | 'del' | 'uninst'>(null)
-  const [mTitle, setMTitle] = useState('MeshCentral')
+  const [mTitle, setMTitle] = useState('MeshCentral Next')
   const [mText, setMText] = useState('')
   const [mStyle, setMStyle] = useState<'toast' | 'messagebox'>('toast')
   function sendMsg() {
@@ -942,8 +942,8 @@ function DetailPane(props: {
         <ConfirmCard
           title={dcdlg === 'del' ? 'Delete device' : 'Uninstall agent'}
           body={dcdlg === 'del'
-            ? 'Delete device ' + dev.name + ' from MeshCentral? An online agent will re-register.'
-            : 'Uninstall the MeshCentral agent from ' + dev.name + '? This cannot be undone remotely.'}
+            ? 'Delete device ' + dev.name + ' from MeshCentral Next? An online agent will re-register.'
+            : 'Uninstall the MeshCentral Next agent from ' + dev.name + '? This cannot be undone remotely.'}
           danger={dcdlg === 'del'}
           yesLabel={dcdlg === 'del' ? 'Delete' : 'Uninstall'}
           onNo={() => setDcdlg(null)}

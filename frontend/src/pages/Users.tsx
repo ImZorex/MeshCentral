@@ -171,8 +171,9 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
       </div>
 
       {add.open && (
-        <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] grid gap-3 max-w-2xl">
-          <div class="text-[13px] font-semibold">New user <span class="text-[11px] text-ink-dim font-normal">(* required)</span></div>
+        <div class="rounded-card border border-line bg-surface overflow-hidden max-w-2xl">
+          <div class="px-4 py-2.5 border-b border-line font-medium text-[13px]">New user <span class="text-[11px] text-ink-dim font-normal">(* required)</span></div>
+          <div class="px-4 py-3 grid gap-3">
           <div class="grid grid-cols-2 gap-x-4 gap-y-3">
             <Fld label="Username" req err={addAttempt && !add.u.trim() ? 'Required' : null}>
               <input class={fld} value={add.u} onInput={(e) => setAdd({ ...add, u: (e.target as HTMLInputElement).value })} />
@@ -202,6 +203,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
           <div class="flex justify-end gap-2">
             <button onClick={() => { setAdd({ ...add, open: false }); setAddAttempt(false) }} class="h-[var(--input-h)] px-3 rounded-md border border-line text-[13px] hover:bg-hover">Cancel</button>
             <button onClick={create} class="h-[var(--input-h)] px-4 rounded-md bg-accent hover:bg-accent-hi text-white text-[13px] font-medium">Create</button>
+          </div>
           </div>
         </div>
       )}
