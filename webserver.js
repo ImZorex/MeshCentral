@@ -5805,6 +5805,17 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     ws.interceptor = obj.interceptor.CreateHttpInterceptor({ host: node.host, port: port, user: node.intelamt.user, pass: node.intelamt.pass });
                     ws.interceptor.blockAmtStorage = true;
                 } else if (req.query.p == 2) {
+                    // Loud failure beats silent lockout: node.intelamt.user/pass only populate after the
+                    // first successful wsman round-trip (amtmanager.js aquired->device write). Without them the
+                    // browser's placeholder digest would be relayed verbatim: black canvas, no errors anywhere,
+                    // ME bad-password counter ticking to lockout on every retry. Close 1008 'noamtcreds'
+                    // BEFORE opening any ME channel, and audit it.
+                    if ((node.intelamt == null) || (typeof node.intelamt.user !== 'string') || (typeof node.intelamt.pass !== 'string') || (node.intelamt.pass.length === 0)) {
+                        parent.debug('webrelay', 'Missing Intel AMT credentials for redirection session to ' + node.host + ', closing with noamtcreds.');
+                        try { obj.parent.DispatchEvent(['*', user._id], obj, { etype: 'relay', action: 'relaylog', domain: domain.id, userid: user._id, username: user.name, msg: 'Missing Intel AMT credentials for redirection session', nodeid: node._id, protocol: 101 }); } catch (exD) { }
+                        try { ws.close(1008, 'noamtcreds'); } catch (ex) { }
+                        return;
+                    }
                     parent.debug('webrelaydata', 'INTERCEPTOR2', { user: node.intelamt.user, pass: node.intelamt.pass });
                     ws.interceptor = obj.interceptor.CreateRedirInterceptor({ user: node.intelamt.user, pass: node.intelamt.pass });
                     ws.interceptor.blockAmtStorage = true;
@@ -5977,7 +5988,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // Fetch Intel AMT credentials & Setup interceptor
                 if (req.query.p == 1) { ws.interceptor = obj.interceptor.CreateHttpInterceptor({ host: node.host, port: port, user: node.intelamt.user, pass: node.intelamt.pass }); }
-                else if (req.query.p == 2) { ws.interceptor = obj.interceptor.CreateRedirInterceptor({ user: node.intelamt.user, pass: node.intelamt.pass }); }
+                else if (req.query.p == 2) {
+                    if ((node.intelamt == null) || (typeof node.intelamt.user !== 'string') || (typeof node.intelamt.pass !== 'string') || (node.intelamt.pass.length === 0)) {   // same noamtcreds gate as the CIRA branch
+                        parent.debug('webrelay', 'Missing Intel AMT credentials for redirection session to ' + node.host + ', closing with noamtcreds.');
+                        try { obj.parent.DispatchEvent(['*', user._id], obj, { etype: 'relay', action: 'relaylog', domain: domain.id, userid: user._id, username: user.name, msg: 'Missing Intel AMT credentials for redirection session', nodeid: node._id, protocol: 101 }); } catch (exD) { }
+                        try { ws.close(1008, 'noamtcreds'); } catch (ex) { }
+                        return;
+                    }
+                    ws.interceptor = obj.interceptor.CreateRedirInterceptor({ user: node.intelamt.user, pass: node.intelamt.pass });
+                }
 
                 if (node.intelamt.tls == 0) {
                     // A TCP connection to Intel AMT just connected, start forwarding.

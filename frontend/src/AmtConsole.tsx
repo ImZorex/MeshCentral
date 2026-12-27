@@ -43,6 +43,7 @@ export function AmtConsole (props: Props) {
   const [err, setErr] = useState<string | null>(null)
   const [kvmPhase, setKvmPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
   const kvmPhaseRef = useRef<'idle' | 'connecting' | 'live'>('idle')
+  const kvmIntentRef = useRef(false) // true between a Connect click and the session's terminal close; cleared by user-initiated stopStream
   const [kvmStatus, setKvmStatus] = useState<{ msg: string; bad: boolean } | null>(null)
   const deskRef = useRef<HTMLDivElement | null>(null)
   const redirRef = useRef<any>(null)
@@ -90,6 +91,7 @@ export function AmtConsole (props: Props) {
     if (w.Q == null) w.Q = function (x: string) { return document.getElementById(x) }
     if (w.CreateAmtRedirect == null || w.CreateAmtRemoteDesktop == null) { setKvmStatus({ msg: 'Redirection modules not loaded', bad: true }); return }
     setPhase('connecting')
+    kvmIntentRef.current = true
     setKvmStatus({ msg: 'Connecting to remote desktop…', bad: false })
     // Wake the consent engine on CCM devices (code appears on the LOCAL display;
     // no console-side prompt anymore per Lawrence). Rejections surface in the bar.
@@ -125,9 +127,21 @@ export function AmtConsole (props: Props) {
       if (sock != null) {
         const prev = sock.onclose
         sock.onclose = function (ev: any) {
-          if (kvmPhaseRef.current !== 'idle') {
+          if (kvmIntentRef.current) {
+            kvmIntentRef.current = false
             setPhase('idle')
-            setKvmStatus({ msg: 'Connection closed by server (' + (ev && ev.code != null ? ev.code : 'no code') + (ev && ev.reason ? ' — ' + String(ev.reason).slice(0, 60) : '') + ')', bad: true })
+            // Actionable close text: noamtcreds = server never got credentials for this device; the
+            // redir module's stopReasonString carries the ME's 0x14 auth status (Intel SDK TCPSessMgr).
+            const reason: string = ev && ev.reason ? String(ev.reason) : ''
+            const stop: string = (redirRef.current && (redirRef.current as any).stopReasonString) || ''
+            const why: Record<string, string> = {
+              noamtcreds: 'Server holds no AMT password for this device — open the AMT status pane once (credentials are captured on first management call), then retry.',
+              'amt-auth-failed': 'AMT rejected the server credentials — re-sync them from the AMT status pane, then retry.',
+              'amt-auth-type-unsupported': 'Firmware does not support digest auth (pre-AMT7 path, not supported by design).',
+              'amt-audit-log-full-or-locked': 'ME audit log is full or the account is auth-locked: AMT pane → Audit Log → Clear (or wait out the lockout timer), then retry.',
+            }
+            const key = reason === 'noamtcreds' ? 'noamtcreds' : (stop !== '' && why[stop] != null ? stop : '')
+            setKvmStatus({ msg: key !== '' ? why[key] : 'Connection closed by server (' + (ev && ev.code != null ? ev.code : 'no code') + (reason !== '' ? ' — ' + reason.slice(0, 60) : '') + ')' + (stop !== '' ? ' [' + stop + ']' : ''), bad: true })
           }
           if (typeof prev === 'function') { try { prev.apply(this, arguments) } catch (e) { } }
         }
@@ -137,7 +151,7 @@ export function AmtConsole (props: Props) {
 
   function stopStream (noTerminate?: boolean) {
     const was = redirRef.current != null
-    if (was) { try { if (deskModRef.current != null) deskModRef.current.Stop(); else redirRef.current.Stop() } catch (e) { } }
+    if (was) { kvmIntentRef.current = false; try { if (deskModRef.current != null) deskModRef.current.Stop(); else redirRef.current.Stop() } catch (e) { } }
     deskModRef.current = null
     redirRef.current = null
     if (was) setPhase('idle')
