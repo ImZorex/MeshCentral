@@ -967,7 +967,7 @@ function sendHostWifiProfiles() {
             var km = xml.match(/<keyMaterial>([^<]{1,64})<\/keyMaterial>/i);
             var cm = xml.match(/<connectionMode>([^<]*)<\/connectionMode>/i);
             if ((nm == null) || (ss == null)) continue;
-            profiles.push({ name: nm[1], ssid: ss[1], authentication: (au != null) ? au[1] : 'open', encryption: (en != null) ? en[1] : 'none', password: (km != null) ? km[1] : undefined, connectionMode: (cm != null) ? cm[1] : undefined });
+            profiles.push({ name: nm[1], ssid: ss, authentication: (au != null) ? au[1] : 'open', encryption: (en != null) ? en[1] : 'none', password: (km != null) ? km[1] : undefined, connectionMode: (cm != null) ? cm[1] : undefined });
             if (profiles.length >= 32) break;
         }
         try { fs.rmdirSync(tdir); } catch (ex) { }
