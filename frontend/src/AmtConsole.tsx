@@ -41,11 +41,13 @@ export function AmtConsole (props: Props) {
   const [pane, setPane] = useState<Pane>('status')
   const [rows, setRows] = useState<[string, string][] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [consent, setConsent] = useState<any>(null)
+  const [kvmPhase, setKvmPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
+  const kvmPhaseRef = useRef<'idle' | 'connecting' | 'live'>('idle')
+  const [kvmStatus, setKvmStatus] = useState<{ msg: string; bad: boolean } | null>(null)
   const deskRef = useRef<HTMLDivElement | null>(null)
   const redirRef = useRef<any>(null)
+  const deskModRef = useRef<any>(null)
   const seq = useRef(0)
-  const optinTimer = useRef<any>(null)
   const paneRef = useRef<Pane>('status')
   paneRef.current = pane
   const client = props.client
@@ -53,8 +55,8 @@ export function AmtConsole (props: Props) {
   useEffect(() => {
     stopStream()
     if (pane === 'status') loadStatus()
-    if (pane === 'kvm') { setTimeout(startKvm, 60); watchOptIn() } else { clearTimeout(optinTimer.current); setConsent(null) }
-    return () => { stopStream(); clearTimeout(optinTimer.current) }
+    if (pane !== 'kvm') { const h = deskRef.current; if (h != null) h.innerHTML = '' }
+    return () => { stopStream() }
   }, [pane, props.nodeid])
 
   function loadStatus () {
@@ -74,44 +76,74 @@ export function AmtConsole (props: Props) {
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_CLASSES, enums: STATUS_ENUMS })
   }
 
-  function watchOptIn () {
-    const poll = () => {
-      const off = client.on('amt', (m: any) => {
-        if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch' || m.entry !== 'IPS_OptInService') return
-        off()
-        if (paneRef.current !== 'kvm') return
-        const r = m.value != null ? m.value.response : null
-        if (r != null) setConsent({ awaiting: (r.OptInState === 3 || r.OptInState === 4), timeout: r.OptInTimeout != null ? r.OptInTimeout : 300 })
-      })
-      client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_OptInService'], enums: [] })
-      setTimeout(() => off(), 12000)
-      optinTimer.current = setTimeout(poll, 5000)
-    }
-    clearTimeout(optinTimer.current)
-    optinTimer.current = setTimeout(poll, 7000)
-  }
+
+
+  function setPhase (ph: 'idle' | 'connecting' | 'live') { kvmPhaseRef.current = ph; setKvmPhase(ph) }
 
   function startKvm () {
+    // 'Connect Remote KVM' — the ONLY entry point to a redirection session.
+    // Guarded on phase so a double click cannot open a second session (the ME
+    // admits exactly one redirection channel; the stray one would wedge the stream).
     const host = deskRef.current
-    if (host == null) return
+    if (host == null || kvmPhaseRef.current !== 'idle') return
     const w = window as any
     if (w.Q == null) w.Q = function (x: string) { return document.getElementById(x) }
-    if (w.CreateAmtRedirect == null || w.CreateAmtRemoteDesktop == null) { setErr('Redirection modules not loaded'); return }
+    if (w.CreateAmtRedirect == null || w.CreateAmtRemoteDesktop == null) { setKvmStatus({ msg: 'Redirection modules not loaded', bad: true }); return }
+    setPhase('connecting')
+    setKvmStatus({ msg: 'Connecting to remote desktop…', bad: false })
+    // Wake the consent engine on CCM devices (code appears on the LOCAL display;
+    // no console-side prompt anymore per Lawrence). Rejections surface in the bar.
+    const offOp = client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid || m.command !== 'optin' || m.op !== 'start') return
+      offOp()
+      const good = (m.status === 200 || m.status === 201 || m.status == null) && (m.rv == null || m.rv === 0)
+      if (!good && kvmPhaseRef.current === 'connecting') setKvmStatus({ msg: 'Rejected by device (status ' + m.status + (m.rv != null ? ', code ' + m.rv : '') + ')', bad: true })
+    })
+    setTimeout(() => offOp(), 20000)
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', op: 'start' })
     const id = 'amt-desk-' + (++seq.current)
-    host.innerHTML = '<div style="width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000"><canvas id="' + id + '" style="max-width:100%;max-height:100%"></canvas></div>'
-    stopStream()
+    host.innerHTML = '<div style="width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000"><canvas id="' + id + '" style="max-width:100%;max-height:100%" tabindex="-1"></canvas></div>'
     try {
-      redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
+      const desk = w.CreateAmtRemoteDesktop(id, host)
+      desk.xxStateChange = function (st: number) {
+        if (st === 3 && kvmPhaseRef.current !== 'live') {
+          setPhase('live')
+          // The desktop module never grabs input itself — the legacy viewer pages
+          // called GrabMouseInput/GrabKeyInput after connect. Without these the
+          // stream shows but NO keystroke or mouse event ever reaches the target.
+          try { desk.GrabMouseInput(); desk.GrabKeyInput() } catch (e) { }
+          setKvmStatus({ msg: 'Connected — keyboard and mouse active', bad: false })
+          setTimeout(() => setKvmStatus(st2 => (st2 != null && st2.msg === 'Connected — keyboard and mouse active' ? null : st2)), 4000)
+        }
+        if (st === 0 && kvmPhaseRef.current === 'connecting') setPhase('idle')
+      }
+      deskModRef.current = desk
+      redirRef.current = w.CreateAmtRedirect(desk, '')
+      ;(window as any).__amtredir = redirRef.current
       redirRef.current.Start(props.nodeid, 16994, '*', null, 0)
-    } catch (e) { setErr('KVM: ' + (e as any).message) }
+      const sock: any = redirRef.current.socket
+      if (sock != null) {
+        const prev = sock.onclose
+        sock.onclose = function (ev: any) {
+          if (kvmPhaseRef.current !== 'idle') {
+            setPhase('idle')
+            setKvmStatus({ msg: 'Connection closed by server (' + (ev && ev.code != null ? ev.code : 'no code') + (ev && ev.reason ? ' — ' + String(ev.reason).slice(0, 60) : '') + ')', bad: true })
+          }
+          if (typeof prev === 'function') { try { prev.apply(this, arguments) } catch (e) { } }
+        }
+      }
+    } catch (e: any) { setPhase('idle'); setKvmStatus({ msg: 'KVM: ' + String(e && e.message ? e.message : e), bad: true }) }
   }
 
-  function stopStream () {
+  function stopStream (noTerminate?: boolean) {
     const was = redirRef.current != null
-    try { if (redirRef.current != null) redirRef.current.Stop() } catch (e) { }
+    if (was) { try { if (deskModRef.current != null) deskModRef.current.Stop(); else redirRef.current.Stop() } catch (e) { } }
+    deskModRef.current = null
     redirRef.current = null
-    // legacy TerminateSession-on-close parity: releases the ME so wsman resumes instantly
-    if (was) { try { client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'redirTerminate' }) } catch (e) { } }
+    if (was) setPhase('idle')
+    // TerminateSession releases the ME on pane close — but NEVER after a code accept:
+    // that would kill the session the ME just admitted (this ate the whole stream)
+    if (was && !noTerminate) { try { client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'redirTerminate' }) } catch (e) { } }
   }
 
   function op (name: string) {
@@ -155,8 +187,26 @@ export function AmtConsole (props: Props) {
               {rows == null && err == null && <div class="text-[12px] text-ink-dim">Reading AMT status…</div>}
             </div>
           )}
-          {pane === 'kvm' && <div ref={deskRef} class="absolute inset-0 bg-black" />}
-          {pane === 'kvm' && <ConsentBox client={client} nodeid={props.nodeid} state={consent != null ? consent : { awaiting: false, timeout: 300 }} />}
+          {pane === 'kvm' && (
+            <div ref={deskRef} class="absolute inset-0 bg-black">
+              {kvmPhase === 'idle' && (
+                <div class="absolute inset-0 flex items-center justify-center">
+                  <button onClick={startKvm} class="px-4 py-2 rounded border border-line bg-raised hover:bg-hover text-[12.5px] font-medium shadow-lg">Connect Remote KVM</button>
+                </div>
+              )}
+              {kvmPhase === 'connecting' && (
+                <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <span class="text-[12px] text-ink-dim select-none">Connecting…</span>
+                </div>
+              )}
+              {kvmStatus != null && kvmPhase === 'idle' && (
+                <div class={'absolute bottom-2 left-1/2 -translate-x-1/2 rounded px-3 py-1.5 text-[11.5px] shadow-lg whitespace-nowrap border ' + (kvmStatus.bad ? 'border-bad/50 bg-raised text-bad' : 'border-line bg-raised text-ink-dim')}>{kvmStatus.msg} · <button class="underline" onClick={() => setKvmStatus(null)}>dismiss</button></div>
+              )}
+              {kvmStatus != null && kvmPhase !== 'idle' && (
+                <div class={'absolute bottom-2 left-1/2 -translate-x-1/2 rounded px-3 py-1.5 text-[11.5px] shadow-lg whitespace-nowrap border pointer-events-none ' + (kvmStatus.bad ? 'border-bad/50 bg-raised text-bad' : 'border-line bg-raised text-ink-dim')}>{kvmStatus.msg}</div>
+              )}
+            </div>
+          )}
           {pane === 'sol' && <Placeholder label="Serial over LAN" />}
           {pane === 'hw' && client && <EnumPane client={client} nodeid={props.nodeid} classes={PANE_ENUMS.hw} />}
           {pane === 'evlog' && client && <LogPane client={client} nodeid={props.nodeid} kind="event" />}
@@ -358,23 +408,6 @@ function LogPane (props: { client: any; nodeid: string; kind: 'audit' | 'event' 
         <div>{list.map((e: any, i: number) => <div key={i} class="text-[11.5px] py-0.5 border-b border-line font-mono">{JSON.stringify(e).slice(1, 200)}</div>)}</div>
       )}
       {list == null && err == null && <div class="text-[12px] text-ink-dim">Pulling {props.kind === 'audit' ? 'audit' : 'message'} log…</div>}
-    </div>
-  )
-}
-
-function ConsentBox (props: { client: any; nodeid: string; state: any }) {
-  const [code, setCode] = useState('')
-  const client = props.client
-  const send = (extra: any) => client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', ...extra })
-  return (
-    <div class="absolute bottom-2 left-1/2 -translate-x-1/2 bg-raised border border-line rounded px-3 py-2 text-[11.5px] shadow-lg flex items-center gap-2 whitespace-nowrap">
-      {props.state.awaiting
-        ? <><span class="text-warn">Device awaits consent (expires in {props.state.timeout}s)</span>
-            <input value={code} onInput={(e: any) => setCode(e.target.value)} class="w-20 px-1 border border-line rounded bg-panel text-[11px]" maxlength={6} placeholder="code" />
-            <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => send({ op: 'send', code })}>Submit</button>
-            <button class="px-2 py-0.5 rounded border border-line" onClick={() => send({ op: 'cancel' })}>Cancel</button></>
-        : <><span class="text-ink-dim">Consent required (CCM, no frames until granted)</span>
-            <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => send({ op: 'start' })}>Show code on device</button></>}
     </div>
   )
 }
