@@ -91,7 +91,7 @@ export function AmtConsole (props: Props) {
     try {
       redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
       ;(window as any).__amtredir = redirRef.current
-      redirRef.current.Start(props.nodeid, 16994, '*', null, 0)
+      try { redirRef.current.Start(props.nodeid, 16994, '*', null, 0) } catch (e) { const w = window as any; w.__kvmerrs = w.__kvmerrs || []; if (w.__kvmerrs.length < 6) w.__kvmerrs.push('Start(): ' + String(e && (e.stack ? String(e.stack).slice(0, 120) : e.message || e))) }
     } catch (e) { setErr('KVM: ' + (e as any).message) }
   }
 
@@ -440,6 +440,11 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
 
 
 function DiagLine () {
+  useEffect(() => {
+    const w = window as any
+    if (w.__kvmerrs == null) { w.__kvmerrs = []; w.addEventListener('error', (e: any) => { if (w.__kvmerrs.length < 6) w.__kvmerrs.push(String(e.message || e.error).slice(0, 90)) }) }
+    return () => { }
+  }, [])
   const [s, setS] = useState('probe: idle')
   useEffect(() => {
     const iv = setInterval(() => {
@@ -449,7 +454,8 @@ function DiagLine () {
         if (cvs.length) { const cv: any = cvs[cvs.length - 1]; try { const g = cv.getContext('2d'); const d = g.getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4000) if (d[i] > 16) n++; lit = String(n) } catch (e) { lit = 'ctx' } }
         const red: any = (window as any).__amtredir
         const ws = red != null && red.socket != null ? ['CONN', 'OPEN', 'CLOSING', 'CLOSED'][red.socket.readyState] : (red != null ? 'nosock' : 'noredir')
-        setS('canvas:' + (cvs.length ? 'on' : 'off') + ' lit:' + lit + ' relay:' + ws)
+        const errs = ((window as any).__kvmerrs || []).slice(-2).join(';;')
+        setS('canvas:' + (cvs.length ? 'on' : 'off') + ' lit:' + lit + ' relay:' + ws + (errs ? ' ERR:' + errs : ''))
       } catch (e) { setS('probe:err') }
     }, 2000)
     return () => clearInterval(iv)
