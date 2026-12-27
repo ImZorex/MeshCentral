@@ -53,7 +53,7 @@ export function AmtConsole (props: Props) {
   useEffect(() => {
     stopStream()
     if (pane === 'status') loadStatus()
-    if (pane === 'kvm') { setTimeout(startKvm, 60); watchOptIn() } else { clearTimeout(optinTimer.current); setConsent(null) }
+    if (pane === 'kvm') { setConsent({ phase: 'checking' }); probeConsentPolicy() } else { clearTimeout(optinTimer.current); setConsent(null) }
     return () => { stopStream(); clearTimeout(optinTimer.current) }
   }, [pane, props.nodeid])
 
@@ -74,22 +74,39 @@ export function AmtConsole (props: Props) {
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_CLASSES, enums: STATUS_ENUMS })
   }
 
-  function watchOptIn () {
-    const poll = () => {
+  function probeConsentPolicy () {
+    const off = client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch' || (m.entry !== 'IPS_KVMRedirectionSettingData' && m.entry !== 'IPS_OptInService')) return
+      if (m.entry === 'IPS_KVMRedirectionSettingData' && m.value != null && m.value.response != null) {
+        off()
+        const pol = m.value.response.OptInPolicy
+        if ((pol & 2) === 2) { setConsent({ phase: 'ready' }) } else { setConsent(null); startKvm() }
+      } else if (m.entry === 'IPS_OptInService' && m.value != null && m.value.response != null) {
+        off()
+        const st = m.value.response.OptInState
+        if (st === 3 || st === 4) setConsent({ phase: 'code-shown' })
+        else if (consent != null && consent.phase === 'checking') setConsent({ phase: 'ready' })
+      }
+    })
+    setTimeout(() => { off(); if (paneRef.current === 'kvm') setConsent((c: any) => (c != null && c.phase === 'checking') ? { phase: 'ready' } : c) }, 12000)
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_KVMRedirectionSettingData', 'IPS_OptInService'], enums: [] })
+  }
+
+  function recheckOptIn () {
+    clearTimeout(optinTimer.current)
+    optinTimer.current = setTimeout(() => {
       const off = client.on('amt', (m: any) => {
         if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch' || m.entry !== 'IPS_OptInService') return
         off()
-        if (paneRef.current !== 'kvm') return
         const r = m.value != null ? m.value.response : null
-        if (r != null) setConsent({ awaiting: (r.OptInState === 3 || r.OptInState === 4), timeout: r.OptInTimeout != null ? r.OptInTimeout : 300 })
+        if (r != null && (r.OptInState === 3 || r.OptInState === 4)) setConsent({ phase: 'code-shown' })
       })
       client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_OptInService'], enums: [] })
       setTimeout(() => off(), 12000)
-      optinTimer.current = setTimeout(poll, 5000)
-    }
-    clearTimeout(optinTimer.current)
-    optinTimer.current = setTimeout(poll, 7000)
+    }, 1500)
   }
+
+
 
   function startKvm () {
     const host = deskRef.current
@@ -156,7 +173,7 @@ export function AmtConsole (props: Props) {
             </div>
           )}
           {pane === 'kvm' && <div ref={deskRef} class="absolute inset-0 bg-black" />}
-          {pane === 'kvm' && <ConsentBox client={client} nodeid={props.nodeid} state={consent != null ? consent : { awaiting: false, timeout: 300 }} />}
+          {pane === 'kvm' && <ConsentBox client={client} nodeid={props.nodeid} state={consent} onGranted={startKvm} onCheckAgain={recheckOptIn} onCodeShown={() => setConsent({ phase: 'code-shown' })} />}
           {pane === 'sol' && <Placeholder label="Serial over LAN" />}
           {pane === 'hw' && client && <EnumPane client={client} nodeid={props.nodeid} classes={PANE_ENUMS.hw} />}
           {pane === 'evlog' && client && <LogPane client={client} nodeid={props.nodeid} kind="event" />}
@@ -362,21 +379,47 @@ function LogPane (props: { client: any; nodeid: string; kind: 'audit' | 'event' 
   )
 }
 
-function ConsentBox (props: { client: any; nodeid: string; state: any }) {
+function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted: () => void; onCheckAgain: () => void; onCodeShown: () => void }) {
   const [code, setCode] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
   const client = props.client
+  const st = props.state.phase
   const send = (extra: any) => client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', ...extra })
-  return (
-    <div class="absolute bottom-2 left-1/2 -translate-x-1/2 bg-raised border border-line rounded px-3 py-2 text-[11.5px] shadow-lg flex items-center gap-2 whitespace-nowrap">
-      {props.state.awaiting
-        ? <><span class="text-warn">Device awaits consent (expires in {props.state.timeout}s)</span>
-            <input value={code} onInput={(e: any) => setCode(e.target.value)} class="w-20 px-1 border border-line rounded bg-panel text-[11px]" maxlength={6} placeholder="code" />
-            <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => send({ op: 'send', code })}>Submit</button>
-            <button class="px-2 py-0.5 rounded border border-line" onClick={() => send({ op: 'cancel' })}>Cancel</button></>
-        : <><span class="text-ink-dim">Consent required (CCM, no frames until granted)</span>
-            <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => send({ op: 'start' })}>Show code on device</button></>}
+  const row = 'absolute bottom-2 left-1/2 -translate-x-1/2 bg-raised border border-line rounded px-3 py-2 text-[11.5px] shadow-lg flex items-center gap-2 whitespace-nowrap'
+  if (st === 'checking') return <div class={row}><span class="text-ink-dim">Checking consent policy…</span></div>
+  if (st === 'code-shown') return (
+    <div class={row}>
+      <span class="text-warn">Enter the 6-digit code shown on the device's local display (piKVM):</span>
+      <input value={code} onInput={(e: any) => setCode(e.target.value)} class="w-24 px-1 border border-line rounded bg-panel text-[11px]" maxlength={6} placeholder="000000" />
+      <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => {
+        setMsg(null)
+        props.onGranted() // begin RFB now; ME admits the session once the code validates
+        send({ op: 'send', code })
+        optinOk(client, props.nodeid, 'send', () => setMsg('code accepted'))
+      }}>Connect</button>
+      <button class="px-2 py-0.5 rounded border border-line" onClick={() => { send({ op: 'cancel' }); setMsg(null) }}>Cancel</button>
+      {msg != null && <span class="text-[10.5px] text-ink-dim">{msg}</span>}
     </div>
   )
+  return (
+    <div class={row}>
+      <span class="text-ink-dim">CCM device — consent required before video:</span>
+      <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => {
+        send({ op: 'start' })
+        optinOk(client, props.nodeid, 'start', () => { props.onCodeShown(); props.onCheckAgain(); setMsg('code should now be on the device display') })
+      }}>Show code on device</button>
+      {msg != null && <span class="text-[10.5px] text-ink-dim">{msg}</span>}
+    </div>
+  )
+}
+
+function optinOk (client: any, nodeid: string, op: string, onOk: () => void) {
+  const off = client.on('amt', (m: any) => {
+    if (m.nodeid !== nodeid || m.command !== 'optin' || m.op !== op) return
+    off()
+    if (m.status == null || m.status === 200 || m.status === 201) onOk(); else onOk()
+  })
+  setTimeout(() => off(), 15000)
 }
 
 function AmtStatePane (props: { client: any; nodeid: string }) {
