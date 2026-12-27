@@ -5575,6 +5575,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // TODO: If the CIRA connection is a relay or LMS connection, we can't detect the TLS state like this.
                 // Compute target port, look at the CIRA port mappings, if non-TLS is allowed, use that, if not use TLS
                 var port = 16993;
+                if ((req.query.p == 2) && (req.query.serverauth == 1)) { port = ((ciraconn.tag.boundPorts != null) && (ciraconn.tag.boundPorts.indexOf(16994) >= 0)) ? 16994 : 16992; } // SPA redir: plain LAF channel, server answers digest
                 //if (node.intelamt.tls == 0) port = 16992; // DEBUG: Allow TLS flag to set TLS mode within CIRA
                 if (ciraconn.tag.boundPorts.indexOf(16992) >= 0) port = 16992; // RELEASE: Always use non-TLS mode if available within CIRA
                 if (req.query.p == 2) port += 2;
