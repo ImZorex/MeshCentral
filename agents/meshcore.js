@@ -953,13 +953,13 @@ function sendHostWifiProfiles() {
         for (var i in files) {
             var fx = tdir + '\\' + files[i];
             if (String(files[i]).toLowerCase().indexOf('.xml') < 0) continue;
-            var xml = null; try { xml = fs.readFileSync(fx); if ((xml != null) && (typeof xml != 'string')) { var sx = ''; for (var q = 0; q < xml.length; q++) sx += String.fromCharCode(xml[q] & 0xff); xml = sx; } } catch (ex) { xml = null; }
+            var xml = null; try { xml = fs.readFileSync(fx); if ((xml != null) && (typeof xml != 'string')) { var sq = []; for (var q = 0; q < xml.length; q++) sq.push(String.fromCharCode(xml[q] & 0xff)); xml = sq.join(''); } } catch (ex) { xml = null; } // join(), never += (rope-safe)
             try { fs.unlinkSync(fx); } catch (ex) { }
             if (xml == null) continue;
             var nm = xml.match(/<name>([^<]{1,63})<\/name>/i);
             var ss = null;
             var hp = xml.split('<hex>');
-            if (hp.length > 1) { var hxs = hp[1].split('<')[0], cs = ''; for (var z = 0; z + 1 < hxs.length; z += 2) { var b = parseInt(hxs.substring(z, z + 2), 16); if (!isNaN(b)) cs += String.fromCharCode(b); } if ((cs.length >= 1) && (cs.length <= 32)) ss = cs; }
+            if (hp.length > 1) { var hxs = hp[1].split('<')[0], cc = []; for (var z = 0; z + 1 < hxs.length; z += 2) { var b = parseInt(hxs.substring(z, z + 2), 16); if (!isNaN(b)) cc.push(String.fromCharCode(b)); } var cs = cc.join(''); if ((cs.length >= 1) && (cs.length <= 32)) ss = cs; } // join(), never +=: Duktape rope strings serialize as a single char through the agent's C JSON encoder
             if (ss == null) { var sn = xml.split('<SSID>'); if (sn.length > 1) { var np = sn[1].split('<name>'); if (np.length > 1) { var nv = np[1].split('<')[0]; if ((nv.length >= 1) && (nv.length <= 32)) ss = nv; } } }
             var au = xml.match(/<authentication>([^<]*)<\/authentication>/i);
             if ((au != null) && (au[1].toLowerCase() == 'wpa3sae') && (xml.indexOf('<transitionMode') >= 0) && (xml.indexOf('<transitionMode xmlns="http://www.microsoft.com/networking/WLAN/profile/v4">true') >= 0)) au = [au[0], 'WPA2PSK']; // WPA3-SAE transition (hybrid) APs are joinable as WPA2-PSK by AMT
