@@ -4,7 +4,7 @@
 // server-side webrelay.ashx?p=2 CIRA redirection relay.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { FloatingWindow } from './FloatingWindow'
-import { ShieldCheck, OctagonX } from 'lucide-preact'
+import { ShieldCheck, OctagonX, Cpu } from 'lucide-preact'
 
 type Pane = 'status' | 'kvm' | 'sol' | 'hw' | 'evlog' | 'audit' | 'net' | 'presence' | 'users' | 'subs' | 'alarms' | 'wsman'
 
@@ -170,7 +170,7 @@ export function AmtConsole (props: Props) {
   }
 
   return (
-    <FloatingWindow name="Intel AMT" tool={props.nodeid.slice(-8)} onClose={props.onClose} width="72rem" height="82vh"
+    <FloatingWindow name="Intel AMT" icon={Cpu} tool={props.nodeid.slice(-8)} onClose={props.onClose} width="72rem" height="82vh"
       header={<>
         <div class="flex-1" />
         <button onClick={() => op('upgradetoacm')} class="flex items-center gap-1 px-2 py-1 rounded border border-line hover:bg-hover text-[11px]"><ShieldCheck size={12} />Upgrade to ACM</button>

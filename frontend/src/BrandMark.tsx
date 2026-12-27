@@ -14,7 +14,7 @@ export default function BrandMark(props: { size?: number; class?: string }) {
       stroke-linecap="round"
       stroke-linejoin="round"
       class={props.class}
-      aria-label="MeshCentral"
+      aria-label="MeshCentral Next"
     >
       <path d="M12.00 7.80L12.00 6.90" />
       <path d="M15.64 14.10L16.42 14.55" />

@@ -3,7 +3,7 @@
 // failure replies as a bare {error} frame (no action) and no-reply at all means the
 // device has no CIRA connection right now.
 import { useEffect, useState } from 'preact/hooks'
-import { RefreshCw, ShieldCheck, Trash2 } from 'lucide-preact'
+import { RefreshCw, ShieldCheck, Trash2, Cpu  } from 'lucide-preact'
 import { FloatingWindow } from './FloatingWindow'
 import type { McClient } from './mcclient'
 
@@ -64,7 +64,7 @@ export function AmtPanel(props: { client: McClient; nodeid: string; toast: (s: s
   }
 
   return (
-    <FloatingWindow name="Intel AMT" tool={props.nodeid.slice(-8)} onClose={props.onClose} width="40rem" height="75vh"
+    <FloatingWindow name="Intel AMT" icon={Cpu} tool={props.nodeid.slice(-8)} onClose={props.onClose} width="40rem" height="75vh"
       header={<button class="p-1 rounded hover:bg-hover" title="Refresh" onClick={load}><RefreshCw size={14} /></button>}>
         <div class="border-t border-line px-3 py-2 flex items-center gap-2 shrink-0">
           <div class="flex rounded-md border border-line overflow-hidden mr-auto">

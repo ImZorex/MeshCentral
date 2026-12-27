@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+
+declare const __GIT_SHA__: string
 import { PwInput } from './pw'
 import {
   LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
@@ -141,6 +143,9 @@ export function App() {
               <n.icon size={15} /> {n.label}
             </a>
           ))}
+          <div class="hidden md:block mt-auto px-2.5 pb-2 text-[10px] text-ink-dim select-none" title="Running build (git commit)">
+            <span class="font-mono">{__GIT_SHA__}</span>
+          </div>
         </nav>
       )}
 
