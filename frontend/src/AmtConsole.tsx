@@ -362,12 +362,9 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
   const client = props.client
   const refs = [useRef<any>(null), useRef<any>(null), useRef<any>(null), useRef<any>(null), useRef<any>(null), useRef<any>(null)]
   useEffect(() => { if (props.state != null && props.state.phase != null && props.state.phase !== phase) setPhase(props.state.phase) }, [props.state])
-  const autostart = useRef(false)
   useEffect(() => {
-    if (autostart.current || phase !== 'code-shown') return
-    autostart.current = true
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', op: 'start' })
-  }, [phase])
+  }, [])
   const reply = (op: string, ok: () => void, fail: (why: string) => void) => {
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'optin' || m.op !== op) return
@@ -416,6 +413,8 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
         }}>{pending ? 'Verifying…' : 'Connect'}</button>
         <button class={btn2} disabled={pending} onClick={() => { send({ op: 'cancel' }); reply('cancel', () => setMsg('Consent request cancelled'), () => { }) }}>Cancel request</button>
         {msg != null && <div class={bad ? 'text-bad text-[12px]' : 'text-ink-dim text-[12px]'}>{msg}</div>}
+        <DiagLine />
+        <button class={btn2} onClick={() => { props.onRestart(); setMsg('Reconnected — re-enter the code') }}>Reconnect session</button>
       </div>
     </div>
   )
