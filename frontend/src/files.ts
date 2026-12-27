@@ -101,7 +101,7 @@ export function openFileSession(c: McClient, nodeid: string) {
       const h = (bin: Uint8Array) => {
         if (done || bin.length <= 4) return
         parts.push(bin.subarray(4)); got += bin.length - 4
-        onProgress(got, total)
+        if (onProgress) onProgress(got, total)
         if ((bin[3] & 1) !== 0) { done = true; res0 && res0() }
         else sendText({ action: 'download', sub: 'ack', id: path })
       }
