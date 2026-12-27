@@ -9189,12 +9189,27 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 });
                 break;
             }
+            case 'optin': {
+                // CCM user-consent flow (commander parity): start | cancel | send <code>
+                try {
+                    if (cmd.op === 'start') { amt.IPS_OptInService_StartOptIn(function (o, n, r, st) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'optin', op: 'start', status: st })) }) }
+                    else if (cmd.op === 'cancel') { amt.IPS_OptInService_CancelOptIn(function (o, n, r, st) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'optin', op: 'cancel', status: st })) }) }
+                    else if (cmd.op === 'send') { amt.IPS_OptInService_SendOptInCode(parseInt(cmd.code), function (o, n, r, st) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'optin', op: 'send', status: st })) }) }
+                } catch (exO) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'optin', error: String(exO) })) }
+                break;
+            }
+            case 'redirTerminate': {
+                // End ALL redirection sessions on the ME so wsman resumes immediately after a KVM pane close
+                try { amt.AMT_RedirectionService_TerminateSession(0xFFFFFFFF, function (o, n, r, st) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'redirTerminate', status: st })) }) }
+                catch (exT) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'redirTerminate', error: String(exT) })) }
+                break;
+            }
             case 'wsmanBatch': {
                 // System Status & phase-2 panes: one round-trip for many classes (sequential, CIRA-safe).
                 var batchAllowed = ['AMT_GeneralSettings', 'AMT_SetupAndConfigurationService', 'AMT_RedirectionService', 'IPS_KVMRedirectionSettingData', 'IPS_OptInService', 'CIM_ServiceAvailableToElement', 'CIM_ComputerSystem', 'CIM_ElementSettingData', 'CIM_ServiceTime', 'IPS_ScreenConfigurationService', 'CIM_KVMRedirectionSAP', 'AMT_EnvironmentDetectionSettingData']
                 var batchEnums = ['AMT_SystemPowerScheme', 'AMT_SystemPowerScheme:root/cimv2', 'CIM_ServiceAvailableToElement', 'CIM_ElementSettingData', 'CIM_KVMRedirectionSAP']
                 var batchList = Array.isArray(cmd.classes) ? cmd.classes.filter(function (c) { return batchAllowed.indexOf(c) >= 0 }) : []
-                var batchEnumList = Array.isArray(cmd.enums) ? cmd.enums.filter(function (c) { return batchEnums.indexOf(c) >= 0 }) : []
+                var batchEnumList = cmd.all === 1 ? require('./amt/amtstateclasses.js') : (Array.isArray(cmd.enums) ? cmd.enums.filter(function (c) { return batchEnums.indexOf(c) >= 0 }) : [])
                 if (batchList.length === 0 && batchEnumList.length === 0) {
                     ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', error: 'no valid classes requested' })); break;
                 }
@@ -9212,7 +9227,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 var batchNext = function () {
                     if (batchList.length === 0) {
                         var fin = function () {
-                            if (batchEnumList.length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', value: batchOut })); return }
+                            if (batchEnumList.length === 0) { if (cmd.all !== 1) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', value: batchOut })); return } ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', done: 1 })); return }
                             var ename = batchEnumList.shift();
                             try {
                                 var erun = function (stack, retried) { try { stack.Enum(ename, function (o2, n2, res2, st2) { if (st2 == 408 && tls == 1 && !retried) { erun(getStack(), true); return } batchOut[ename] = { status: st2, responses: res2 }; try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: ename, value: batchOut[ename], sysid: batchSysId, server: batchVer })) } catch (ex7) { } fin() }); } catch (ex9) { batchOut[ename] = { status: 400 }; fin() } }; erun(amt, false);

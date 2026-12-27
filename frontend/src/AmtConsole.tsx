@@ -33,16 +33,20 @@ export function AmtConsole (props: Props) {
   const [pane, setPane] = useState<Pane>('status')
   const [rows, setRows] = useState<[string, string][] | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [consent, setConsent] = useState<any>(null)
   const deskRef = useRef<HTMLDivElement | null>(null)
   const redirRef = useRef<any>(null)
   const seq = useRef(0)
+  const optinTimer = useRef<any>(null)
+  const paneRef = useRef<Pane>('status')
+  paneRef.current = pane
   const client = props.client
 
   useEffect(() => {
     stopStream()
     if (pane === 'status') loadStatus()
-    if (pane === 'kvm') setTimeout(startKvm, 60)
-    return () => stopStream()
+    if (pane === 'kvm') { setTimeout(startKvm, 60); watchOptIn() } else { clearTimeout(optinTimer.current); setConsent(null) }
+    return () => { stopStream(); clearTimeout(optinTimer.current) }
   }, [pane, props.nodeid])
 
   function loadStatus () {
@@ -62,6 +66,23 @@ export function AmtConsole (props: Props) {
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_CLASSES, enums: STATUS_ENUMS })
   }
 
+  function watchOptIn () {
+    const poll = () => {
+      const off = client.on('amt', (m: any) => {
+        if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch' || m.entry !== 'IPS_OptInService') return
+        off()
+        if (paneRef.current !== 'kvm') return
+        const r = m.value != null ? m.value.response : null
+        if (r != null) setConsent({ awaiting: (r.OptInState === 3 || r.OptInState === 4), timeout: r.OptInTimeout != null ? r.OptInTimeout : 300 })
+      })
+      client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_OptInService'], enums: [] })
+      setTimeout(() => off(), 12000)
+      optinTimer.current = setTimeout(poll, 5000)
+    }
+    clearTimeout(optinTimer.current)
+    optinTimer.current = setTimeout(poll, 7000)
+  }
+
   function startKvm () {
     const host = deskRef.current
     if (host == null) return
@@ -78,8 +99,11 @@ export function AmtConsole (props: Props) {
   }
 
   function stopStream () {
+    const was = redirRef.current != null
     try { if (redirRef.current != null) redirRef.current.Stop() } catch (e) { }
     redirRef.current = null
+    // legacy TerminateSession-on-close parity: releases the ME so wsman resumes instantly
+    if (was) { try { client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'redirTerminate' }) } catch (e) { } }
   }
 
   function op (name: string) {
@@ -124,6 +148,7 @@ export function AmtConsole (props: Props) {
             </div>
           )}
           {pane === 'kvm' && <div ref={deskRef} class="absolute inset-0 bg-black" />}
+          {pane === 'kvm' && consent != null && <ConsentBox client={client} nodeid={props.nodeid} state={consent} />}
           {pane === 'sol' && <Placeholder label="Serial over LAN" />}
           {pane === 'hw' && <Placeholder label="Hardware Information" />}
           {pane === 'evlog' && <Placeholder label="Event Log" />}
@@ -133,7 +158,7 @@ export function AmtConsole (props: Props) {
           {pane === 'users' && <Placeholder label="User Accounts" />}
           {pane === 'subs' && <Placeholder label="Subscriptions" />}
           {pane === 'alarms' && <Placeholder label="Wake Alarms" />}
-          {pane === 'wsman' && <Placeholder label="WSMAN Browser" />}
+          {pane === 'wsman' && client && <AmtStatePane client={client} nodeid={props.nodeid} />}
         </div>
       </div>
     </FloatingWindow>
@@ -235,6 +260,76 @@ function guidStr (x: any): string | null {
   if (h == null || h.length !== 32) return x
   const f = (s: string) => s.match(/../g)!.reverse().join('')
   return (f(h.slice(0, 8)) + '-' + f(h.slice(8, 12)) + '-' + f(h.slice(12, 16)) + '-' + h.slice(16, 20) + '-' + h.slice(20, 32)).toLowerCase()
+}
+
+
+function ConsentBox (props: { client: any; nodeid: string; state: any }) {
+  const [code, setCode] = useState('')
+  const client = props.client
+  const send = (extra: any) => client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', ...extra })
+  return (
+    <div class="absolute bottom-2 left-1/2 -translate-x-1/2 bg-raised border border-line rounded px-3 py-2 text-[11.5px] shadow-lg flex items-center gap-2 whitespace-nowrap">
+      {props.state.awaiting
+        ? <><span class="text-warn">Device awaits consent (expires in {props.state.timeout}s)</span>
+            <input value={code} onInput={(e: any) => setCode(e.target.value)} class="w-20 px-1 border border-line rounded bg-panel text-[11px]" maxlength={6} placeholder="code" />
+            <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => send({ op: 'send', code })}>Submit</button>
+            <button class="px-2 py-0.5 rounded border border-line" onClick={() => send({ op: 'cancel' })}>Cancel</button></>
+        : <><span class="text-ink-dim">Consent required (CCM, no frames until granted)</span>
+            <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => send({ op: 'start' })}>Show code on device</button></>}
+    </div>
+  )
+}
+
+function AmtStatePane (props: { client: any; nodeid: string }) {
+  const [acc, setAcc] = useState<Record<string, any>>({})
+  const [logs, setLogs] = useState<any>({})
+  const [running, setRunning] = useState(false)
+  const client = props.client
+  const accRef = useRef<Record<string, any>>({})
+  const logsRef = useRef<any>({})
+  const offRef = useRef<any>(null)
+  useEffect(() => () => { if (offRef.current != null) offRef.current() }, [])
+  function start () {
+    accRef.current = {}; logsRef.current = {}
+    setAcc({}); setLogs({}); setRunning(true)
+    if (offRef.current != null) offRef.current()
+    offRef.current = client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid) return
+      if (m.command === 'wsmanBatch' && (m.entry != null || m.done === 1)) {
+        if (m.entry != null) accRef.current[m.entry] = m.value
+        setAcc({ ...accRef.current })
+        if (m.done === 1) { setRunning(false); if (offRef.current != null) { offRef.current(); offRef.current = null } }
+      } else if (m.command === 'amtlogs') {
+        logsRef.current[m.kind] = Array.isArray(m.value) ? m.value : []
+        setLogs({ ...logsRef.current })
+      }
+    })
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', all: 1, enums: [], classes: [] })
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'amtlogs', kind: 'audit' })
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'amtlogs', kind: 'event' })
+  }
+  function download () {
+    const now = new Date()
+    const pad = (x: number) => ('0' + x).slice(-2)
+    const state = { webappversion: 'mc-fork-1.3.2', localtime: now.toString(), utctime: now.toUTCString(), isotime: now.toISOString(), auditlog: logsRef.current.audit ?? null, eventlog: logsRef.current.event ?? null, wsmanenums: accRef.current }
+    const blob = new Blob([JSON.stringify(state, null, '  ')], { type: 'application/json' })
+    const gs = accRef.current.AMT_GeneralSettings != null ? accRef.current.AMT_GeneralSettings.response : null
+    const host = gs != null ? gs.HostName : null
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'amtstate' + (host != null && host !== '' ? '-' + host : '') + '-' + now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + '-' + pad(now.getHours()) + '-' + pad(now.getMinutes()) + '.json'
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  }
+  const total = 254
+  const n = Object.keys(acc).length
+  return (
+    <div class="h-full overflow-auto p-3">
+      <div class="text-[12px] mb-3">Legacy parity: exports the same <span class="font-mono">amtstate-*.json</span> as the legacy Intel AMT console Save State, every wsman class via Enum, audit + event logs, capture clocks.</div>
+      <button onClick={start} disabled={running} class="px-3 py-1.5 rounded border border-line hover:bg-hover text-[12px]">{running ? 'Fetching entire state...' : 'Fetch AMT state'}</button>
+      {n > 0 && <span class="ml-3 text-[11.5px] text-ink-dim">{Math.min(n, total)}/{total} classes + {Object.keys(logs).length}/2 logs</span>}
+      {!running && n > 0 && <button onClick={download} class="ml-3 px-3 py-1.5 rounded bg-accent text-panel text-[12px]">Download JSON</button>}
+    </div>
+  )
 }
 
 function Placeholder (props: { label: string }) {
