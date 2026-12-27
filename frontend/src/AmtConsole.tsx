@@ -108,7 +108,7 @@ export function AmtConsole (props: Props) {
 
 
 
-  function restartKvm () { stopStream(); setTimeout(startKvm, 400) }
+  function restartKvm () { stopStream(true); setTimeout(startKvm, 400) }
   function cancelKvm () { stopStream(); setTimeout(startKvm, 800) }
 
   function startKvm () {
@@ -126,12 +126,13 @@ export function AmtConsole (props: Props) {
     } catch (e) { setErr('KVM: ' + (e as any).message) }
   }
 
-  function stopStream () {
+  function stopStream (noTerminate?: boolean) {
     const was = redirRef.current != null
     try { if (redirRef.current != null) redirRef.current.Stop() } catch (e) { }
     redirRef.current = null
-    // legacy TerminateSession-on-close parity: releases the ME so wsman resumes instantly
-    if (was) { try { client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'redirTerminate' }) } catch (e) { } }
+    // TerminateSession releases the ME on pane close — but NEVER after a code accept:
+    // that would kill the session the ME just admitted (this ate the whole stream)
+    if (was && !noTerminate) { try { client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'redirTerminate' }) } catch (e) { } }
   }
 
   function op (name: string) {
@@ -434,6 +435,7 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
   const inner = 'max-w-sm w-[22rem] p-6 rounded-card border border-line bg-surface grid gap-3 text-[13px]'
   const btn = 'h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
   const btn2 = 'h-[var(--input-h)] px-3 rounded-md border border-line hover:bg-hover transition-colors disabled:opacity-50'
+  if (phase === 'connected') return null
   if (phase === 'checking') return <div class={card}><div class={inner}><div class="text-ink-dim">Checking consent policy…</div></div></div>
   if (phase === 'code-shown') return (
     <div class={card}>
@@ -447,7 +449,7 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
           if (pending) return
           setPending(true); setMsg(null); setBad(false)
           send({ op: 'send', code })
-          reply('send', () => { setMsg('Code accepted — opening session'); props.onRestart() }, (why) => { setBad(true); setMsg(why) })
+          reply('send', () => { setPhase('connected'); props.onRestart(); setTimeout(() => setPhase((p: string) => (p === 'connected' ? 'code-shown' : p)), 20000) }, (why) => { setBad(true); setMsg(why) })
         }}>{pending ? 'Verifying…' : 'Connect'}</button>
         <button class={btn2} disabled={pending} onClick={() => {
           send({ op: 'cancel' })
