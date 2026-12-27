@@ -5575,7 +5575,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // TODO: If the CIRA connection is a relay or LMS connection, we can't detect the TLS state like this.
                 // Compute target port, look at the CIRA port mappings, if non-TLS is allowed, use that, if not use TLS
                 var port = 16993;
-                if ((req.query.p == 2) && (req.query.serverauth == 1)) { port = ((ciraconn.tag.boundPorts != null) && (ciraconn.tag.boundPorts.indexOf(16994) >= 0)) ? 16994 : 16992; } // SPA redir: plain LAF channel, server answers digest
+                if ((req.query.p == 2) && (req.query.serverauth == 1)) { port = ((ciraconn.tag.boundPorts != null) && (ciraconn.tag.boundPorts.indexOf(16994) >= 0)) ? 16994 : 16995; } // SPA redir: plain LAF channel, server answers digest
                 //if (node.intelamt.tls == 0) port = 16992; // DEBUG: Allow TLS flag to set TLS mode within CIRA
                 if (ciraconn.tag.boundPorts.indexOf(16992) >= 0) port = 16992; // RELEASE: Always use non-TLS mode if available within CIRA
                 if (req.query.p == 2) port += 2;
@@ -5719,6 +5719,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 ws.on('message', function (data) {
                     //parent.debug('webrelaydata', 'Relay WS data to CIRA', data.length);
                     if (typeof data == 'string') { data = Buffer.from(data, 'binary'); }
+
+                    // On serverauth redir sessions the server owns digest auth; drop the browser's own
+                    // AuthenticateSessionStart (0x13) so the ME never sees its '*' placeholder credentials.
+                    if ((req.query.p == 2) && (req.query.serverauth == 1) && (data.length > 0) && (data[0] == 0x13) && (ws.amtdigested != null)) { return; }
 
                     // WS ---> AMT/TLS
                     if (ws.interceptor) { data = ws.interceptor.processBrowserData(data); } // Run data thru interceptor
