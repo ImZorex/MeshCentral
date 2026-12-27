@@ -422,7 +422,7 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
       <span class="text-ink-dim">CCM device — consent required before video:</span>
       <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => {
         send({ op: 'start' })
-        optinOk(client, props.nodeid, 'start', () => { props.onCodeShown(); props.onCheckAgain(); setMsg('code should now be on the device display') })
+        optinOk(client, props.nodeid, 'start', () => { setPhase('code-shown'); props.onCheckAgain(); setMsg('code should now be on the device display') })
       }}>Show code on device</button>
       {msg != null && <span class="text-[10.5px] text-ink-dim">{msg}</span>}
     </div>
