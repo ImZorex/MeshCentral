@@ -397,8 +397,9 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
     })
     const t1 = setTimeout(() => { client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_KVMRedirectionSettingData', 'IPS_OptInService'], enums: [] }) }, 100)
     const t2 = setTimeout(() => setPhase((p: string) => (p === 'checking' ? 'ready' : p)), 9000)
+    const t0 = setTimeout(() => props.onGranted(), 4000) // belt: even if the policy probe 408s, the pending session is what SHOWS the code on CSME15
     const t3 = setTimeout(() => setPhase((p: string) => (p === 'checking' ? 'ready' : p)), 20000)
-    return () => { off(); clearTimeout(t1); clearTimeout(t2); clearTimeout(t3) }
+    return () => { off(); clearTimeout(t0); clearTimeout(t1); clearTimeout(t2); clearTimeout(t3) }
   }, [])
   // one-shot listener for our own optin reply, verdict honest
   const reply = (op: string, ok: () => void, fail: (why: string) => void) => {
