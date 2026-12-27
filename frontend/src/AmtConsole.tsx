@@ -91,7 +91,7 @@ export function AmtConsole (props: Props) {
     try {
       redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
       ;(window as any).__amtredir = redirRef.current
-      try { redirRef.current.Start(props.nodeid, 16994, '*', null, 0) } catch (e) { const w = window as any; w.__kvmerrs = w.__kvmerrs || []; if (w.__kvmerrs.length < 6) w.__kvmerrs.push('Start(): ' + String(e && (e.stack ? String(e.stack).slice(0, 120) : e.message || e))) }
+      try { redirRef.current.Start(props.nodeid, 16994, '*', null, 0) } catch (e: any) { const w = window as any; w.__kvmerrs = w.__kvmerrs || []; if (w.__kvmerrs.length < 6) w.__kvmerrs.push('Start(): ' + String(e && (e.stack ? String(e.stack).slice(0, 120) : e.message || e))) }
     } catch (e) { setErr('KVM: ' + (e as any).message) }
   }
 
