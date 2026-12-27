@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { PwInput } from '../pw'
 import { UserCircle, KeyRound, ShieldCheck, QrCode, Trash2, Save } from 'lucide-preact'
 import type { Portal } from './Devices'
+import { Card, inp, btn, btnGhost } from '../ui'
 
 // Self-service account page: display name, email, password, two-factor enrollment.
 // All verbs here act on the CURRENT session user (server enforces ownership).
@@ -72,71 +73,68 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
   }
 
   return (
-    <div class="grid gap-[var(--gap)] max-w-3xl">
-      <div class="rounded-card border border-line bg-surface overflow-hidden">
-        <div class="px-4 py-2.5 border-b border-line font-medium text-[13px] flex items-center gap-2"><UserCircle size={14} class="text-accent-hi" /> Account</div>
-        <div class="px-4 py-3 grid gap-3">
+    <div class="grid gap-[var(--gap)] max-w-5xl">
+      <Card title="Account" icon={<UserCircle size={14} class="text-accent-hi" />}>
+        <div class="grid gap-3">
         <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
           <label class="grid gap-1 text-[12px] text-ink-dim"><span>Username <span class="invisible">*</span></span>
-            <input class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink-dim opacity-70" value={username} disabled title="Username cannot be changed" />
+            <input class={inp + ' text-ink-dim opacity-70'} value={username} disabled title="Username cannot be changed" />
           </label>
           <label class="grid gap-1 text-[12px] text-ink-dim"><span>Display name <span class="text-bad">*</span></span>
-            <input class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+            <input class={inp} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
           </label>
           <label class="grid gap-1 text-[12px] text-ink-dim"><span>Email <span class="text-bad">*</span></span>
-            <input class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} placeholder="you@example.com" />
+            <input class={inp} value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} placeholder="you@example.com" />
           </label>
         </div>
         <div class="flex justify-end">
           <button disabled={!loaded || !name.trim() || !email.includes('@')} onClick={saveProfile}
-            class="h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[13px] font-medium flex items-center gap-1.5"><Save size={14} /> Save profile</button>
+            class={btn + " text-[13px] font-medium"}><Save size={14} /> Save profile</button>
         </div>
         </div>
-      </div>
+      </Card>
 
-      <div class="rounded-card border border-line bg-surface overflow-hidden">
-        <div class="px-4 py-2.5 border-b border-line font-medium text-[13px] flex items-center gap-2"><KeyRound size={14} class="text-accent-hi" /> Password</div>
-        <div class="px-4 py-3 grid gap-3">
+      <Card title="Password" icon={<KeyRound size={14} class="text-accent-hi" />}>
+        <div class="grid gap-3">
         <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
           <label class="grid gap-1 text-[12px] text-ink-dim col-start-1"><span>Current password <span class="text-bad">*</span></span>
-            <PwInput autocomplete="current-password" value={oldpw} setValue={setOldpw} />
+            <PwInput cls={inp} autocomplete="current-password" value={oldpw} setValue={setOldpw} />
           </label>
           <label class="grid gap-1 text-[12px] text-ink-dim col-start-1"><span>New password <span class="text-bad">*</span></span>
-            <PwInput autocomplete="new-password" value={newpw} setValue={setNewpw} />
+            <PwInput cls={inp} autocomplete="new-password" value={newpw} setValue={setNewpw} />
           </label>
           <label class="grid gap-1 text-[12px] text-ink-dim col-start-2"><span>Confirm new password <span class="text-bad">*</span></span>
-            <PwInput autocomplete="new-password" value={newpw2} setValue={setNewpw2} />
+            <PwInput cls={inp} autocomplete="new-password" value={newpw2} setValue={setNewpw2} />
           </label>
         </div>
         <div class="flex items-center justify-end gap-3 text-[12px]">
           {newpw2 !== newpw && <span class="text-bad">Passwords do not match</span>}
           <button disabled={!oldpw || newpw.length < 6 || newpw !== newpw2} onClick={changePassword}
-            class="h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[13px] font-medium">Change password</button>
+            class={btn + " text-[13px] font-medium"}>Change password</button>
         </div>
         </div>
-      </div>
+      </Card>
 
-      <div class="rounded-card border border-line bg-surface overflow-hidden">
-        <div class="px-4 py-2.5 border-b border-line font-medium text-[13px] flex items-center gap-2"><ShieldCheck size={14} class="text-accent-hi" /> Two-factor authentication (TOTP)</div>
-        <div class="px-4 py-3 grid gap-3">
+      <Card title="Two-factor authentication (TOTP)" icon={<ShieldCheck size={14} class="text-accent-hi" />}>
+        <div class="grid gap-3">
         {otp.state === 'off' && (<>
           <p class="text-[13px] text-ink-dim">Enroll an authenticator app (Microsoft Authenticator, Google Authenticator, Aegis…).</p>
-          <div class="flex justify-end"><button onClick={start2fa} class="h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi text-white text-[13px] font-medium flex items-center gap-1.5"><QrCode size={14} /> Set up 2FA</button></div>
+          <div class="flex justify-end"><button onClick={start2fa} class={btn + " text-[13px] font-medium"}><QrCode size={14} /> Set up 2FA</button></div>
         </>)}
         {otp.state === 'setup' && (<>
           <div class="grid gap-1 text-[12px]">
             <span class="text-ink-dim">Scan this URL with your authenticator app, or enter the secret manually:</span>
-            <input readonly value={otp.url ?? ''} class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line font-mono text-[12px] w-full" onFocus={(e) => (e.target as HTMLInputElement).select()} />
+            <input readonly value={otp.url ?? ''} class={inp + ' font-mono text-[12px] w-full'} onFocus={(e) => (e.target as HTMLInputElement).select()} />
             <span class="text-ink-dim">Secret (Base32)</span>
-            <input readonly value={otp.secret ?? ''} class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line font-mono text-[12px]" onFocus={(e) => (e.target as HTMLInputElement).select()} />
+            <input readonly value={otp.secret ?? ''} class={inp + ' font-mono text-[12px]'} onFocus={(e) => (e.target as HTMLInputElement).select()} />
             <label class="grid gap-1 mt-1">Enter the 6-digit code to confirm
               <input value={otp.code ?? ''} onInput={(e) => setOtp(o => ({ ...o, code: (e.target as HTMLInputElement).value }))} placeholder="123456"
-                class="h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] w-32 font-mono" />
+                class={inp + ' w-32 font-mono'} />
             </label>
           </div>
           <div class="flex justify-end gap-2">
-            <button onClick={() => setOtp({ state: 'off' })} class="h-[var(--input-h)] px-3 rounded-md border border-line text-[13px] hover:bg-hover">Cancel</button>
-            <button disabled={!otp.code || otp.code.length < 6} onClick={confirm2fa} class="h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[13px] font-medium">Activate 2FA</button>
+            <button onClick={() => setOtp({ state: 'off' })} class={btnGhost}>Cancel</button>
+            <button disabled={!otp.code || otp.code.length < 6} onClick={confirm2fa} class={btn + " text-[13px] font-medium"}>Activate 2FA</button>
           </div>
         </>)}
         {otp.state === 'on' && (
@@ -146,7 +144,7 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
           </div>
         )}
         </div>
-      </div>
+      </Card>
     </div>
   )
 }

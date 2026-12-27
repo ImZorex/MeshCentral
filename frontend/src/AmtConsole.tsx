@@ -35,7 +35,8 @@ const PANE_ENUMS: Record<string, string[]> = {
   net: ['AMT_EthernetPortSettings', 'AMT_RemoteAccessService', 'AMT_TLSSettingData', 'AMT_PublicKeyCertificate', 'CIM_IEEE8021xSettings', 'IPS_IPv6PortSettings'],
 }
 
-interface Props { client: any; nodeid: string; conn?: number; amtflags?: number; toast?: (m: string) => void; onClose: () => void }
+interface Props { client: any; nodeid: string; conn?: number; amtflags?: number; toast?: (m: string) => void; onClose: () => void 
+  devname?: string}
 
 export function AmtConsole (props: Props) {
   const [pane, setPane] = useState<Pane>('status')
@@ -170,7 +171,7 @@ export function AmtConsole (props: Props) {
   }
 
   return (
-    <FloatingWindow name="Intel AMT" icon={Cpu} tool={props.nodeid.slice(-8)} onClose={props.onClose} width="72rem" height="82vh"
+    <FloatingWindow name="Intel AMT" icon={Cpu} tool={props.devname ?? props.nodeid.slice(-8)} onClose={props.onClose} width="72rem" height="82vh"
       header={<>
         <div class="flex-1" />
         <button onClick={() => op('upgradetoacm')} class="flex items-center gap-1 px-2 py-1 rounded border border-line hover:bg-hover text-[11px]"><ShieldCheck size={12} />Upgrade to ACM</button>

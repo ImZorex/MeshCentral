@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { UserCog, UserPlus, Trash2, ShieldCheck, KeyRound, UserX, Eye, MousePointerClick, MessageSquare, Pencil, ChevronDown } from 'lucide-preact'
 import type { Portal } from './Devices'
+import { Card, inp } from '../ui'
 import { useSort, SortHeader } from '../sort'
 import { PwInput } from '../pw'
 import { ROLES, ROLE_ORDER, deriveRole, type RoleId } from '../roles'
@@ -24,7 +25,7 @@ function rightsOf(u: McUser, groups: any[]): number {
 
 const ROLE_ICON: Record<string, any> = { admin: ShieldCheck, operator: MousePointerClick, viewer: Eye, custom: UserCog }
 
-const INP = 'h-[var(--input-h)] px-2 rounded-md bg-raised border border-line text-[13px] text-ink w-full'
+const INP = inp
 function Fld(props: { label: string; req?: boolean; err?: string | false | null; children: any }) {
   return (
     <label class="grid gap-1 text-[12px] text-ink-dim content-start">
@@ -171,9 +172,8 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
       </div>
 
       {add.open && (
-        <div class="rounded-card border border-line bg-surface overflow-hidden max-w-2xl">
-          <div class="px-4 py-2.5 border-b border-line font-medium text-[13px]">New user <span class="text-[11px] text-ink-dim font-normal">(* required)</span></div>
-          <div class="px-4 py-3 grid gap-3">
+        <Card title="New user" icon={<UserPlus size={14} class="text-accent-hi" />}>
+          <div class="grid gap-3">
           <div class="grid grid-cols-2 gap-x-4 gap-y-3">
             <Fld label="Username" req err={addAttempt && !add.u.trim() ? 'Required' : null}>
               <input class={fld} value={add.u} onInput={(e) => setAdd({ ...add, u: (e.target as HTMLInputElement).value })} />
@@ -202,10 +202,11 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
           {addAttempt && !addValid && <div class="text-[12px] text-bad">Username, display name, a valid email and matching passwords are all required.</div>}
           <div class="flex justify-end gap-2">
             <button onClick={() => { setAdd({ ...add, open: false }); setAddAttempt(false) }} class="h-[var(--input-h)] px-3 rounded-md border border-line text-[13px] hover:bg-hover">Cancel</button>
-            <button onClick={create} class="h-[var(--input-h)] px-4 rounded-md bg-accent hover:bg-accent-hi text-white text-[13px] font-medium">Create</button>
+            <button onClick={create} class="h-8 px-4 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[13px] font-medium">Create</button>
           </div>
           </div>
-        </div>
+
+        </Card>
       )}
 
       <div class="rounded-card border border-line bg-surface overflow-hidden">
