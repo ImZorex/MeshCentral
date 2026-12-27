@@ -5689,7 +5689,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                         var ddigest = md5hex(md5hex(damtuser + ':' + drealm + ':' + damtpass) + ':' + dnonce + ':' + dextra + md5hex('POST:' + dauthuri));
                                         var dtotallen = damtuser.length + drealm.length + dnonce.length + dauthuri.length + dcnonce.length + dsnc.length + ddigest.length + 7 + ((dtype == 4) ? (dqop.length + 1) : 0);
                                         var dauthframe = String.fromCharCode(0x13, 0x00, 0x00, 0x00, dtype) + parent.common.IntToStrX(dtotallen) + String.fromCharCode(damtuser.length) + damtuser + String.fromCharCode(drealm.length) + drealm + String.fromCharCode(dnonce.length) + dnonce + String.fromCharCode(dauthuri.length) + dauthuri + String.fromCharCode(dcnonce.length) + dcnonce + String.fromCharCode(dsnc.length) + dsnc + String.fromCharCode(ddigest.length) + ddigest + ((dtype == 4) ? (String.fromCharCode(dqop.length) + dqop) : '');
-                                        try { ws.forwardclient.Send(Buffer.from(dauthframe, 'binary')); } catch (ex) { }
+                                        try { var wf = (typeof ws.forwardclient.write == 'function') ? ws.forwardclient.write : ws.forwardclient.Send; wf.call(ws.forwardclient, Buffer.from(dauthframe, 'binary')); } catch (ex) { parent.debug('webrelay', 'Digest frame write failed: ' + ex); }
                                         parent.debug('webrelay', 'Injected AMT redir digest authentication (serverauth).');
                                     }
                                 } else {
