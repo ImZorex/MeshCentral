@@ -41,11 +41,13 @@ export function AmtConsole (props: Props) {
   const [pane, setPane] = useState<Pane>('status')
   const [rows, setRows] = useState<[string, string][] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [consent, setConsent] = useState<any>(null)
+  const [kvmPhase, setKvmPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
+  const kvmPhaseRef = useRef<'idle' | 'connecting' | 'live'>('idle')
+  const [kvmStatus, setKvmStatus] = useState<{ msg: string; bad: boolean } | null>(null)
   const deskRef = useRef<HTMLDivElement | null>(null)
   const redirRef = useRef<any>(null)
+  const deskModRef = useRef<any>(null)
   const seq = useRef(0)
-  const optinTimer = useRef<any>(null)
   const paneRef = useRef<Pane>('status')
   paneRef.current = pane
   const client = props.client
@@ -53,8 +55,8 @@ export function AmtConsole (props: Props) {
   useEffect(() => {
     stopStream()
     if (pane === 'status') loadStatus()
-    if (pane === 'kvm') { startKvm(); setConsent(null); optinTimer.current = setTimeout(() => { if (paneRef.current === 'kvm') setConsent({ phase: 'code-shown' }) }, 9000) } else { clearTimeout(optinTimer.current); setConsent(null) }
-    return () => { stopStream(); clearTimeout(optinTimer.current) }
+    if (pane !== 'kvm') { const h = deskRef.current; if (h != null) h.innerHTML = '' }
+    return () => { stopStream() }
   }, [pane, props.nodeid])
 
   function loadStatus () {
@@ -76,33 +78,69 @@ export function AmtConsole (props: Props) {
 
 
 
-  function restartKvm () { stopStream(); setTimeout(startKvm, 600) }
-  function cancelKvm () { stopStream() }
+  function setPhase (ph: 'idle' | 'connecting' | 'live') { kvmPhaseRef.current = ph; setKvmPhase(ph) }
 
   function startKvm () {
-    const w0 = window as any; w0.__kvmcalls = (w0.__kvmcalls || 0) + 1
+    // 'Connect Remote KVM' — the ONLY entry point to a redirection session.
+    // Guarded on phase so a double click cannot open a second session (the ME
+    // admits exactly one redirection channel; the stray one would wedge the stream).
     const host = deskRef.current
-    if (host == null) { w0.__kvmbail = (w0.__kvmbail || 0) + 1; return }
+    if (host == null || kvmPhaseRef.current !== 'idle') return
     const w = window as any
     if (w.Q == null) w.Q = function (x: string) { return document.getElementById(x) }
-    if (w.CreateAmtRedirect == null || w.CreateAmtRemoteDesktop == null) { setErr('Redirection modules not loaded'); return }
+    if (w.CreateAmtRedirect == null || w.CreateAmtRemoteDesktop == null) { setKvmStatus({ msg: 'Redirection modules not loaded', bad: true }); return }
+    setPhase('connecting')
+    setKvmStatus({ msg: 'Connecting to remote desktop…', bad: false })
+    // Wake the consent engine on CCM devices (code appears on the LOCAL display;
+    // no console-side prompt anymore per Lawrence). Rejections surface in the bar.
+    const offOp = client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid || m.command !== 'optin' || m.op !== 'start') return
+      offOp()
+      const good = (m.status === 200 || m.status === 201 || m.status == null) && (m.rv == null || m.rv === 0)
+      if (!good && kvmPhaseRef.current === 'connecting') setKvmStatus({ msg: 'Rejected by device (status ' + m.status + (m.rv != null ? ', code ' + m.rv : '') + ')', bad: true })
+    })
+    setTimeout(() => offOp(), 20000)
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', op: 'start' })
     const id = 'amt-desk-' + (++seq.current)
-    host.innerHTML = '<div style="width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000"><canvas id="' + id + '" style="max-width:100%;max-height:100%"></canvas></div>'
-    stopStream()
+    host.innerHTML = '<div style="width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000"><canvas id="' + id + '" style="max-width:100%;max-height:100%" tabindex="-1"></canvas></div>'
     try {
-      redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
-      w0.__kvmsockwatch = (w0.__kvmsockwatch || 0) + 1
-      w0.__kvmurl = (redirRef.current as any).url || ''
-      { }
+      const desk = w.CreateAmtRemoteDesktop(id, host)
+      desk.xxStateChange = function (st: number) {
+        if (st === 3 && kvmPhaseRef.current !== 'live') {
+          setPhase('live')
+          // The desktop module never grabs input itself — the legacy viewer pages
+          // called GrabMouseInput/GrabKeyInput after connect. Without these the
+          // stream shows but NO keystroke or mouse event ever reaches the target.
+          try { desk.GrabMouseInput(); desk.GrabKeyInput() } catch (e) { }
+          setKvmStatus({ msg: 'Connected — keyboard and mouse active', bad: false })
+          setTimeout(() => setKvmStatus(st2 => (st2 != null && st2.msg === 'Connected — keyboard and mouse active' ? null : st2)), 4000)
+        }
+        if (st === 0 && kvmPhaseRef.current === 'connecting') setPhase('idle')
+      }
+      deskModRef.current = desk
+      redirRef.current = w.CreateAmtRedirect(desk, '')
       ;(window as any).__amtredir = redirRef.current
-      try { redirRef.current.Start(props.nodeid, 16994, '*', null, 0); w0.__kvmstarted = (w0.__kvmstarted || 0) + 1; const s0: any = redirRef.current.socket; if (s0 != null) { const pv = s0.onclose; s0.onclose = function (ev: any) { w0.__kvmclose = 'code:' + ev.code + (ev.reason ? ' reason:' + String(ev.reason).slice(0, 50) : ''); if (typeof pv === 'function') { try { pv.apply(this, arguments) } catch (e) { } } }; s0.onerror = function () { w0.__kvmclose = w0.__kvmclose || 'ws-error' } } } catch (e: any) { const w = window as any; w.__kvmerrs = w.__kvmerrs || []; if (w.__kvmerrs.length < 6) w.__kvmerrs.push('Start(): ' + String(e && (e.stack ? String(e.stack).slice(0, 120) : e.message || e))) }
-    } catch (e) { setErr('KVM: ' + (e as any).message) }
+      redirRef.current.Start(props.nodeid, 16994, '*', null, 0)
+      const sock: any = redirRef.current.socket
+      if (sock != null) {
+        const prev = sock.onclose
+        sock.onclose = function (ev: any) {
+          if (kvmPhaseRef.current !== 'idle') {
+            setPhase('idle')
+            setKvmStatus({ msg: 'Connection closed by server (' + (ev && ev.code != null ? ev.code : 'no code') + (ev && ev.reason ? ' — ' + String(ev.reason).slice(0, 60) : '') + ')', bad: true })
+          }
+          if (typeof prev === 'function') { try { prev.apply(this, arguments) } catch (e) { } }
+        }
+      }
+    } catch (e: any) { setPhase('idle'); setKvmStatus({ msg: 'KVM: ' + String(e && e.message ? e.message : e), bad: true }) }
   }
 
   function stopStream (noTerminate?: boolean) {
     const was = redirRef.current != null
-    try { if (redirRef.current != null) redirRef.current.Stop() } catch (e) { }
+    if (was) { try { if (deskModRef.current != null) deskModRef.current.Stop(); else redirRef.current.Stop() } catch (e) { } }
+    deskModRef.current = null
     redirRef.current = null
+    if (was) setPhase('idle')
     // TerminateSession releases the ME on pane close — but NEVER after a code accept:
     // that would kill the session the ME just admitted (this ate the whole stream)
     if (was && !noTerminate) { try { client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'redirTerminate' }) } catch (e) { } }
@@ -149,8 +187,26 @@ export function AmtConsole (props: Props) {
               {rows == null && err == null && <div class="text-[12px] text-ink-dim">Reading AMT status…</div>}
             </div>
           )}
-          {pane === 'kvm' && <div ref={deskRef} class="absolute inset-0 bg-black" />}
-          {pane === 'kvm' && <ConsentBox client={client} nodeid={props.nodeid} state={consent || { phase: 'checking' }} onGranted={startKvm} onRestart={restartKvm} onCancel={cancelKvm} onCodeShown={() => setConsent({ phase: 'code-shown' })} />}
+          {pane === 'kvm' && (
+            <div ref={deskRef} class="absolute inset-0 bg-black">
+              {kvmPhase === 'idle' && (
+                <div class="absolute inset-0 flex items-center justify-center">
+                  <button onClick={startKvm} class="px-4 py-2 rounded border border-line bg-raised hover:bg-hover text-[12.5px] font-medium shadow-lg">Connect Remote KVM</button>
+                </div>
+              )}
+              {kvmPhase === 'connecting' && (
+                <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <span class="text-[12px] text-ink-dim select-none">Connecting…</span>
+                </div>
+              )}
+              {kvmStatus != null && kvmPhase === 'idle' && (
+                <div class={'absolute bottom-2 left-1/2 -translate-x-1/2 rounded px-3 py-1.5 text-[11.5px] shadow-lg whitespace-nowrap border ' + (kvmStatus.bad ? 'border-bad/50 bg-raised text-bad' : 'border-line bg-raised text-ink-dim')}>{kvmStatus.msg} · <button class="underline" onClick={() => setKvmStatus(null)}>dismiss</button></div>
+              )}
+              {kvmStatus != null && kvmPhase !== 'idle' && (
+                <div class={'absolute bottom-2 left-1/2 -translate-x-1/2 rounded px-3 py-1.5 text-[11.5px] shadow-lg whitespace-nowrap border pointer-events-none ' + (kvmStatus.bad ? 'border-bad/50 bg-raised text-bad' : 'border-line bg-raised text-ink-dim')}>{kvmStatus.msg}</div>
+              )}
+            </div>
+          )}
           {pane === 'sol' && <Placeholder label="Serial over LAN" />}
           {pane === 'hw' && client && <EnumPane client={client} nodeid={props.nodeid} classes={PANE_ENUMS.hw} />}
           {pane === 'evlog' && client && <LogPane client={client} nodeid={props.nodeid} kind="event" />}
@@ -354,124 +410,6 @@ function LogPane (props: { client: any; nodeid: string; kind: 'audit' | 'event' 
       {list == null && err == null && <div class="text-[12px] text-ink-dim">Pulling {props.kind === 'audit' ? 'audit' : 'message'} log…</div>}
     </div>
   )
-}
-
-function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted: () => void; onRestart: () => void; onCancel: () => void; onCodeShown: () => void }) {
-  const digits = ['', '', '', '', '', '']
-  const [otp, setOtp] = useState<string[]>(digits)
-  const [msg, setMsg] = useState<string | null>(null)
-  const [bad, setBad] = useState(false)
-  const [pending, setPending] = useState(false)
-  const [phase, setPhase] = useState<string>(props.state != null ? props.state.phase : 'checking')
-  const client = props.client
-  const refs = [useRef<any>(null), useRef<any>(null), useRef<any>(null), useRef<any>(null), useRef<any>(null), useRef<any>(null)]
-  useEffect(() => { if (props.state != null && props.state.phase != null && props.state.phase !== phase) setPhase(props.state.phase) }, [props.state])
-  useEffect(() => {
-    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', op: 'start' })
-  }, [])
-  const reply = (op: string, ok: () => void, fail: (why: string) => void) => {
-    const off = client.on('amt', (m: any) => {
-      if (m.nodeid !== props.nodeid || m.command !== 'optin' || m.op !== op) return
-      off(); setPending(false)
-      const good = (m.status === 200 || m.status === 201 || m.status == null) && (m.rv == null || m.rv === 0)
-      if (good) ok(); else fail('Rejected by device (status ' + m.status + (m.rv != null ? ', code ' + m.rv : '') + ')')
-    })
-    setTimeout(() => { off(); setPending(false) }, 15000)
-  }
-  const send = (extra: any) => client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', ...extra })
-  const setDigit = (i: number, v: string) => {
-    const d = v.replace(/[^0-9]/g, '').slice(-1)
-    const next = otp.slice(); next[i] = d
-    setOtp(next)
-    if (d !== '' && i < 5) refs[i + 1].current && refs[i + 1].current.focus()
-  }
-  const keyNav = (i: number, e: any) => {
-    if (e.key === 'Backspace' && otp[i] === '' && i > 0) { refs[i - 1].current && refs[i - 1].current.focus() }
-    if (e.key === 'ArrowLeft' && i > 0) refs[i - 1].current && refs[i - 1].current.focus()
-    if (e.key === 'ArrowRight' && i < 5) refs[i + 1].current && refs[i + 1].current.focus()
-  }
-  const paste = (e: any) => {
-    const v = (e.clipboardData || (window as any).clipboardData).getData('text').replace(/[^0-9]/g, '').slice(0, 6)
-    if (v.length) { const next = otp.slice().fill(''); for (let i = 0; i < 6; i++) next[i] = v[i] != null ? v[i] : '0'; setOtp(next); refs[Math.min(v.length, 5)].current && refs[Math.min(v.length, 5)].current.focus(); e.preventDefault() }
-  }
-  const code = otp.join('').padEnd(6, '0')
-  const card = 'absolute inset-0 flex items-center justify-center bg-panel/80'
-  const inner = 'max-w-sm w-[22rem] p-6 rounded-card border border-line bg-surface grid gap-3 text-[13px]'
-  const btn = 'h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
-  const btn2 = 'h-[var(--input-h)] px-3 rounded-md border border-line hover:bg-hover transition-colors disabled:opacity-50'
-  if (phase === 'connected') return null
-  if (phase === 'checking') return <div class={card}><div class={inner}><div class="text-ink-dim">Checking consent policy…</div></div></div>
-  if (phase === 'code-shown') return (
-    <div class={card}>
-      <div class={inner}>
-        <div class="font-medium">User consent required</div>
-        <div class="text-ink-dim">{`Enter the 6-digit code shown on the device's local display:`}</div>
-        <div class="flex gap-1.5 justify-center" onPaste={paste}>
-          {otp.map((d, i) => <input key={i} ref={refs[i]} value={d} onInput={(e: any) => setDigit(i, e.target.value)} onKeyDown={(e: any) => keyNav(i, e)} maxlength={1} inputmode="numeric" class="w-9 h-11 text-center text-[16px] rounded-md border border-line bg-panel focus:border-accent outline-none" />)}
-        </div>
-        <button class={btn} disabled={pending} onClick={() => {
-          if (pending) return
-          setPending(true); setMsg(null); setBad(false)
-          send({ op: 'send', code })
-          reply('send', () => { setPhase('connected'); setMsg('Code accepted'); setTimeout(() => setPhase((p: string) => (p === 'connected' ? 'code-shown' : p)), 25000) }, (why) => { setBad(true); setMsg(why) })
-        }}>{pending ? 'Verifying…' : 'Connect'}</button>
-        <button class={btn2} disabled={pending} onClick={() => { send({ op: 'cancel' }); reply('cancel', () => setMsg('Consent request cancelled'), () => { }) }}>Cancel request</button>
-        {msg != null && <div class={bad ? 'text-bad text-[12px]' : 'text-ink-dim text-[12px]'}>{msg}</div>}
-        <DiagLine />
-        <button class={btn2} onClick={() => { props.onRestart(); setMsg('Reconnected — re-enter the code') }}>Reconnect session</button>
-      </div>
-    </div>
-  )
-  return (
-    <div class={card}>
-      <div class={inner}>
-        <div class="font-medium">User consent required</div>
-        <div class="text-ink-dim">This device is in CCM mode — Intel shows a one-time code on its local display before any video session is admitted. The code should appear on the device screen; if it does not, press the button.</div>
-        <button class={btn} disabled={pending} onClick={() => {
-          if (pending) return
-          setPending(true); setMsg(null); setBad(false)
-          send({ op: 'start' })
-          reply('start', () => setMsg('Code request sent'), () => setMsg('Code request sent (the pending session shows it on CSME15)'))
-        }}>Show code on device</button>
-        <button class={btn2} disabled={pending} onClick={() => { props.onCancel(); setMsg('Session attempt cancelled — press Show code or re-enter to try again') }}>Cancel</button>
-        {msg != null && <div class={bad ? 'text-bad text-[12px]' : 'text-ink-dim text-[12px]'}>{msg}</div>}
-        <DiagLine />
-        <button class={btn2} onClick={() => { props.onRestart(); setMsg('Reconnected — re-enter the code') }}>Reconnect session</button>
-      </div>
-    </div>
-  )
-}
-
-
-function DiagLine () {
-  useEffect(() => {
-    const w = window as any
-    if (w.__kvmerrs == null) { w.__kvmerrs = []; w.addEventListener('error', (e: any) => { if (w.__kvmerrs.length < 6) w.__kvmerrs.push(String(e.message || e.error).slice(0, 90)) }) }
-    return () => { }
-  }, [])
-  const [s, setS] = useState('probe: idle')
-  useEffect(() => {
-    const iv = setInterval(() => {
-      try {
-        const cvs = Array.from(document.querySelectorAll('canvas')).filter((x: any) => x.offsetParent)
-        let lit = '?'
-        if (cvs.length) { const cv: any = cvs[cvs.length - 1]; try { const g = cv.getContext('2d'); const d = g.getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4000) if (d[i] > 16) n++; lit = String(n) } catch (e) { lit = 'ctx' } }
-        const red: any = (window as any).__amtredir
-        const ws = red != null && red.socket != null ? ['CONN', 'OPEN', 'CLOSING', 'CLOSED'][red.socket.readyState] : (red != null ? 'nosock' : 'noredir')
-        const errs = ((window as any).__kvmerrs || []).slice(-2).join(';;')
-        const wd = window as any
-        const red2: any = wd.__amtredir
-        if (red2 != null && red2.socket != null && !(red2.socket as any).__kvmwatched) {
-          (red2.socket as any).__kvmwatched = 1
-          const prev = red2.socket.onclose
-          ;(red2.socket as any).onclose = function (ev: any) { wd.__kvmclose = 'code:' + ev.code + (ev.reason ? ' reason:' + String(ev.reason).slice(0, 40) : ''); if (typeof prev === 'function') { try { prev.apply(this, arguments) } catch (e) { } } }
-        }
-        setS('canvas:' + (cvs.length ? 'on' : 'off') + ' lit:' + lit + ' relay:' + ws + ' calls:' + (wd.__kvmcalls || 0) + '/' + (wd.__kvmstarted || 0) + '/' + (wd.__kvmbail || 0) + ' w:' + (wd.__kvmsockwatch || 0) + (wd.__kvmclose ? ' closed:' + wd.__kvmclose : '') + (errs ? ' ERR:' + errs : ''))
-      } catch (e) { setS('probe:err') }
-    }, 2000)
-    return () => clearInterval(iv)
-  }, [])
-  return <div class="text-ink-dim text-[10.5px] font-mono">{s}</div>
 }
 
 function AmtStatePane (props: { client: any; nodeid: string }) {
