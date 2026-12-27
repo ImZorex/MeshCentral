@@ -7730,6 +7730,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.get(url + 'webrelay.ashx', function (req, res) { res.send('Websocket connection expected'); });
                 obj.app.get(url + 'health.ashx', function (req, res) { res.send('ok'); }); // TODO: Perform more server checking.
                 obj.app.ws(url + 'webrelay.ashx', function (ws, req) { PerformWSRelayAuth(ws, req, false, handleRelayWebSocket); });
+                // The SPA is served from /m/ and the redir/wsman modules build their socket URL from
+                // window.location.pathname, so they dial /m/webrelay.ashx (p=1 wsman and p=2 redir both
+                // ride this handler). Without this alias the upgrade 404s and KVM sockets close instantly
+                // (1005, zero frames). (Verified 2026-12-27.)
+                obj.app.ws(url + 'm/webrelay.ashx', function (ws, req) { PerformWSRelayAuth(ws, req, false, handleRelayWebSocket); });
                 obj.app.ws(url + 'webider.ashx', function (ws, req) { PerformWSRelayAuth(ws, req, false, function (ws1, req1, domain, user, cookie, authData) { obj.meshIderHandler.CreateAmtIderSession(obj, obj.db, ws1, req1, obj.args, domain, user); }); });
                 obj.app.ws(url + 'control.ashx', function (ws, req) {
                     getWebsocketArgs(ws, req, function (ws, req) {
