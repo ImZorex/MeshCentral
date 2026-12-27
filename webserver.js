@@ -5574,11 +5574,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // TODO: If the CIRA connection is a relay or LMS connection, we can't detect the TLS state like this.
                 // Compute target port, look at the CIRA port mappings, if non-TLS is allowed, use that, if not use TLS
-                var port = ((req.query.port != null) && (parseInt(req.query.port) >= 16992 && parseInt(req.query.port) <= 16995)) ? parseInt(req.query.port) : 16993; // Honor client port for redir (legacy /amtui parity)
-                if ((req.query.p == 2) && (req.query.serverauth == 1)) { port = ((ciraconn.tag.boundPorts != null) && (ciraconn.tag.boundPorts.indexOf(16994) >= 0)) ? 16994 : 16992; } // SPA redir: plain LAF channel, server answers digest
+                var port = 16993;
                 //if (node.intelamt.tls == 0) port = 16992; // DEBUG: Allow TLS flag to set TLS mode within CIRA
                 if (ciraconn.tag.boundPorts.indexOf(16992) >= 0) port = 16992; // RELEASE: Always use non-TLS mode if available within CIRA
-                if ((req.query.p == 2) && ((port == 16993) || (port == 16995))) port += 2; // Redir service port only for the TLS tunnels; plain LAF 16992 already is redirection (was: unconditional +2 -> invalid 16996)
+                if (req.query.p == 2) port += 2;
 
                 // Setup a new CIRA channel
                 if ((port == 16993) || (port == 16995)) {
@@ -5690,7 +5689,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                         var ddigest = md5hex(md5hex(damtuser + ':' + drealm + ':' + damtpass) + ':' + dnonce + ':' + dextra + md5hex('POST:' + dauthuri));
                                         var dtotallen = damtuser.length + drealm.length + dnonce.length + dauthuri.length + dcnonce.length + dsnc.length + ddigest.length + 7 + ((dtype == 4) ? (dqop.length + 1) : 0);
                                         var dauthframe = String.fromCharCode(0x13, 0x00, 0x00, 0x00, dtype) + parent.common.IntToStrX(dtotallen) + String.fromCharCode(damtuser.length) + damtuser + String.fromCharCode(drealm.length) + drealm + String.fromCharCode(dnonce.length) + dnonce + String.fromCharCode(dauthuri.length) + dauthuri + String.fromCharCode(dcnonce.length) + dcnonce + String.fromCharCode(dsnc.length) + dsnc + String.fromCharCode(ddigest.length) + ddigest + ((dtype == 4) ? (String.fromCharCode(dqop.length) + dqop) : '');
-                                        try { var wf = (typeof ws.forwardclient.write == 'function') ? ws.forwardclient.write : ws.forwardclient.Send; wf.call(ws.forwardclient, Buffer.from(dauthframe, 'binary')); } catch (ex) { parent.debug('webrelay', 'Digest frame write failed: ' + ex); }
+                                        try { ws.forwardclient.Send(Buffer.from(dauthframe, 'binary')); } catch (ex) { }
                                         parent.debug('webrelay', 'Injected AMT redir digest authentication (serverauth).');
                                     }
                                 } else {
@@ -5719,10 +5718,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 ws.on('message', function (data) {
                     //parent.debug('webrelaydata', 'Relay WS data to CIRA', data.length);
                     if (typeof data == 'string') { data = Buffer.from(data, 'binary'); }
-
-                    // On serverauth redir sessions the server owns digest auth; drop the browser's own
-                    // AuthenticateSessionStart (0x13) so the ME never sees its '*' placeholder credentials.
-                    if ((req.query.p == 2) && (req.query.serverauth == 1) && (data.length > 0) && (data[0] == 0x13) && (ws.amtdigested != null)) { return; }
 
                     // WS ---> AMT/TLS
                     if (ws.interceptor) { data = ws.interceptor.processBrowserData(data); } // Run data thru interceptor
