@@ -953,21 +953,21 @@ function sendHostWifiProfiles() {
         for (var i in files) {
             var fx = tdir + '\\' + files[i];
             if (String(files[i]).toLowerCase().indexOf('.xml') < 0) continue;
-            var xml = null; try { xml = fs.readFileSync(fx); if ((xml != null) && (typeof xml != 'string')) { var sx = ''; for (var q = 0; q < xml.length; q++) sx += String.fromCharCode(xml[q] & 0xff); xml = sx; } } catch (ex) { xml = null; }
+            var xml = null; try { xml = fs.readFileSync(fx); if ((xml != null) && (typeof xml != 'string')) { var sq = []; for (var q = 0; q < xml.length; q++) sq.push(String.fromCharCode(xml[q] & 0xff)); xml = sq.join(''); } } catch (ex) { xml = null; } // join(), never += (rope-safe)
             try { fs.unlinkSync(fx); } catch (ex) { }
             if (xml == null) continue;
             var nm = xml.match(/<name>([^<]{1,63})<\/name>/i);
-            var hx = xml.match(/<SSID>[^<]*<hex>([0-9A-Fa-f]{2,64})<\/hex>/i);
             var ss = null;
-            if (hx != null) { var bs = []; for (var z = 0; z < hx[1].length; z += 2) bs.push(parseInt(hx[1].substring(z, z + 2), 16)); try { ss = Buffer.from(bs).toString('utf8'); } catch (exz) { ss = null; } if ((ss == null) || (ss.length < 1) || (ss.length > 32)) ss = null; }
-            if (ss == null) { var sn = xml.match(/<SSID>\s*<name>([^<]{1,32})<\/name>/i); ss = (sn != null) ? sn[1] : null; }
+            var hp = xml.split('<hex>');
+            if (hp.length > 1) { var hxs = hp[1].split('<')[0], cc = []; for (var z = 0; z + 1 < hxs.length; z += 2) { var b = parseInt(hxs.substring(z, z + 2), 16); if (!isNaN(b)) cc.push(String.fromCharCode(b)); } var cs = cc.join(''); if ((cs.length >= 1) && (cs.length <= 32)) ss = cs; } // join(), never +=: Duktape rope strings serialize as a single char through the agent's C JSON encoder
+            if (ss == null) { var sn = xml.split('<SSID>'); if (sn.length > 1) { var np = sn[1].split('<name>'); if (np.length > 1) { var nv = np[1].split('<')[0]; if ((nv.length >= 1) && (nv.length <= 32)) ss = nv; } } }
             var au = xml.match(/<authentication>([^<]*)<\/authentication>/i);
             if ((au != null) && (au[1].toLowerCase() == 'wpa3sae') && (xml.indexOf('<transitionMode') >= 0) && (xml.indexOf('<transitionMode xmlns="http://www.microsoft.com/networking/WLAN/profile/v4">true') >= 0)) au = [au[0], 'WPA2PSK']; // WPA3-SAE transition (hybrid) APs are joinable as WPA2-PSK by AMT
             var en = xml.match(/<encryption>([^<]*)<\/encryption>/i);
             var km = xml.match(/<keyMaterial>([^<]{1,64})<\/keyMaterial>/i);
             var cm = xml.match(/<connectionMode>([^<]*)<\/connectionMode>/i);
             if ((nm == null) || (ss == null)) continue;
-            profiles.push({ name: nm[1], ssid: ss[1], authentication: (au != null) ? au[1] : 'open', encryption: (en != null) ? en[1] : 'none', password: (km != null) ? km[1] : undefined, connectionMode: (cm != null) ? cm[1] : undefined });
+            profiles.push({ name: nm[1], ssid: ss, authentication: (au != null) ? au[1] : 'open', encryption: (en != null) ? en[1] : 'none', password: (km != null) ? km[1] : undefined, connectionMode: (cm != null) ? cm[1] : undefined });
             if (profiles.length >= 32) break;
         }
         try { fs.rmdirSync(tdir); } catch (ex) { }
