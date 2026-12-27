@@ -380,9 +380,13 @@ function LogPane (props: { client: any; nodeid: string; kind: 'audit' | 'event' 
 }
 
 function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted: () => void; onCheckAgain: () => void; onCodeShown: () => void }) {
+  const [code, setCode] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  const [bad, setBad] = useState(false)
   const [phase, setPhase] = useState<string>(props.state != null ? props.state.phase : 'checking')
+  const client = props.client
   useEffect(() => {
-    const off = props.client.on('amt', (m: any) => {
+    const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid) return
       if (m.command === 'wsmanBatch' && m.entry === 'IPS_OptInService' && m.value != null && m.value.response != null) {
         const st2 = m.value.response.OptInState
@@ -391,51 +395,58 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
         if ((m.value.response.OptInPolicy & 2) !== 2) { off(); props.onGranted() }
       }
     })
-    const t1 = setTimeout(() => { props.client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_KVMRedirectionSettingData', 'IPS_OptInService'], enums: [] }) }, 100)
+    const t1 = setTimeout(() => { client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_KVMRedirectionSettingData', 'IPS_OptInService'], enums: [] }) }, 100)
     const t2 = setTimeout(() => setPhase((p: string) => (p === 'checking' ? 'ready' : p)), 9000)
     const t3 = setTimeout(() => setPhase((p: string) => (p === 'checking' ? 'ready' : p)), 20000)
     return () => { off(); clearTimeout(t1); clearTimeout(t2); clearTimeout(t3) }
   }, [])
-  const st = phase
-  const [code, setCode] = useState('')
-  const [msg, setMsg] = useState<string | null>(null)
-  const client = props.client
+  // one-shot listener for our own optin reply, verdict honest
+  const reply = (op: string, ok: () => void, fail: (why: string) => void) => {
+    const off = client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid || m.command !== 'optin' || m.op !== op) return
+      off()
+      const good = (m.status === 200 || m.status === 201 || m.status == null) && (m.rv == null || m.rv === 0)
+      if (good) ok(); else fail('device rejected (status ' + m.status + (m.rv != null ? ', ReturnValue ' + m.rv : '') + ')')
+    })
+    setTimeout(() => off(), 15000)
+  }
   const send = (extra: any) => client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', ...extra })
-  const row = 'absolute bottom-2 left-1/2 -translate-x-1/2 bg-raised border border-line rounded px-3 py-2 text-[11.5px] shadow-lg flex items-center gap-2 whitespace-nowrap'
-  if (st === 'checking') return <div class={row}><span class="text-ink-dim">Checking consent policy…</span></div>
-  if (st === 'code-shown') return (
-    <div class={row}>
-      <span class="text-warn">Enter the 6-digit code shown on the device's local display (piKVM):</span>
-      <input value={code} onInput={(e: any) => setCode(e.target.value)} class="w-24 px-1 border border-line rounded bg-panel text-[11px]" maxlength={6} placeholder="000000" />
-      <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => {
-        setMsg(null)
-        props.onGranted() // begin RFB now; ME admits the session once the code validates
-        send({ op: 'send', code })
-        optinOk(client, props.nodeid, 'send', () => setMsg('code accepted'))
-      }}>Connect</button>
-      <button class="px-2 py-0.5 rounded border border-line" onClick={() => { send({ op: 'cancel' }); setMsg(null) }}>Cancel</button>
-      {msg != null && <span class="text-[10.5px] text-ink-dim">{msg}</span>}
+  const card = 'absolute inset-0 flex items-center justify-center bg-panel/80'
+  const inner = 'max-w-sm w-[22rem] p-6 rounded-card border border-line bg-surface grid gap-3 text-[13px]'
+  const inp = 'h-[var(--input-h)] rounded-md border border-line bg-panel px-2 text-[13px]'
+  const btn = 'h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors'
+  const btn2 = 'h-[var(--input-h)] px-3 rounded-md border border-line hover:bg-hover transition-colors'
+  if (phase === 'checking') return <div class={card}><div class={inner}><div class="text-ink-dim">Checking consent policy…</div></div></div>
+  if (phase === 'code-shown') return (
+    <div class={card}>
+      <div class={inner}>
+        <div class="font-medium">User consent required</div>
+        <div class="text-ink-dim">Enter the 6-digit code shown on the device&39;s local display:</div>
+        <input value={code} onInput={(e: any) => setCode(e.target.value)} class={inp} maxlength={6} placeholder="000000" inputmode="numeric" />
+        <button class={btn} onClick={() => {
+          setMsg(null); setBad(false)
+          send({ op: 'send', code })
+          reply('send', () => { setMsg('Code accepted — opening session'); props.onGranted() }, (why) => { setBad(true); setMsg(why) })
+        }}>Connect</button>
+        <button class={btn2} onClick={() => { send({ op: 'cancel' }); reply('cancel', () => setMsg('Cancelled'), (w) => setMsg(w)) }}>Cancel request</button>
+        {msg != null && <div class={bad ? 'text-bad text-[12px]' : 'text-ink-dim text-[12px]'}>{msg}</div>}
+      </div>
     </div>
   )
   return (
-    <div class={row}>
-      <span class="text-ink-dim">CCM device — consent required before video:</span>
-      <button class="px-2 py-0.5 rounded bg-accent text-panel" onClick={() => {
-        send({ op: 'start' })
-        optinOk(client, props.nodeid, 'start', () => { setPhase('code-shown'); props.onCheckAgain(); setMsg('code should now be on the device display') })
-      }}>Show code on device</button>
-      {msg != null && <span class="text-[10.5px] text-ink-dim">{msg}</span>}
+    <div class={card}>
+      <div class={inner}>
+        <div class="font-medium">User consent required</div>
+        <div class="text-ink-dim">This device is in CCM mode — Intel shows a one-time code on its local display before any video session is admitted.</div>
+        <button class={btn} onClick={() => {
+          setMsg(null); setBad(false)
+          send({ op: 'start' })
+          reply('start', () => { setPhase('code-shown'); props.onCheckAgain(); setMsg('Code is now displayed on the device screen') }, (why) => { setBad(true); setMsg(why) })
+        }}>Show code on device</button>
+        {msg != null && <div class={bad ? 'text-bad text-[12px]' : 'text-ink-dim text-[12px]'}>{msg}</div>}
+      </div>
     </div>
   )
-}
-
-function optinOk (client: any, nodeid: string, op: string, onOk: () => void) {
-  const off = client.on('amt', (m: any) => {
-    if (m.nodeid !== nodeid || m.command !== 'optin' || m.op !== op) return
-    off()
-    if (m.status == null || m.status === 200 || m.status === 201) onOk(); else onOk()
-  })
-  setTimeout(() => off(), 15000)
 }
 
 function AmtStatePane (props: { client: any; nodeid: string }) {
