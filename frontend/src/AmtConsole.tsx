@@ -91,9 +91,7 @@ export function AmtConsole (props: Props) {
     stopStream()
     try {
       redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
-      const roc = redirRef.current.socket
-      if (roc != null) { roc.onclose = function (ev: any) { const w2 = window as any; w2.__kvmclose = 'code:' + ev.code + (ev.reason ? ' reason:' + ev.reason : '') } }
-      w0.__kvmsock = roc != null ? 'sock@start' : 'nosock@start'
+      w0.__kvmsockwatch = (w0.__kvmsockwatch || 0) + 1
       ;(window as any).__amtredir = redirRef.current
       try { redirRef.current.Start(props.nodeid, 16994, '*', null, 0); w0.__kvmstarted = (w0.__kvmstarted || 0) + 1 } catch (e: any) { const w = window as any; w.__kvmerrs = w.__kvmerrs || []; if (w.__kvmerrs.length < 6) w.__kvmerrs.push('Start(): ' + String(e && (e.stack ? String(e.stack).slice(0, 120) : e.message || e))) }
     } catch (e) { setErr('KVM: ' + (e as any).message) }
@@ -460,7 +458,13 @@ function DiagLine () {
         const ws = red != null && red.socket != null ? ['CONN', 'OPEN', 'CLOSING', 'CLOSED'][red.socket.readyState] : (red != null ? 'nosock' : 'noredir')
         const errs = ((window as any).__kvmerrs || []).slice(-2).join(';;')
         const wd = window as any
-        setS('canvas:' + (cvs.length ? 'on' : 'off') + ' lit:' + lit + ' relay:' + ws + ' calls:' + (wd.__kvmcalls || 0) + '/' + (wd.__kvmstarted || 0) + '/' + (wd.__kvmbail || 0) + ' ' + (wd.__kvmsock || '?') + (wd.__kvmclose ? ' closed:' + wd.__kvmclose : '') + (errs ? ' ERR:' + errs : ''))
+        const red2: any = wd.__amtredir
+        if (red2 != null && red2.socket != null && !(red2.socket as any).__kvmwatched) {
+          (red2.socket as any).__kvmwatched = 1
+          const prev = red2.socket.onclose
+          ;(red2.socket as any).onclose = function (ev: any) { wd.__kvmclose = 'code:' + ev.code + (ev.reason ? ' reason:' + String(ev.reason).slice(0, 40) : ''); if (typeof prev === 'function') { try { prev.apply(this, arguments) } catch (e) { } } }
+        }
+        setS('canvas:' + (cvs.length ? 'on' : 'off') + ' lit:' + lit + ' relay:' + ws + ' calls:' + (wd.__kvmcalls || 0) + '/' + (wd.__kvmstarted || 0) + '/' + (wd.__kvmbail || 0) + ' w:' + (wd.__kvmsockwatch || 0) + (wd.__kvmclose ? ' closed:' + wd.__kvmclose : '') + (errs ? ' ERR:' + errs : ''))
       } catch (e) { setS('probe:err') }
     }, 2000)
     return () => clearInterval(iv)
