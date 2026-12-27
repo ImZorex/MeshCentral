@@ -5673,10 +5673,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 if (ws.amtdigestacc.length < 4 + dlen) break;
                                 var dframe = ws.amtdigestacc.substring(0, 4 + dlen);
                                 ws.amtdigestacc = ws.amtdigestacc.substring(4 + dlen);
-                                if (dcmd == 0x14 && ws.amtdigested == 0) { // AUTH_CHALLENGE, answer once
+                                if (dcmd == 0x14 && dlen >= 5 && ws.amtdigested == 0) { // AuthenticateSessionReply (challenge), answer once
                                     ws.amtdigested = 1;
-                                    var dpos = 4, dstatus = dframe.charCodeAt(dpos++), dtype = dframe.charCodeAt(dpos++);
+                                    var dstatus = dframe.charCodeAt(1), dtype = dframe.charCodeAt(4);
                                     if (dstatus == 1 && (dtype == 3 || dtype == 4)) {
+                                        var dauthDataLen = parent.common.ReadIntX(dframe, 5), dpos = 9;
                                         var drealmLen = dframe.charCodeAt(dpos), drealm = dframe.substring(dpos + 1, dpos + 1 + drealmLen); dpos += (drealmLen + 1);
                                         var dnonceLen = dframe.charCodeAt(dpos), dnonce = dframe.substring(dpos + 1, dpos + 1 + dnonceLen); dpos += (dnonceLen + 1);
                                         var dqop = null;
