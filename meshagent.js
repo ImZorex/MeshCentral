@@ -1662,7 +1662,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                         if ((typeof wf.ssid != 'string') || (wf.ssid.length == 0) || (wf.ssid.length > 32)) continue;
                         if ((wf.name != null) && ((typeof wf.name != 'string') || (wf.name.length > 63))) continue;
                         if ((wf.password != null) && ((typeof wf.password != 'string') || (wf.password.length < 8) || (wf.password.length > 63))) { wf = Object.assign({}, wf); delete wf.password; }
-                        if ((wf.connectionMode != null) && (String(wf.connectionMode).toLowerCase().replace(/\s+/g, '') != 'autoconnect')) continue; // 'auto' (netsh XML) and 'auto connect' (nmcli-ish) both accepted; manual stays out
+                        if ((wf.connectionMode != null) && (['auto','autoconnect'].indexOf(String(wf.connectionMode).toLowerCase().replace(/\s+/g, '')) < 0)) continue; // netsh says 'auto', nmcli-ish 'auto connect'; manual excluded
                         wfp.push(wf);
                         if (wfp.length > 32) break;
                     }
