@@ -90,6 +90,7 @@ export function AmtConsole (props: Props) {
     stopStream()
     try {
       redirRef.current = w.CreateAmtRedirect(w.CreateAmtRemoteDesktop(id, host), '')
+      ;(window as any).__amtredir = redirRef.current
       redirRef.current.Start(props.nodeid, 16994, '*', null, 0)
     } catch (e) { setErr('KVM: ' + (e as any).message) }
   }
@@ -425,10 +426,30 @@ function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted
         }}>Show code on device</button>
         <button class={btn2} disabled={pending} onClick={() => { props.onCancel(); setMsg('Session attempt cancelled — press Show code or re-enter to try again') }}>Cancel</button>
         {msg != null && <div class={bad ? 'text-bad text-[12px]' : 'text-ink-dim text-[12px]'}>{msg}</div>}
+        <DiagLine />
         <button class={btn2} onClick={() => { props.onRestart(); setMsg('Reconnected — re-enter the code') }}>Reconnect session</button>
       </div>
     </div>
   )
+}
+
+
+function DiagLine () {
+  const [s, setS] = useState('probe: idle')
+  useEffect(() => {
+    const iv = setInterval(() => {
+      try {
+        const cvs = Array.from(document.querySelectorAll('canvas')).filter((x: any) => x.offsetParent)
+        let lit = '?'
+        if (cvs.length) { const cv: any = cvs[cvs.length - 1]; try { const g = cv.getContext('2d'); const d = g.getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4000) if (d[i] > 16) n++; lit = String(n) } catch (e) { lit = 'ctx' } }
+        const red: any = (window as any).__amtredir
+        const ws = red != null && red.socket != null ? ['CONN', 'OPEN', 'CLOSING', 'CLOSED'][red.socket.readyState] : (red != null ? 'nosock' : 'noredir')
+        setS('canvas:' + (cvs.length ? 'on' : 'off') + ' lit:' + lit + ' relay:' + ws)
+      } catch (e) { setS('probe:err') }
+    }, 2000)
+    return () => clearInterval(iv)
+  }, [])
+  return <div class="text-ink-dim text-[10.5px] font-mono">{s}</div>
 }
 
 function AmtStatePane (props: { client: any; nodeid: string }) {
