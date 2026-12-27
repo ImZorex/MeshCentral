@@ -380,10 +380,26 @@ function LogPane (props: { client: any; nodeid: string; kind: 'audit' | 'event' 
 }
 
 function ConsentBox (props: { client: any; nodeid: string; state: any; onGranted: () => void; onCheckAgain: () => void; onCodeShown: () => void }) {
+  const [phase, setPhase] = useState<string>(props.state != null ? props.state.phase : 'checking')
+  useEffect(() => {
+    const off = props.client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid) return
+      if (m.command === 'wsmanBatch' && m.entry === 'IPS_OptInService' && m.value != null && m.value.response != null) {
+        const st2 = m.value.response.OptInState
+        if (st2 === 3 || st2 === 4) setPhase('code-shown')
+      } else if (m.command === 'wsmanBatch' && m.entry === 'IPS_KVMRedirectionSettingData' && m.value != null && m.value.response != null) {
+        if ((m.value.response.OptInPolicy & 2) !== 2) { off(); props.onGranted() }
+      }
+    })
+    const t1 = setTimeout(() => { props.client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_KVMRedirectionSettingData', 'IPS_OptInService'], enums: [] }) }, 100)
+    const t2 = setTimeout(() => setPhase((p: string) => (p === 'checking' ? 'ready' : p)), 9000)
+    const t3 = setTimeout(() => setPhase((p: string) => (p === 'checking' ? 'ready' : p)), 20000)
+    return () => { off(); clearTimeout(t1); clearTimeout(t2); clearTimeout(t3) }
+  }, [])
+  const st = phase
   const [code, setCode] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const client = props.client
-  const st = props.state.phase
   const send = (extra: any) => client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', ...extra })
   const row = 'absolute bottom-2 left-1/2 -translate-x-1/2 bg-raised border border-line rounded px-3 py-2 text-[11.5px] shadow-lg flex items-center gap-2 whitespace-nowrap'
   if (st === 'checking') return <div class={row}><span class="text-ink-dim">Checking consent policy…</span></div>
