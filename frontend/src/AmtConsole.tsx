@@ -48,6 +48,11 @@ export function AmtConsole (props: Props) {
   const [kvmStatus, setKvmStatus] = useState<{ msg: string; bad: boolean } | null>(null)
   const [kvmPowerSel, setKvmPowerSel] = useState(10)
   const deskRef = useRef<HTMLDivElement | null>(null)
+  const solRef = useRef<HTMLDivElement | null>(null)
+  const solTermRef = useRef<any>(null)
+  const solRedirRef = useRef<any>(null)
+  const [solPhase, setSolPhaseState] = useState<'idle' | 'connecting' | 'live'>('idle')
+  const solPhaseRef = useRef<'idle' | 'connecting' | 'live'>('idle')
   const redirRef = useRef<any>(null)
   const deskModRef = useRef<any>(null)
   const seq = useRef(0)
@@ -59,6 +64,7 @@ export function AmtConsole (props: Props) {
     stopStream()
     if (pane === 'status') loadStatus()
     if (pane !== 'kvm') { const h = deskRef.current; if (h != null) h.innerHTML = '' }
+    if (pane !== 'sol' && solPhaseRef.current !== 'idle') { try { solRedirRef.current && solRedirRef.current.Stop() } catch { } solRedirRef.current = null; if (solRef.current) solRef.current.innerHTML = ''; setSolPhase('idle'); if (solPrevKeysRef.current) { document.onkeyup = solPrevKeysRef.current.ku; document.onkeydown = solPrevKeysRef.current.kd; document.onkeypress = solPrevKeysRef.current.kp; solPrevKeysRef.current = null } }
     return () => { stopStream() }
   }, [pane, props.nodeid])
 
@@ -100,6 +106,51 @@ export function AmtConsole (props: Props) {
     if (el == null) return
     if (document.fullscreenElement) document.exitFullscreen()
     else if (el.requestFullscreen) el.requestFullscreen()
+  }
+
+  const solPrevKeysRef = useRef<any>(null)
+  // Serial over LAN — amt-terminal module (self-contained ANSI terminal) over the
+  // same p=2 webrelay; protocol selection happens via the module (redir sends the
+  // 'SOL ' header frame, amtmanager opens the SOL redirection channel).
+  function setSolPhase(ph: 'idle' | 'connecting' | 'live') { solPhaseRef.current = ph; setSolPhaseState(ph) }
+  function startSol() {
+    const host = solRef.current
+    if (host == null || solPhaseRef.current !== 'idle') return
+    const w = window as any
+    if (w.CreateAmtRedirect == null || w.CreateAmtRemoteTerminal == null) { setSolPhase('idle'); props.toast && props.toast('SOL module not loaded'); return }
+    setSolPhase('connecting')
+    solPrevKeysRef.current = prev
+    const id = 'amt-sol-' + (++seq.current)
+    host.innerHTML = '<div id="' + id + '" style="width:100%;height:100%;overflow:hidden;font-family:monospace;background:#000;color:#e6e6e6"></div>'
+    const prev = { ku: document.onkeyup, kd: document.onkeydown, kp: document.onkeypress }
+    try {
+      const term = w.CreateAmtRemoteTerminal(id)
+      term.Init(100, 30)
+      const r = w.CreateAmtRedirect(term, '')
+      term.xxStateChange = ((st: number) => {
+        if (st === 3) {
+          setSolPhase('live')
+          document.onkeyup = (e: any) => term.TermHandleKeyUp(e)
+          document.onkeydown = (e: any) => term.TermHandleKeyDown(e)
+          document.onkeypress = (e: any) => term.TermHandleKeys(e)
+        }
+        if (st === 0 || st === -1) { stopSol(false) }
+      })
+      solTermRef.current = term
+      solRedirRef.current = r
+      r.Start(props.nodeid, 16994, '*', null, 0)
+    } catch (e) { stopSol(false); props.toast && props.toast('SOL start failed: ' + String(e)) }
+  }
+  function stopSol(keepKeys = true) {
+    const was = solPhaseRef.current !== 'idle'
+    setSolPhase('idle')
+    try { solRedirRef.current && solRedirRef.current.Stop() } catch { }
+    solRedirRef.current = null; solTermRef.current = null
+    if (solRef.current) solRef.current.innerHTML = ''
+    if (was && solPrevKeysRef.current != null) {
+      document.onkeyup = solPrevKeysRef.current.ku; document.onkeydown = solPrevKeysRef.current.kd; document.onkeypress = solPrevKeysRef.current.kp
+      solPrevKeysRef.current = null
+    }
   }
 
   function setPhase (ph: 'idle' | 'connecting' | 'live') { kvmPhaseRef.current = ph; setKvmPhase(ph) }
@@ -257,7 +308,18 @@ export function AmtConsole (props: Props) {
               )}
             </div>
           )}
-          {pane === 'sol' && <Placeholder label="Serial over LAN" />}
+          {pane === 'sol' && (
+            <div class="absolute inset-0 flex flex-col">
+              <div class="flex items-center gap-2 px-2 py-1.5 border-b border-line bg-raised text-[12px] shrink-0">
+                <button onClick={() => (solPhase === 'idle' ? startSol() : stopSol())}
+                  class={`h-6 px-2.5 rounded border ${solPhase === 'idle' ? 'border-line hover:bg-hover' : 'border-bad/50 text-bad hover:bg-bad/10'}`}>
+                  {solPhase === 'idle' ? 'Connect SOL' : 'Disconnect SOL'}</button>
+                <span class="text-ink-dim">{solPhase === 'live' ? 'Serial session active — keystrokes go to the BIOS/console' : solPhase === 'connecting' ? 'Connecting…' : 'Idle'}</span>
+                <span class="ml-auto text-ink-dim" title="Serial over LAN (BIOS-level text console). The terminal takes over the keyboard while connected.">AMT SOL</span>
+              </div>
+              <div ref={solRef} class="flex-1 min-h-0 bg-black" />
+            </div>
+          )}
           {pane === 'hw' && client && <EnumPane client={client} nodeid={props.nodeid} classes={PANE_ENUMS.hw} />}
           {pane === 'evlog' && client && <LogPane client={client} nodeid={props.nodeid} kind="event" />}
           {pane === 'audit' && client && <LogPane client={client} nodeid={props.nodeid} kind="audit" />}
