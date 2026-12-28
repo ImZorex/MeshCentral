@@ -115,7 +115,11 @@ export function AmtConsole (props: Props) {
     // existsSync on it. Empty string is the 'not used' value the server expects.
     const args: any = { ider: 1, iderStart: st ? Number(st.value) : 0, floppyPath: (fl && fl.value) || '', cdromPath: (cd && cd.value) || '' }
     if (!args.floppyPath && !args.cdromPath) { setStorNote('Pick a CD-ROM or floppy image first'); return }
+    // CCM devices gate media redirection behind user consent: fire the same optin KVM
+    // uses (code appears on the TARGET display, type it there), then start the session.
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', op: 'start' })
     ws.send(JSON.stringify({ action: 'dialogResponse', args }))
+    setStorNote('If the target shows a consent code, type it on the target — the mount activates once consent lands.')
   }
   function storUpload(files: FileList | null) {
     if (files == null || files.length === 0) return
@@ -191,6 +195,9 @@ export function AmtConsole (props: Props) {
     const w = window as any
     if (w.CreateAmtRedirect == null || w.CreateAmtRemoteTerminal == null) { setSolPhase('idle'); props.toast && props.toast('SOL module not loaded'); return }
     setSolPhase('connecting')
+    // Wake the consent engine (same call KVM uses); on CCM the 6-digit code shows
+    // on the TARGET's display and must be typed there within the optin window.
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', op: 'start' })
     solPrevKeysRef.current = prev
     const id = 'amt-sol-' + (++seq.current)
     host.innerHTML = '<div id="' + id + '" style="width:100%;height:100%;overflow:hidden;font-family:monospace;background:#000;color:#e6e6e6"></div>'
@@ -386,7 +393,7 @@ export function AmtConsole (props: Props) {
                 <button onClick={() => (solPhase === 'idle' ? startSol() : stopSol())}
                   class={`h-6 px-2.5 rounded border ${solPhase === 'idle' ? 'border-line hover:bg-hover' : 'border-bad/50 text-bad hover:bg-bad/10'}`}>
                   {solPhase === 'idle' ? 'Connect SOL' : 'Disconnect SOL'}</button>
-                <span class="text-ink-dim">{solPhase === 'live' ? 'Serial session active — keystrokes go to the BIOS/console' : solPhase === 'connecting' ? 'Connecting…' : 'Idle'}</span>
+                <span class="text-ink-dim">{solPhase === 'live' ? 'Serial session active — keystrokes go to the BIOS/console' : solPhase === 'connecting' ? 'Connecting… (if a consent code shows on the target screen, type it there)' : 'Idle'}</span>
                 <span class="ml-auto text-ink-dim" title="Serial over LAN (BIOS-level text console). The terminal takes over the keyboard while connected.">AMT SOL</span>
               </div>
               <div ref={solRef} class="flex-1 min-h-0 bg-black" />
