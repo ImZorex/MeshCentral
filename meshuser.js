@@ -2350,14 +2350,15 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     }
                     if (store != null) { for (const k in store) { const v = store[k]; if (v != null && typeof v === 'object' && v.cert != null) { addCert(k, (typeof v.cert === 'string') ? v.cert : v.cert.toString()) } } }
                     // Per-domain overrides from config (raw file case preserved by serverconfig GET; here obj.config lowercased)
-                    if (config.domains != null) {
-                        for (const dk in config.domains) {
-                            if (dk === domain.id) continue
-                            const dd = config.domains[dk]
+                    const cfgd = parent.parent.config.domains
+                    if (cfgd != null) {
+                        for (const dk in cfgd) {
+                            if (dk.toLowerCase() === (domain.id || '').toLowerCase()) continue
+                            const dd = cfgd[dk]
                             if (dd != null && dd.certs != null && typeof dd.certs.cert === 'string') addCert('domain:' + (dd.dns != null ? dd.dns : (dk === '' ? '(root)' : dk)), dd.certs.cert)
                         }
                     }
-                    obj.send({ action: 'certinfo', certificates: certsOut, letsencrypt: (config.letsencrypt != null) ? config.letsencrypt : (parent.parent.config.settings != null && parent.parent.config.settings.letsencrypt != null ? parent.parent.config.settings.letsencrypt : null), leActive: parent.parent.letsencrypt != null })
+                    obj.send({ action: 'certinfo', certificates: certsOut, letsencrypt: (parent.parent.config.letsencrypt != null) ? parent.parent.config.letsencrypt : ((parent.parent.config.settings || parent.parent.config.Settings || {}).letsencrypt ?? null), leActive: parent.parent.letsencrypt != null })
                 } catch (ex) { console.log('certinfo error', ex); obj.send({ action: 'certinfo', error: 'X' }) }
             } break;
 
