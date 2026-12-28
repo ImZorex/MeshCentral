@@ -2337,7 +2337,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     const forge = parent.parent.commonOnly ? null : require('node-forge')
                     const seen = {}
                     const addCert = (name, pem) => {
-                        if (typeof pem !== 'string' || pem.indexOf('-----BEGIN CERTIFICATE-----') !== 0) return
+                        if (typeof pem !== 'string') { try { pem = Buffer.isBuffer(pem) ? pem.toString() : String(pem) } catch (x) { return } }
+                        const pemStart = pem.indexOf('-----BEGIN CERTIFICATE-----')
+                        if (pemStart < 0) return
+                        pem = pem.substring(pemStart)
                         if (seen[name]) return; seen[name] = 1
                         try {
                             const c = forge.pki.certFromPem(pem)
