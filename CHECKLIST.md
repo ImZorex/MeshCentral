@@ -14,7 +14,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] First-run `--setup` interactive wizard (bin/setup-wizard.js, meshcentral.js:251)
 - [x] Helm chart (charts/meshcentral: Chart.yaml + values.yaml) — helm-lint in CI
 - [x] Hardened image: non-root USER node + HEALTHCHECK (docker/Dockerfile:238-240)
-- [~] `npx meshcentral` bootstrap: bin/meshcentral exists; zero-config lite onboarding flow not wired
+- [x] `npx meshcentral-lite` zero-config quickstart (bin/meshcentral-lite: localhost 8080/8081 eval profile, first-account-becomes-admin, CI smoke)
 - [ ] (?) signtool / broken homeip.net display URL — string absent from fork JS; likely agent-embedded or config sample: recon needed
 - [ ] Cert recommendation (wizard hinting proper FQDN/LE vs self-signed; no code today)
 

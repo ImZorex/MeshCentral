@@ -49,6 +49,24 @@ jobs:
           if node meshcentral.js --datapath .smoke/baddata --configfile .smoke/bad.json --checkconfig; then echo 'BAD CONFIG ACCEPTED'; exit 1; fi
           echo 'CHECKCONFIG OK'
 
+      - name: meshcentral-lite quickstart smoke
+        run: |
+          mkdir -p .lite && cd .lite
+          node ../bin/meshcentral-lite > lite.log 2>&1 &
+          LP=$!
+          ok=0
+          for i in $(seq 1 30); do
+            code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:8080/ || true)
+            if [ "$code" = "200" ] || [ "$code" = "302" ]; then ok=1; break; fi
+            kill -0 $LP 2>/dev/null || break
+            sleep 2
+          done
+          kill $LP 2>/dev/null || true
+          test -f meshcentral-data/config.json || { echo 'no config written'; cat lite.log; exit 1; }
+          grep -q 'first run' lite.log || { echo 'first-run banner missing'; cat lite.log; exit 1; }
+          if [ "$ok" = "1" ]; then echo 'LITE SMOKE OK'; else echo 'LITE SMOKE FAILED'; tail -30 lite.log; exit 1; fi
+          cd ..
+
       - name: checkJs allowlist (tsconfig.checkjs.json)
         run: ./node_modules/.bin/tsc -p tsconfig.checkjs.json
 
