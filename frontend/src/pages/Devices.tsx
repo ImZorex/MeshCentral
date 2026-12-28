@@ -713,7 +713,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
             <Mi label="Delete" danger onClick={() => { const f = menu.f!; setMenu(null); deleteFile(f) }} />
           </>}
         </div>
-      ), document.body)
+      ), document.body)}
     </FloatingWindow>
   )
   async function pasteInto(dir: string[]) {

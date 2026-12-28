@@ -17,7 +17,7 @@ var CreateAgentRedirect = function (meshserver, module, serverPublicNamePort, au
     obj.options = null;
     obj.socket = null;
     obj.connectstate = -1;
-    obj.tunnelid = Math.random().toString(36).substring(2); // Generate a random client tunnel id
+    obj.tunnelid = (typeof crypto !== 'undefined' && crypto.getRandomValues) ? Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('') : Math.random().toString(36).substring(2); // Random client tunnel id (hex, matches common.sessionId format so event logs never show legacy-format ids)
     obj.protocol = module.protocol; // 1 = SOL, 2 = KVM, 3 = IDER, 4 = Files, 5 = FileTransfer
     obj.onStateChanged = null;
     obj.ctrlMsgAllowed = true;
