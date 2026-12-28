@@ -1,4 +1,5 @@
 import { Fragment } from 'preact'
+import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock, ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare, Folder, File, HardDrive} from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
