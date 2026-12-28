@@ -16,7 +16,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] Hardened image: non-root USER node + HEALTHCHECK (docker/Dockerfile:238-240)
 - [x] `npx meshcentral-lite` zero-config quickstart (bin/meshcentral-lite: localhost 8080/8081 eval profile, first-account-becomes-admin, CI smoke)
 - [ ] (?) signtool / broken homeip.net display URL — string absent from fork JS; likely agent-embedded or config sample: recon needed
-- [ ] Cert recommendation (wizard hinting proper FQDN/LE vs self-signed; no code today)
+- [x] cert recommendation engine (bin/cert-advice.js) wired into --setup guidance, --doctor rows, and a startup one-liner for public-self-signed deployments
 
 ## P2 — Backend modernization
 - [~] REST API v1 + scoped expiring bearer tokens + OpenAPI — BUILT on feat/rest-api-tokens @22fb2d77 (pushed, PR withheld per hold); openapi.json generation + 401/403 gates verified live; socket-mint E2E probe unfinished
