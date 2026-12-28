@@ -2679,6 +2679,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                     mm.agentPolicy = { name: docsP[0].name, installflags: (docsP[0].data != null && docsP[0].data.installflags != null) ? docsP[0].data.installflags : 0 }
                                     if (docsP[0].data != null && docsP[0].data.tag != null) mm.agentPolicy.tag = docsP[0].data.tag
                                     db.Set(mm)
+                                    parent.parent.DispatchEvent(['*', mm._id.toLowerCase(), user._id], obj, { etype: 'mesh', action: 'addchange', meshid: mm._id, userid: user._id, username: user.name })
                                 }
                             })
                         } else if ((command.invite != null) && (typeof command.invite == 'object') && (Array.isArray(command.invite.codes)) && (typeof command.invite.flags == 'number')) {
