@@ -28,10 +28,10 @@ const ROLE_ICON: Record<string, any> = { admin: ShieldCheck, operator: MousePoin
 const INP = inp
 function Fld(props: { label: string; req?: boolean; err?: string | false | null; children: any }) {
   return (
-    <label class="grid gap-1 text-[12px] text-ink-dim content-start">
+    <label class="grid gap-1 text-[12px] text-ink-dim">
       <span>{props.label} {props.req && <span class="text-bad">*</span>}</span>
       {props.children}
-      <span class={"text-[11px] " + (props.err ? 'text-bad' : 'invisible')}>{props.err || 'x'}</span>
+      {props.err ? <span class="text-[11px] text-bad">{props.err}</span> : null}
     </label>
   )
 }

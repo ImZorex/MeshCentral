@@ -567,7 +567,10 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
   const [filePath, setFilePath] = useState<string[]>([])           // path segments; [] = server root
   const [addr, setAddr] = useState('')                             // address bar text
   const [fileBusy, setFileBusy] = useState<string | null>(null)
-  const [clip, setClip] = useState<null | { op: 'cut' | 'copy', dir: string[], name: string, entry: FileEntry }>(null)
+  const [clip, setClip] = useState<null | { op: 'cut' | 'copy', dir: string[], names: string[] }>(null)
+  const [fsel, setFsel] = useState<Record<string, FileEntry>>({})
+  const fselRef = useRef<Record<string, FileEntry>>({})
+  fselRef.current = fsel
   const [menu, setMenu] = useState<null | { x: number, y: number, f: FileEntry | null }>(null)
   const sess = useRef<any>(null)
   const driveFix = (segs: string[]) => /^[A-Za-z]:$/.test(segs[0]) ? [segs[0] + '\\', ...segs.slice(1)] : segs
@@ -595,7 +598,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
   }, [props.dev.id])
   async function navFiles(path: string[]) {
     if (!sess.current) return
-    setFileBusy('listing'); setMenu(null)
+    setFileBusy('listing'); setMenu(null); setFsel({})
     try {
       const r = await sess.current.ls(wirePath(path))
       setFileList(r.files || []); setFilePath(path); setAddr(dispPath(path))
@@ -621,21 +624,16 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
     setFileBusy('upload ' + name)
     try { const ok = await sess.current.upload(wirePath(filePath.length ? filePath : (win ? [] : ['/'])), name, blob, (got: number, total: number) => { if (total) setFileBusy(`upload ${name} (${Math.round(got * 100 / total)}%)`) }); setFileBusy(null); return ok } catch { setFileBusy(null); return false }
   }
-  async function doPaste() {
+  async function doPaste(dir?: string[]) {
     if (!clip || !sess.current) return
     setMenu(null)
-    const sameDir = clip.dir.join('|') === filePath.join('|')
+    const target = dir || filePath
+    const sameDir = clip.dir.join('|') === target.join('|')
     try {
-      if (clip.op === 'cut') {
-        if (sameDir) { toast('Nothing to move (same folder)'); setClip(null); return }
-        await sess.current.copy(wirePath(clip.dir), wirePath(filePath), [clip.name])
-        try { await sess.current.rm(wirePath(clip.dir), clip.name) } catch { }
-        toast('Moved ' + clip.name)
-      } else {
-        if (sameDir) { const nm = 'copy of ' + clip.name; const blob = await sess.current.download(wirePath([...clip.dir, clip.name]), null); if (blob == null) throw new Error('read'); await sess.current.upload(wirePath(clip.dir), nm, blob) }
-        else await sess.current.copy(wirePath(clip.dir), wirePath(filePath), [clip.name])
-        toast('Copied ' + clip.name)
-      }
+      if (clip.op === 'cut' && sameDir) { toast('Nothing to move (same folder)'); setClip(null); return }
+      await sess.current.copy(wirePath(clip.dir), wirePath(target), clip.names)
+      if (clip.op === 'cut') { for (const nm of clip.names) { try { await sess.current.rm(wirePath(clip.dir), nm) } catch { } } }
+      toast((clip.op === 'cut' ? 'Moved ' : 'Copied ') + clip.names.length + ' item(s)' + (dir ? ' into ' + dir[dir.length - 1] : ''))
     } catch { toast('Paste failed') }
     setClip(null); navFiles(filePath)
   }
@@ -655,14 +653,38 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
     if (!nm || nm === f.n) return
     try { await sess.current.rename(wirePath(filePath.length ? filePath : ['']), f.n, nm); navFiles(filePath); toast('Renamed') } catch { toast('Rename failed') }
   }
+  function fType(f: FileEntry) { if (f.d) return 'Folder'; const m = /\.([A-Za-z0-9]{1,6})$/.exec(f.n); return m ? m[1].toUpperCase() + ' file' : 'File' }
+  function fDate(f: FileEntry) { if (!f.t) return ''; const d = new Date(f.t); if (isNaN(d as any)) return f.t; const p2 = (x: number) => String(x).padStart(2, '0'); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) }
+  const fSorted = useSort(fileList || [], { name: (f: FileEntry) => f.n.toLowerCase(), date: (f: FileEntry) => f.t || '', type: (f: FileEntry) => fType(f), size: (f: FileEntry) => f.s == null ? -1 : f.s }, 'name')
+  function selNames(prefer?: FileEntry | null): string[] { const cur = fselRef.current; const ks = Object.keys(cur); if (ks.length) return ks; return prefer ? [prefer.n] : [] }
+  function setClipNames(op: 'cut' | 'copy', prefer?: FileEntry | null) { const names = selNames(prefer); if (!names.length) return; setClip({ op, dir: filePath.slice(), names }) }
+  async function toolbarDownload() {
+    const picks = Object.values(fselRef.current).filter(f => !f.d)
+    if (!picks.length) { toast('Select file(s) to download'); return }
+    const blobs: { name: string; blob: Blob }[] = []
+    for (let i = 0; i < picks.length; i++) {
+      setFileBusy('download ' + picks[i].n + ' (' + (i + 1) + '/' + picks.length + ')')
+      const b = await downloadFileAt(filePath, picks[i].n, true)
+      if (b != null) blobs.push({ name: picks[i].n, blob: b })
+    }
+    if (!blobs.length) { setFileBusy(null); toast('Download failed'); return }
+    setFileBusy('zipping')
+    try {
+      const zip = blobs.length === 1 ? blobs[0].blob : await (await import('../files')).makeZip(blobs)
+      const a2 = document.createElement('a'); a2.href = URL.createObjectURL(zip)
+      a2.download = blobs.length === 1 ? blobs[0].name : 'files-' + filePath[filePath.length - 1] + '.zip'
+      a2.click(); setTimeout(() => URL.revokeObjectURL(a2.href), 30000)
+    } catch { toast('Zip failed') }
+    setFileBusy(null)
+  }
   function openMenu(e: any, f: FileEntry | null) {
     e.preventDefault(); e.stopPropagation()
     setMenu({ x: e.clientX, y: e.clientY, f })
   }
   return (
-    <FloatingWindow name={props.dev.name} tool="file transfer" icon={Files} onClose={props.onClose} width="64vw" height="66vh"
+    <FloatingWindow name={props.dev.name} tool="file transfer" icon={Files} onClose={props.onClose} width="49vw" height="52vh"
       noMenu
-      header={<>{fileBusy && <span class="text-accent-hi text-[12px]">{fileBusy}</span>}{clip && <span class="text-[11px] text-ink-dim ml-2">{clip.op === 'cut' ? '✂' : '⧉'} {clip.name}</span>}</>}>
+      header={<>{fileBusy && <span class="text-accent-hi text-[12px]">{fileBusy}</span>}{clip && <span class="text-[11px] text-ink-dim ml-2">{clip.op === 'cut' ? '✂' : '⧉'} {clip.names.length} item(s)</span>}</>}>
       <div class="flex items-center gap-1.5 px-2 py-1.5 border-b border-line text-[12px] shrink-0" onContextMenu={(e: any) => e.preventDefault()}>
         <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Parent folder" onClick={() => { if (filePath.length > (win ? 0 : 2)) navFiles(filePath.slice(0, -1)) }}>↑</button>
         <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Root" onClick={() => navFiles([])}>⌂</button>
@@ -674,21 +696,37 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
         <button class="px-2 py-0.5 rounded border border-line hover:bg-hover" onClick={() => { const pr = parsePath(addr); if (pr != null) navFiles(pr) }}>Go</button>
         <button class="px-2 py-0.5 rounded border border-line hover:bg-hover" onClick={newFolder}>+ Folder</button>
       </div>
+      <div class="flex items-center gap-1.5 px-2 py-1 border-b border-line/60 text-[12px] shrink-0" onContextMenu={(e: any) => e.preventDefault()}>
+        <button classList={'px-2 py-0.5 rounded border hover:bg-hover ' + (Object.keys(fsel).length ? 'border-line' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} onClick={() => { setClipNames('cut') }}>Cut</button>
+        <button classList={'px-2 py-0.5 rounded border hover:bg-hover ' + (Object.keys(fsel).length ? 'border-line' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} onClick={() => { setClipNames('copy') }}>Copy</button>
+        <button classList={'px-2 py-0.5 rounded border hover:bg-hover ' + (clip ? 'border-line' : 'border-line/40 text-ink-dim/50')} disabled={!clip} onClick={() => { doPaste() }}>Paste</button>
+        <button classList={'px-2 py-0.5 rounded border hover:bg-hover ' + (Object.keys(fsel).length ? 'border-line' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} onClick={toolbarDownload}>Download</button>
+        <span class="ml-auto text-ink-dim">{Object.keys(fsel).length ? Object.keys(fsel).length + ' selected' : (fileList ? fileList.length + ' items' : '')}</span>
+      </div>
       <div class="flex-1 overflow-auto" onContextMenu={(e: any) => openMenu(e, null)} onMouseDown={() => setMenu(null)}>
         {!fileList && <div class="p-4 text-ink-dim text-[13px]">Opening file session…</div>}
         {fileList && fileList.length > 0 && (
           <table class="w-full text-[13px]">
+            <thead>
+              <tr class="text-left text-[12px] text-ink-dim border-b border-line sticky top-0 bg-surface">
+                <SortHeader u={fSorted as any} col="name" label="Name" cls="px-3 py-1.5" />
+                <SortHeader u={fSorted as any} col="date" label="Date Modified" cls="px-3 py-1.5" />
+                <SortHeader u={fSorted as any} col="type" label="Type" cls="px-3 py-1.5" />
+                <SortHeader u={fSorted as any} col="size" label="Size" cls="px-3 py-1.5 text-right" />
+                <th class="px-3 py-1.5 w-8 text-right"><input type="checkbox" checked={fileList.length > 0 && Object.keys(fsel).length === fileList.length}
+                  onClick={(e: any) => { e.stopPropagation(); setFsel(e.target.checked ? Object.fromEntries(fileList.map(f => [f.n, f])) : {}) }} /></th>
+              </tr>
+            </thead>
             <tbody>
-              {fileList.map(f => (
-                <tr class="border-b border-line/50 last:border-0 hover:bg-hover" onContextMenu={(e: any) => openMenu(e, f)}>
-                  <td class="px-3 py-1.5 cursor-pointer" onClick={() => f.d && navFiles(fullOf(f))} onDoubleClick={() => !f.d && downloadFile(f)}>
+              {fSorted.sorted.map(f => (
+                <tr class={'border-b border-line/50 last:border-0 hover:bg-hover ' + (fsel[f.n] ? 'bg-hover/60' : '')} onContextMenu={(e: any) => openMenu(e, f)}>
+                  <td class="px-3 py-1.5 cursor-pointer" onClick={() => { if (f.d) navFiles(fullOf(f)); else setFsel(c => { const n = { ...c }; if (n[f.n]) delete n[f.n]; else n[f.n] = f; return n }) }} onDoubleClick={() => !f.d && downloadFile(f)}>
                     <span class="flex items-center gap-2">{/^[A-Za-z]:\\?$/.test(f.n) ? <HardDrive size={14} class="text-accent-hi" /> : f.d ? <Folder size={14} class="text-accent-hi" /> : <File size={14} class="text-ink-dim" />}<span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
                   </td>
+                  <td class="px-3 py-1.5 text-ink-dim tabular-nums whitespace-nowrap">{fDate(f)}</td>
+                  <td class="px-3 py-1.5 text-ink-dim">{fType(f)}</td>
                   <td class="px-3 py-1.5 text-right text-ink-dim tabular-nums">{f.s != null ? fmtSize(f.s) : ''}</td>
-                  <td class="px-3 py-1.5 text-right">
-                    {!f.d && <button class="text-ink-soft mr-2 hover:text-ink" onClick={() => downloadFile(f)}>Download</button>}
-                    <button class="text-bad hover:opacity-80" onClick={() => deleteFile(f)}>Delete</button>
-                  </td>
+                  <td class="px-3 py-1.5 text-right"><input type="checkbox" checked={!!fsel[f.n]} onClick={(e: any) => { e.stopPropagation(); setFsel(c => { const n = { ...c }; if (n[f.n]) delete n[f.n]; else n[f.n] = f; return n }) }} /></td>
                 </tr>
               ))}
             </tbody>
@@ -701,15 +739,15 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
           onMouseDown={(e: any) => e.stopPropagation()} onContextMenu={(e: any) => e.preventDefault()}>
           {menu.f == null && <>
             <Mi label="New folder" onClick={() => { setMenu(null); newFolder() }} />
-            {clip && <Mi label={'Paste' + (clip.op === 'cut' ? ' (move)' : '') + ' ' + clip.name} onClick={doPaste} />}
+            {clip && <Mi label={'Paste' + (clip.op === 'cut' ? ' (move)' : '') + ' ' + clip.names.length + ' item(s)'} onClick={() => doPaste()} />}
             <Mi label="Refresh" onClick={() => { setMenu(null); navFiles(filePath) }} />
           </>}
           {menu.f != null && <>
             {menu.f.d && <Mi label="Open" onClick={() => { const f = menu.f!; setMenu(null); navFiles([...filePath, f.n]) }} />}
-            {!menu.f.d && <Mi label="Download" onClick={() => { const f = menu.f!; setMenu(null); downloadFile(f) }} />}
-            <Mi label="Copy" onClick={() => { setClip({ op: 'copy', dir: filePath, name: menu.f!.n, entry: menu.f! }); setMenu(null) }} />
-            <Mi label="Cut" onClick={() => { setClip({ op: 'cut', dir: filePath, name: menu.f!.n, entry: menu.f! }); setMenu(null) }} />
-            {clip && menu.f && menu.f.d && <Mi label={'Paste into ' + menu.f.n} onClick={() => { const dir = [...filePath, menu.f!.n]; setMenu(null); pasteInto(dir) }} />}
+            {!menu.f.d && <Mi label="Download" onClick={() => { setMenu(null); toolbarDownload() }} />}
+            <Mi label="Copy" onClick={() => { setClipNames('copy', menu.f); setMenu(null) }} />
+            <Mi label="Cut" onClick={() => { setClipNames('cut', menu.f); setMenu(null) }} />
+            {clip && menu.f && menu.f.d && <Mi label={'Paste into ' + menu.f.n} onClick={() => { const dir = [...filePath, menu.f!.n]; setMenu(null); doPaste(dir) }} />}
             <Mi label="Rename…" onClick={() => { const f = menu.f!; setMenu(null); renameFile(f) }} />
             <div class="mx-2 my-1 border-t border-line/50" />
             <Mi label="Delete" danger onClick={() => { const f = menu.f!; setMenu(null); deleteFile(f) }} />
@@ -718,17 +756,6 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
       ), document.body)}
     </FloatingWindow>
   )
-  async function pasteInto(dir: string[]) {
-    if (!clip || !sess.current) return
-    try {
-      await sess.current.copy(wirePath(clip.dir), wirePath(dir), [clip.name])
-      if (clip.op === 'cut') { try { await sess.current.rm(wirePath(clip.dir), clip.name) } catch { } }
-      toast((clip.op === 'cut' ? 'Moved ' : 'Copied ') + clip.name + ' into ' + dir[dir.length - 1])
-      setClip(null)
-    } catch { toast('Paste failed') }
-    navFiles(filePath)
-
-  }
 }
 
 function Mi(props: { label: string; onClick: () => void; danger?: boolean }) {
