@@ -45,7 +45,7 @@ export function ServerPage(props: { portal: Portal; serverinfo: any }) {
             </div>
           ))}
         </div>
-        {(stats?.cores ?? []).length > 0 && <div class="text-[10px] text-ink-dim mt-1">{stats.cores.length} cores</div>}
+        {(stats?.cores ?? []).length > 0 && <div class="text-[11px] text-ink-dim mt-1">{stats.cores.length} cores</div>}
       </Panel>
 
       <Panel icon={<MemoryStick size={13} />} title="Memory">
@@ -55,7 +55,7 @@ export function ServerPage(props: { portal: Portal; serverinfo: any }) {
       </Panel>
 
       <Panel icon={<HardDrive size={13} />} title="Disk usage (per mount)">
-        {(stats?.disks ?? []).length === 0 ? <div class="text-[12px] text-ink-dim">—{stats && stats.disks == null ? ' (not reported on this platform)' : ''}</div> :
+        {(stats?.disks ?? []).length === 0 ? <div class="text-[13px] text-ink-dim">—{stats && stats.disks == null ? ' (not reported on this platform)' : ''}</div> :
           stats.disks.map((d: any) => <Bar key={d.mnt} label={d.mnt} sub={d.type} used={d.used} total={d.total} />)}
       </Panel>
 
@@ -103,7 +103,7 @@ function Stat(p: { label: string; value: any }) {
 }
 function Panel(p: { icon: any; title: string; children: any }) {
   return (
-    <div class="rounded-card border border-line bg-surface p-[var(--pad-card)]">
+    <div class="rounded-card border border-line bg-surface p-[var(--pad-card)] text-[13px]">
       <div class="text-[11px] uppercase tracking-wide text-ink-dim mb-2 flex items-center gap-1.5">{p.icon} {p.title}</div>
       {p.children}
     </div>
@@ -113,7 +113,7 @@ function Bar(p: { label: string; sub?: string; used: number; total: number }) {
   const pct = p.total > 0 ? Math.min(100, Math.round(p.used / p.total * 100)) : 0
   return (
     <div class="mb-2 last:mb-0">
-      <div class="flex justify-between text-[12px] mb-0.5">
+      <div class="flex justify-between text-[13px] mb-0.5">
         <span class="font-mono">{p.label}{p.sub ? <span class="text-ink-dim font-sans"> · {p.sub}</span> : null}</span>
         <span class="text-ink-dim">{fmt(p.used)} / {fmt(p.total)} ({pct}%)</span>
       </div>

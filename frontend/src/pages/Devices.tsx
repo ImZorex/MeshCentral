@@ -680,7 +680,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
               {fileList.map(f => (
                 <tr class="border-b border-line/50 last:border-0 hover:bg-hover" onContextMenu={(e: any) => openMenu(e, f)}>
                   <td class="px-3 py-1.5 cursor-pointer" onClick={() => f.d && navFiles(fullOf(f))} onDoubleClick={() => !f.d && downloadFile(f)}>
-                    <span class="flex items-center gap-2">{f.d ? <Folder size={14} class="text-accent-hi" /> : /^[A-Za-z]:$/.test(f.n) ? <HardDrive size={14} class="text-accent-hi" /> : <File size={14} class="text-ink-dim" />}<span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
+                    <span class="flex items-center gap-2">{f.d ? <Folder size={14} class="text-accent-hi" /> : /^[A-Za-z]:\\?$/.test(f.n) ? <HardDrive size={14} class="text-accent-hi" /> : <File size={14} class="text-ink-dim" />}<span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
                   </td>
                   <td class="px-3 py-1.5 text-right text-ink-dim tabular-nums">{f.s != null ? fmtSize(f.s) : ''}</td>
                   <td class="px-3 py-1.5 text-right">
@@ -693,7 +693,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
           </table>
         )}
       </div>
-      {menu && (
+      {menu && createPortal((
         <div class="fixed z-50 min-w-[11rem] rounded-md border border-line bg-surface shadow-lg py-1 text-[12.5px]"
           style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 260) }}
           onMouseDown={(e: any) => e.stopPropagation()} onContextMenu={(e: any) => e.preventDefault()}>
@@ -713,7 +713,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
             <Mi label="Delete" danger onClick={() => { const f = menu.f!; setMenu(null); deleteFile(f) }} />
           </>}
         </div>
-      )}
+      ), document.body)
     </FloatingWindow>
   )
   async function pasteInto(dir: string[]) {

@@ -59,7 +59,7 @@ export function openFileSession(c: McClient, nodeid: string) {
       sendText({ action: 'ls', reqid: Math.floor(Math.random() * 1e6), path })
       const r = await wait('lsdata')
       const dir = r.dir === null ? [] : (r.dir || [])
-      return { files: dir.map((x: any) => ({ n: x.n, d: x.t === 2, s: x.s, t: x.d ? String(x.d).slice(0, 10) : undefined })) }
+      return { files: dir.map((x: any) => ({ n: x.n, d: x.t === 2 || x.t === 1, s: x.s, t: x.d ? String(x.d).slice(0, 10) : undefined })) }
     },
     async mkdir(path: string) { sendText({ action: 'mkdir', reqid: Math.floor(Math.random() * 1e6), path }); return await wait('result').catch(() => null) },
     async rm(path: string, name: string) { sendText({ action: 'rm', reqid: Math.floor(Math.random() * 1e6), path, delfiles: [name], rec: false }); return await wait('result').catch(() => null) },

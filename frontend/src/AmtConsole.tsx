@@ -171,7 +171,7 @@ export function AmtConsole (props: Props) {
   }
 
   return (
-    <FloatingWindow name="Intel AMT" icon={Cpu} tool={props.devname ?? props.nodeid.slice(-8)} onClose={props.onClose} width="72rem" height="82vh"
+    <FloatingWindow name="Intel AMT" icon={Cpu} tool={props.devname ?? props.nodeid.slice(-8)} onClose={props.onClose} width="70vw" height="74vh"
       header={<>
         <div class="flex-1" />
         <button onClick={() => op('upgradetoacm')} class="flex items-center gap-1 px-2 py-1 rounded border border-line hover:bg-hover text-[11px]"><ShieldCheck size={12} />Upgrade to ACM</button>
