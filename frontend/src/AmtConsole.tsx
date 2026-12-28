@@ -6,12 +6,13 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { FloatingWindow } from './FloatingWindow'
 import { ShieldCheck, OctagonX, Cpu } from 'lucide-preact'
 
-type Pane = 'status' | 'kvm' | 'sol' | 'hw' | 'evlog' | 'audit' | 'net' | 'presence' | 'users' | 'subs' | 'alarms' | 'wsman'
+type Pane = 'status' | 'kvm' | 'sol' | 'storage' | 'hw' | 'evlog' | 'audit' | 'net' | 'presence' | 'users' | 'subs' | 'alarms' | 'wsman'
 
 const MENU: [Pane, string][] = [
   ['status', 'System Status'],
   ['kvm', 'Remote Desktop'],
   ['sol', 'Serial over LAN'],
+  ['storage', 'Redirection Storage'],
   ['hw', 'Hardware Information'],
   ['evlog', 'Event Log'],
   ['audit', 'Audit Log'],
@@ -52,12 +53,80 @@ export function AmtConsole (props: Props) {
   const solTermRef = useRef<any>(null)
   const solRedirRef = useRef<any>(null)
   const [solPhase, setSolPhaseState] = useState<'idle' | 'connecting' | 'live'>('idle')
+  const storRef = useRef<HTMLDivElement | null>(null)
+  const storWsRef = useRef<any>(null)
+  const storStateRef = useRef<any>(null)
+  const [storState, setStorState] = useState<'closed' | 'open' | 'mounted'>('closed')
+  const [storImages, setStorImages] = useState<{ cdrom: string[], floppy: string[] } | null>(null)
+  const [storNote, setStorNote] = useState<string>('')
+  const meRef = useRef<string>('')
   const solPhaseRef = useRef<'idle' | 'connecting' | 'live'>('idle')
   const redirRef = useRef<any>(null)
   const deskModRef = useRef<any>(null)
   const seq = useRef(0)
   const paneRef = useRef<Pane>('status')
   paneRef.current = pane
+
+  // Redirection storage (server-side IDE-R): the browser talks to webider.ashx, which
+  // speaks AMT's media-redirection protocol over the agent's CIRA channel. Images live
+  // in the user's server file folder (meshcentral-files/domain*/user-*/); the server's
+  // 'dialog' payload carries a select list of them (option values are URI-encoded names).
+  const storSelRef = useRef<HTMLDivElement | null>(null)
+  function storWsUrl() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/webider.ashx?host=' + props.nodeid + '&port=16994&tls=0&serverauth=1' }
+  function openStor() {
+    if (storWsRef.current != null) return
+    setStorNote(''); setStorImages(null)
+    try {
+      const ws = new WebSocket(storWsUrl())
+      storWsRef.current = ws
+      ws.onopen = () => { setStorState('open'); ws.send(JSON.stringify({ action: 'start' })) }
+      ws.onmessage = (ev: any) => {
+        let m: any = null; try { m = JSON.parse(String(ev.data)) } catch { return }
+        if (m.action === 'dialog') {
+          // String-level extraction (no DOM sink: the html comes off the socket, and we
+          // only ever need the option value lists). Server builds:
+          //   <select id=xxCdromImagesSelect><option value='enc-name'>...
+          const html = String((m.args && m.args.html) || '')
+          const grab = (id: string) => {
+            const sec = html.split('id=' + id)[1] || ''
+            const opts: string[] = []; let x
+            const re = /<option value='([^']*)'/g
+            while ((x = re.exec(sec.slice(0, (sec.indexOf('</select>') >= 0 ? sec.indexOf('</select>') : 4000))))) if (x[1] !== '') opts.push(x[1])
+            return opts
+          }
+          const cdrom = grab('xxCdromImagesSelect'), floppy = grab('xxFloppyImagesSelect')
+          if (cdrom.length === 0 && floppy.length === 0) setStorNote(html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120))
+          setStorImages({ cdrom, floppy })
+        }
+        if (m.action === 'state') { setStorState(Number(m.state) > 0 ? 'mounted' : 'open') }
+        if (m.action === 'error') { setStorNote('IDER error code ' + m.code); setStorState('open') }
+      }
+      ws.onclose = () => { storWsRef.current = null; setStorState('closed') }
+      ws.onerror = () => { setStorNote('WebIDER socket failed') }
+    } catch (e) { setStorNote('WebIDER unavailable: ' + String(e)) }
+  }
+  function closeStor() { try { storWsRef.current && storWsRef.current.close() } catch { } storWsRef.current = null; setStorState('closed') }
+  function storMount() {
+    const ws = storWsRef.current, host = storSelRef.current
+    if (ws == null || host == null) return
+    const cd = host.querySelector('[data-stor=cd]') as any, fl = host.querySelector('[data-stor=fl]') as any, st = host.querySelector('[data-stor=st]') as any
+    // NB: both path keys must always be present as strings - amt-ider.js coerces an
+    // omitted key to the literal 'undefined' (upstream else-branch bug) and then fails
+    // existsSync on it. Empty string is the 'not used' value the server expects.
+    const args: any = { ider: 1, iderStart: st ? Number(st.value) : 0, floppyPath: (fl && fl.value) || '', cdromPath: (cd && cd.value) || '' }
+    if (!args.floppyPath && !args.cdromPath) { setStorNote('Pick a CD-ROM or floppy image first'); return }
+    ws.send(JSON.stringify({ action: 'dialogResponse', args }))
+  }
+  function storUpload(files: FileList | null) {
+    if (files == null || files.length === 0) return
+    const fd = new FormData()
+    fd.append('link', meRef.current || 'user//')
+    for (const f of Array.from(files)) fd.append('files', f, f.name)
+    setStorNote('Uploading ' + files.length + ' image(s)...')
+    fetch('/uploadfile.ashx', { method: 'POST', body: fd, credentials: 'include' })
+      .then(r => { setStorNote(r.ok ? 'Upload done - use Refresh' : 'Upload failed (' + r.status + ')') })
+      .catch(() => setStorNote('Upload failed'))
+  }
   const client = props.client
 
   useEffect(() => {
@@ -65,6 +134,7 @@ export function AmtConsole (props: Props) {
     if (pane === 'status') loadStatus()
     if (pane !== 'kvm') { const h = deskRef.current; if (h != null) h.innerHTML = '' }
     if (pane !== 'sol' && solPhaseRef.current !== 'idle') { try { solRedirRef.current && solRedirRef.current.Stop() } catch { } solRedirRef.current = null; if (solRef.current) solRef.current.innerHTML = ''; setSolPhase('idle'); if (solPrevKeysRef.current) { document.onkeyup = solPrevKeysRef.current.ku; document.onkeydown = solPrevKeysRef.current.kd; document.onkeypress = solPrevKeysRef.current.kp; solPrevKeysRef.current = null } }
+    if (pane !== 'storage' && storWsRef.current != null) { try { storWsRef.current.close() } catch { } storWsRef.current = null; setStorState('closed') }
     return () => { stopStream() }
   }, [pane, props.nodeid])
 
@@ -90,7 +160,9 @@ export function AmtConsole (props: Props) {
   // Power codes 2/5/8/10/12/14/16/302 proven against amtmanager.js actiontype comments (#108-era).
   function sendKvmPower(t: number) {
     if (!client) return
-    const off = client.on('poweraction', (m: any) => {
+    const offMe = client.on('authResult', (m: any) => { if (typeof m.userid == 'string') meRef.current = m.userid })
+  useEffect(() => () => offMe(), [])
+  const off = client.on('poweraction', (m: any) => {
       if (m.responseid === 'spa-kvmpow') { props.toast && props.toast(m.result === 'fail' ? 'Power action failed' : 'Power action sent'); off() }
     })
     setTimeout(() => off(), 10000)
@@ -318,6 +390,28 @@ export function AmtConsole (props: Props) {
                 <span class="ml-auto text-ink-dim" title="Serial over LAN (BIOS-level text console). The terminal takes over the keyboard while connected.">AMT SOL</span>
               </div>
               <div ref={solRef} class="flex-1 min-h-0 bg-black" />
+            </div>
+          )}
+          {pane === 'storage' && (
+            <div class="p-2 text-[12px]" ref={storSelRef}>
+              <div class="flex items-center gap-2 mb-2">
+                <button onClick={() => (storState === 'closed' ? openStor() : closeStor())}
+                  class={`h-6 px-2.5 rounded border ${storState === 'closed' ? 'border-line hover:bg-hover' : 'border-bad/50 text-bad hover:bg-bad/10'}`}>
+                  {storState === 'closed' ? 'Connect' : 'Disconnect'}</button>
+                {storState !== 'closed' && <button onClick={storMount} class="h-6 px-2.5 rounded border border-line hover:bg-hover">Mount</button>}
+                {storState !== 'closed' && <button onClick={() => { const ws = storWsRef.current; if (ws) ws.send(JSON.stringify({ action: 'start' })) }} class="h-6 px-2.5 rounded border border-line hover:bg-hover">Refresh</button>}
+                <span class="text-ink-dim">{storState === 'mounted' ? 'Media mounted - AMT sees it as a virtual drive' : storState === 'open' ? 'Connected - pick image(s) and Mount' : 'Idle (images live in your server Files folder)'}</span>
+              </div>
+              {storState !== 'closed' && storImages && (
+                <div class="grid gap-2 max-w-md">
+                  <label class="grid gap-1">CD-ROM image<select data-stor="cd" class="h-6 rounded border border-line bg-raised px-1 text-[12px]"><option value=''>None</option>{storImages.cdrom.map((v: string) => <option value={v}>{decodeURIComponent(v)}</option>)}</select></label>
+                  <label class="grid gap-1">Floppy image<select data-stor="fl" class="h-6 rounded border border-line bg-raised px-1 text-[12px]"><option value=''>None</option>{storImages.floppy.map((v: string) => <option value={v}>{decodeURIComponent(v)}</option>)}</select></label>
+                  <label class="grid gap-1">Session start<select data-stor="st" class="h-6 rounded border border-line bg-raised px-1 text-[12px]"><option value="0">On next boot</option><option value="1">Current session</option></select></label>
+                </div>
+              )}
+              <div class="mt-3"><input type="file" accept=".iso,.img" multiple class="text-[11px]" onChange={(e: any) => storUpload(e.target.files)} /></div>
+              <div class="mt-2 text-[11px] text-ink-dim max-w-lg">To boot from the mounted CD, use Power - Reset with boot override (AMT one-time CD boot), then the virtual media answers the boot reads.</div>
+              {storNote !== '' && <div class="mt-1 text-[11px] text-warn">{storNote}</div>}
             </div>
           )}
           {pane === 'hw' && client && <EnumPane client={client} nodeid={props.nodeid} classes={PANE_ENUMS.hw} />}
