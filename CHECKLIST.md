@@ -30,7 +30,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] file-explorer overhaul (columns/sort/multi-select/toolbar-zip/window parity) #115; toolbar redesign #116; order fix #117
 - [x] 3c granular rights editor (site bits + per-group overrides) + Sessions page (live, kick) + agent invitation (code/link) — PR #123
 - [x] 3d agent-policy editor (Policies page, CRUD verbs, sync policy cache) + group mapping (editmesh agentpolicyid, InstallFlags resolved into .msh downloads; AMT policy editor already shipped) — PR #124
-- [ ] 3e group membership editors + device-move
+- [x] 3e group membership editors + device-move — VERIFIED end-to-end (server suite 10/10: add/edit-rights/remove round-trips w/ DB asserts + changeDeviceMesh move/restore; UI: add/remove member + bulk device move live on bench). PR #125 adds the honest non-empty-group delete warning (group delete cascades device records today).
 - [ ] 3f config domains/certs/plugins forms (SMTP section exists)
 - [ ] 3g sharing / messenger / one-time-links pages
 - [ ] 3h LEGACY RIP-OUT GATE — delete views/default*.handlebars + legacy JS (blocked on 3c-3g parity)
