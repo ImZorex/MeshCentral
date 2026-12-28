@@ -86,10 +86,9 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
   useEffect(() => {
     if (!client) return
     const off = client.on('policylist', (m: any) => { if (Array.isArray(m.policies)) setPols(m.policies) })
-    client.on('meshes', () => client.send({ action: 'getpolicylist' }))
+    const offm = client.on('meshes', () => client.send({ action: 'getpolicylist' }))
     client.send({ action: 'getpolicylist' })
-    setTimeout(() => off(), 8000)
-    return () => off()
+    return () => { off(); offm() }
   }, [client])
   function setAgentPolicy(g: McGroup, pid: string | null) {
     if (!client) return

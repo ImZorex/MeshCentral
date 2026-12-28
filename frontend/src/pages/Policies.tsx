@@ -16,8 +16,8 @@ export function PoliciesPage(props: { portal: Portal; groups: { id: string; name
     if (!client) return
     const off = client.on('policylist', (m: any) => { if (Array.isArray(m.policies)) setList(m.policies) })
     client.send({ action: 'getpolicylist' })
-    setTimeout(() => off(), 8000)
-    return () => off()
+    const t = setInterval(() => client.send({ action: 'getpolicylist' }), 15000)  // keep fresh; listener lives with the page
+    return () => { off(); clearInterval(t) }
   }, [client])
 
   const usersOf = (pid: string) => props.groups.filter(g => g.agentPolicyId === pid)
