@@ -2343,7 +2343,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         pem = pem.substring(pemStart)
                         if (seen[name]) return; seen[name] = 1
                         try {
-                            const c = forge.pki.certFromPem(pem)
+                            const c = forge.pki.certificateFromPem(pem)
                             const attr = a => { const f = c.subject.attributes.find(x => x.shortName === a || x.name === a); return f ? f.value : null }
                             certsOut.push({ name: name, cn: attr('CN') || attr('commonName'), issuer: (function () { const f = c.issuer.attributes.find(x => x.shortName === 'CN'); return f ? f.value : String(c.issuer.attributes.map(a => a.value).join(' ')) })(), notBefore: c.validity.notBefore, notAfter: c.validity.notAfter, selfsigned: JSON.stringify(c.subject.attributes) === JSON.stringify(c.issuer.attributes), sans: (function () { const e = c.getExtension('subjectAltName'); return e ? e.altNames.map(x => x.value) : [] })() })
                         } catch (ex) { certsOut.push({ name: name, error: 'unparsable: ' + ex }) }
