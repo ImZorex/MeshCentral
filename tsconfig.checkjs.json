@@ -12,10 +12,11 @@
     "types": [
       "node"
     ],
+    "maxNodeModuleJsDepth": 0,
     "typeRoots": [
+      "node_modules/@types",
       "frontend/node_modules/@types"
-    ],
-    "maxNodeModuleJsDepth": 0
+    ]
   },
   "files": [
     "config-schema.js",
