@@ -90,6 +90,13 @@ async function runWizard(datapath) {
     fs.writeFileSync(configPath, JSON.stringify({ settings: settings }, null, 2) + '\n');
 
     console.log('\n  Config written to:\n    ' + configPath + '\n');
+    try {
+        const advice = require('./cert-advice.js').advise({ settings: settings })
+        console.log('  Certificate guidance (' + advice.mode + '):')
+        for (const l of advice.lines) console.log('    - ' + l)
+        console.log('')
+    } catch (ex) { console.log('  (certificate advice unavailable: ' + ex.message + ')\n') }
+
     console.log('  Next steps:');
     console.log('    1. Start the server:            node meshcentral.js');
     console.log('    2. Verify everything works:     node meshcentral.js --doctor');

@@ -172,6 +172,13 @@ function runDoctor(parent, done) {
         else add('PASS', 'Let\'s Encrypt', 'mode ' + sget('LetsEncrypt') + ', email ' + sget('MailTo'));
     }
 
+    // 6b: Certificate recommendation (shared engine with --setup and startup hint)
+    try {
+        const ca = require('./cert-advice.js').advise(parent.config)
+        if (ca.mode === 'public-selfsigned' || ca.mode === 'le-staging') for (const l of ca.lines) add('WARN', 'Cert advice (' + ca.mode + ')', l)
+        else for (const l of ca.lines) add('INFO', 'Cert advice (' + ca.mode + ')', l)
+    } catch (ex) { add('WARN', 'Cert advice', String(ex).slice(0, 70)) }
+
     // 7: Server name / DNS
     if (typeof sget('ServerName') === 'string' && sget('ServerName').indexOf('.') > 0) {
         later(function (cb) {

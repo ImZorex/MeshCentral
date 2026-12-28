@@ -54,6 +54,7 @@ function CreateMeshCentralServer(config, args) {
     obj.config = config;              // Configuration file
     common.idFormatHex = !((obj.config.settings && obj.config.settings.idformat === 'legacy') || (obj.config.Settings && obj.config.Settings.idformat === 'legacy'));
     applyHashPepper();                // Wire password hash pepper for all startup modes (incl. one-shots)
+    try { const ca = require('./bin/cert-advice.js').advise(obj.config); if (ca.mode === 'public-selfsigned') console.log('CERT ADVICE: ' + ca.lines[0]); } catch (ex) { }
     obj.dbconfig = {};                // Persistance values, loaded from database
     obj.certificateOperations = null;
     obj.defaultMeshCmd = null;
