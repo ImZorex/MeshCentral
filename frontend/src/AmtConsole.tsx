@@ -101,9 +101,10 @@ export function AmtConsole (props: Props) {
     const ws = storWsRef.current, host = storSelRef.current
     if (ws == null || host == null) return
     const cd = host.querySelector('[data-stor=cd]') as any, fl = host.querySelector('[data-stor=fl]') as any, st = host.querySelector('[data-stor=st]') as any
-    const args: any = { ider: 1, iderStart: st ? Number(st.value) : 0 }
-    if (fl && fl.value) args.floppyPath = fl.value
-    if (cd && cd.value) args.cdromPath = cd.value
+    // NB: both path keys must always be present as strings - amt-ider.js coerces an
+    // omitted key to the literal 'undefined' (upstream else-branch bug) and then fails
+    // existsSync on it. Empty string is the 'not used' value the server expects.
+    const args: any = { ider: 1, iderStart: st ? Number(st.value) : 0, floppyPath: (fl && fl.value) || '', cdromPath: (cd && cd.value) || '' }
     if (!args.floppyPath && !args.cdromPath) { setStorNote('Pick a CD-ROM or floppy image first'); return }
     ws.send(JSON.stringify({ action: 'dialogResponse', args }))
   }
