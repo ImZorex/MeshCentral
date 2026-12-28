@@ -28,7 +28,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] 3a shell + core pages; [x] 3b detail panes incl. KVM, terminal, files, registry, services, software
 - [x] SOL (AMT serial console) #112; IDE-R/Redirection Storage #113; consent opt-in for media/SOL #114
 - [x] file-explorer overhaul (columns/sort/multi-select/toolbar-zip/window parity) #115; toolbar redesign #116; order fix #117
-- [ ] 3c per-user permissions editor + sessions view + invite links
+- [x] 3c granular rights editor (site bits + per-group overrides) + Sessions page (live, kick) + agent invitation (code/link) — PR #123
 - [ ] 3d agent-policy editor + group mapping
 - [ ] 3e group membership editors + device-move
 - [ ] 3f config domains/certs/plugins forms (SMTP section exists)
