@@ -1,9 +1,6 @@
 import { Fragment } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import {
-  Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare,
-} from 'lucide-preact'
+import {Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock, ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare, Folder, File, HardDrive} from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
@@ -683,7 +680,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
               {fileList.map(f => (
                 <tr class="border-b border-line/50 last:border-0 hover:bg-hover" onContextMenu={(e: any) => openMenu(e, f)}>
                   <td class="px-3 py-1.5 cursor-pointer" onClick={() => f.d && navFiles(fullOf(f))} onDoubleClick={() => !f.d && downloadFile(f)}>
-                    <span class="flex items-center gap-2"><Boxes size={14} class={f.d ? 'text-accent-hi' : 'text-ink-dim'} /><span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
+                    <span class="flex items-center gap-2">{f.d ? <Folder size={14} class="text-accent-hi" /> : /^[A-Za-z]:$/.test(f.n) ? <HardDrive size={14} class="text-accent-hi" /> : <File size={14} class="text-ink-dim" />}<span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
                   </td>
                   <td class="px-3 py-1.5 text-right text-ink-dim tabular-nums">{f.s != null ? fmtSize(f.s) : ''}</td>
                   <td class="px-3 py-1.5 text-right">

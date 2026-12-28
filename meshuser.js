@@ -544,6 +544,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if ((agentstats.invalidMeshTypeCount + agentstats.invalidMeshType2Count) > 0) { errorCountersCount++; errorCounters.InvalidDeviceGroupType = (agentstats.invalidMeshTypeCount + agentstats.invalidMeshType2Count); }
                 //if (agentstats.duplicateAgentCount > 0) { errorCountersCount++; errorCounters.DuplicateAgent = agentstats.duplicateAgentCount; }
 
+                // SPA Server page metrics (siteadmins already gated above). All sampling is
+                // delta-based with a shared cache so multiple admin sockets don't multiply work.
+                try { var m2 = sampleServerMetrics(parent); for (var k in m2) { stats[k] = m2[k]; } } catch (ex) { }
                 // Send out the stats
                 stats.values = { ServerState: serverStats }
                 if (errorCountersCount > 0) { stats.values.AgentErrorCounters = errorCounters; }
@@ -7574,6 +7577,72 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 }
             });
         }
+    }
+
+    // Shared server-metrics sampler for the SPA Server page. Deltas (per-core CPU, net rates)
+    // land on the second and later ticks; the cache is module-level on purpose - timers from
+    // several admin connections share one stream of samples.
+    var serverMetricsCache = { cpus: null, net: null }
+    function sampleServerMetrics(parent) {
+        const out = {}
+        const now = Date.now()
+        try {
+            const cpus = require('os').cpus()
+            if (serverMetricsCache.cpus != null && serverMetricsCache.cpus.length === cpus.length) {
+                out.cores = cpus.map((c, i) => {
+                    const p = serverMetricsCache.cpus[i]
+                    const dt = (c.times.user + c.times.nice + c.times.sys + c.times.idle + c.times.irq) - (p.t.user + p.t.nice + p.t.sys + p.t.idle + p.t.irq)
+                    const di = c.times.idle - p.t.idle
+                    return dt > 0 ? Math.round(100 * (1 - di / dt)) : 0
+                })
+                out.cpu = Math.round(out.cores.reduce((a, b) => a + b, 0) / out.cores.length)
+            }
+            serverMetricsCache.cpus = cpus.map(c => ({ t: c.times }))
+        } catch (ex) { }
+        try {
+            const cur = { r: 0, w: 0 }
+            for (const l of require('fs').readFileSync('/proc/net/dev', 'utf8').split('\n')) {
+                const m = /^\s*(\w+):(.*)$/.exec(l)
+                if (m == null || m[1] === 'lo') continue
+                const f = m[2].trim().split(/\s+/).map(Number)
+                cur.r += f[0]; cur.w += f[8]
+            }
+            if (serverMetricsCache.net != null && now > serverMetricsCache.net.t) {
+                const secs = (now - serverMetricsCache.net.t) / 1000
+                out.netIn = Math.max(0, Math.round((cur.r - serverMetricsCache.net.r) / secs))
+                out.netOut = Math.max(0, Math.round((cur.w - serverMetricsCache.net.w) / secs))
+            }
+            serverMetricsCache.net = { t: now, r: cur.r, w: cur.w }
+        } catch (ex) { }
+        try {
+            const mi = require('fs').readFileSync('/proc/meminfo', 'utf8')
+            out.swapTotal = Number((/SwapTotal:\s+(\d+)/.exec(mi) || [0, 0])[1]) * 1024
+            out.swapFree = Number((/SwapFree:\s+(\d+)/.exec(mi) || [0, 0])[1]) * 1024
+        } catch (ex) { }
+        try { out.uptime = Math.round(require('os').uptime()); out.serverUptime = Math.round(process.uptime()) } catch (ex) { }
+        if (parent.parent.platform != 'win32') {
+            try {
+                const seen = {}; out.disks = []
+                for (const l of require('fs').readFileSync('/proc/mounts', 'utf8').split('\n')) {
+                    const f = l.split(/\s+/); if (f.length < 3) continue
+                    const dev = f[0], mnt = f[1], type = f[2]
+                    if (!/^\/dev\//.test(dev) && type !== 'zfs' && type !== 'btrfs') continue
+                    if (type === 'squashfs' || mnt === '/boot/efi') continue
+                    if (seen[dev]) continue; seen[dev] = 1
+                    try {
+                        const st = require('fs').statfsSync(mnt)
+                        const total = Number(st.blocks) * Number(st.bsize)
+                        const free = Number(st.bfree) * Number(st.bsize)
+                        if (total > 0) out.disks.push({ mnt, type, total, used: total - free })
+                    } catch (ex) { }
+                }
+            } catch (ex) { }
+        }
+        if (parent.parent.gitCommit === undefined) {
+            try { parent.parent.gitCommit = require('child_process').execSync('git rev-parse --short HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch (ex) { parent.parent.gitCommit = null }
+        }
+        out.git = parent.parent.gitCommit
+        return out
     }
 
     function serverCommandServerStats(command) {
