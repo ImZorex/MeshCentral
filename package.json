@@ -18,11 +18,12 @@
   "author": "Ylian Saint-Hilaire <ylianst@gmail.com>",
   "main": "meshcentral.js",
   "bin": {
-    "meshcentral": "bin/meshcentral"
+    "meshcentral": "bin/meshcentral",
+    "meshcentral-lite": "bin/meshcentral-lite"
   },
   "devDependencies": {
-    "typescript": "^7.0.2",
-    "@types/node": "^22.0.0"
+    "@types/node": "^22.0.0",
+    "typescript": "^7.0.2"
   },
   "license": "Apache-2.0",
   "files": [

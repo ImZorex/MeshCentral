@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+/*
+Copyright (c) DotPlanet Technologies, Inc. and contributors.
+For Apache 2.0 license see LICENSE.
+
+meshcentral-lite — zero-argument localhost quickstart (P1 onboarding).
+
+  npx meshcentral-lite
+
+Creates ./meshcentral-data/config.json (if absent) with a safe evaluation
+profile — HTTPS on localhost:8080, redirects on 8081, SQLite, self-generated
+certificate, no open account signup — then starts the server normally. On a
+server with zero users MeshCentral makes the FIRST account created an
+administrator (webserver.js loadUsers path), so there is nothing else to run:
+open https://localhost:8080, accept the certificate warning, create your
+account, done.
+
+An existing config is NEVER touched — re-running this command is just
+"start the server". For anything beyond a local evaluation run
+`npx meshcentral --setup` (full wizard: TLS choices, real database, record
+encryption, login lockout).
+*/
+
+const fs = require('fs');
+const path = require('path');
+const Crypto = require('crypto');
+
+const datapath = path.resolve(process.cwd(), 'meshcentral-data');
+const configPath = path.join(datapath, 'config.json');
+
+if (!fs.existsSync(configPath)) {
+    fs.mkdirSync(datapath, { recursive: true });
+    const config = {
+        settings: {
+            _comment: 'meshcentral-lite quickstart profile — local evaluation only. Edit for production or run: meshcentral --setup',
+            Port: 8080,
+            RedirPort: 8081,
+            servername: 'localhost',
+            HashPepper: Crypto.randomBytes(32).toString('base64')
+        },
+        domains: {
+            '': { newaccounts: false }
+        }
+    };
+    fs.writeFileSync(configPath, JSON.stringify(config, null, 4) + '\n');
+    console.log('meshcentral-lite: wrote ' + configPath + ' (first run).');
+}
+
+// Keep user-supplied flags working; --datapath only fills the default slot.
+if (!process.argv.slice(2).some(a => a.startsWith('--datapath'))) process.argv.push('--datapath', datapath);
+
+console.log('meshcentral-lite: starting server on https://localhost:8080/  (redirects http://localhost:8081/)');
+console.log('meshcentral-lite: first account created there becomes the administrator. To stop: Ctrl-C.');
+require('../meshcentral.js').mainStart();

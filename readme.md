@@ -1,5 +1,19 @@
 # MeshCentral
 
+
+### Zero-config quickstart
+
+```
+npx meshcentral-lite
+```
+
+Writes a safe localhost evaluation profile to `./meshcentral-data/config.json`
+(first run only — existing configs are never touched) and starts the server.
+Open **https://localhost:8080**, create your account — the first one becomes
+the administrator. For anything beyond a local evaluation run
+`meshcentral --setup` (full wizard).
+
+
 ## Table of Contents
 
 [About](#about)
