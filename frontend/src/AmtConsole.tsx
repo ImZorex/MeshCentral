@@ -83,10 +83,19 @@ export function AmtConsole (props: Props) {
       ws.onmessage = (ev: any) => {
         let m: any = null; try { m = JSON.parse(String(ev.data)) } catch { return }
         if (m.action === 'dialog') {
-          const doc = new DOMParser().parseFromString(String((m.args && m.args.html) || ''), 'text/html')
-          const grab = (id: string) => [...doc.querySelectorAll('#' + id + ' option')].map(o => (o as any).value).filter((v: string) => v !== '')
+          // String-level extraction (no DOM sink: the html comes off the socket, and we
+          // only ever need the option value lists). Server builds:
+          //   <select id=xxCdromImagesSelect><option value='enc-name'>...
+          const html = String((m.args && m.args.html) || '')
+          const grab = (id: string) => {
+            const sec = html.split('id=' + id)[1] || ''
+            const opts: string[] = []; let x
+            const re = /<option value='([^']*)'/g
+            while ((x = re.exec(sec.slice(0, (sec.indexOf('</select>') >= 0 ? sec.indexOf('</select>') : 4000))))) if (x[1] !== '') opts.push(x[1])
+            return opts
+          }
           const cdrom = grab('xxCdromImagesSelect'), floppy = grab('xxFloppyImagesSelect')
-          if (cdrom.length === 0 && floppy.length === 0) setStorNote((doc.body.textContent || '').slice(0, 120))
+          if (cdrom.length === 0 && floppy.length === 0) setStorNote(html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120))
           setStorImages({ cdrom, floppy })
         }
         if (m.action === 'state') { setStorState(Number(m.state) > 0 ? 'mounted' : 'open') }
