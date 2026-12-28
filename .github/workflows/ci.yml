@@ -42,6 +42,13 @@ jobs:
           echo '--- server log ---'; cat .smoke/server.log
           if [ "$ok" = "1" ]; then echo 'SMOKE OK'; else echo 'SMOKE FAILED'; exit 1; fi
 
+      - name: config schema check (--checkconfig)
+        run: |
+          node meshcentral.js --datapath .smoke/meshcentral-data --checkconfig || { echo 'valid config rejected'; exit 1; }
+          printf '{\n \"Settings\": {\n  \"port\": \"http\"\n }\n}' > .smoke/bad.json
+          if node meshcentral.js --datapath .smoke/baddata --configfile .smoke/bad.json --checkconfig; then echo 'BAD CONFIG ACCEPTED'; exit 1; fi
+          echo 'CHECKCONFIG OK'
+
       - name: meshctrl sanity
         run: node meshctrl.js --help > /dev/null 2>&1 || true
 

@@ -60,6 +60,14 @@ function versionLt(a, b) { // "22.20.0" < "22.21.1"
 
 function runDoctor(parent, done) {
     var obj = { args: parent.args, config: parent.config, db: parent.db, path: path, fs: fs };
+    try { // config-schema validation folded into --doctor (shared with --check-config)
+        let rawCfg = parent.config
+        try { rawCfg = JSON.parse(fs.readFileSync((parent.args && parent.args.configfile) ? parent.args.configfile : path.join(parent.datapath, 'config.json'), 'utf8')) } catch (ex) { }
+        const cr = require('../config-schema.js').validateConfig(rawCfg)
+        for (const e of cr.errors) add('FAIL', 'config-schema', e.path + ': ' + e.msg)
+        for (const w of cr.warnings) add('WARN', 'config-schema', (w.path || '') + ': ' + (w.msg || 'check spelling'))
+        if (!cr.errors.length) add('PASS', 'config-schema', 'valid (' + cr.warnings.length + ' warning(s), ' + cr.notes.length + ' note(s))')
+    } catch (ex) { add('WARN', 'config-schema', String(ex).slice(0, 70)) }
     var settings = (parent.config && parent.config.settings) ? parent.config.settings : {};
     // MeshCentral lowercases all config keys on load; accept both original and lower-cased spellings.
     function sget(name) { if (settings[name] !== undefined) return settings[name]; if (settings[name.toLowerCase()] !== undefined) return settings[name.toLowerCase()]; return undefined; }

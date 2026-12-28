@@ -7,7 +7,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] CI: 7-check matrix (typecheck, tests, CodeQL, Docker smoke, helm lint) — every merged PR
 - [x] NeDB removed; SQLite/Postgres/Mongo/AST backends only
 - [x] `--doctor` self-diagnostic (meshcentral.js:234, bin/doctor.js)
-- [ ] config schema + `--check-config` validator (nothing in meshcentral.js)
+- [x] config schema validator + `--checkconfig` one-shot (config-schema.js, wired into --doctor and CI smoke)
 - [ ] tsc `checkJs` tightening on largest root modules
 
 ## P1 — Deployment UX
