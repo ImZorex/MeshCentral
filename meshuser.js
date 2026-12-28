@@ -410,6 +410,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         ws.userid = user._id;
         ws.domainid = domain.id;
         ws.clientIp = req.clientIp;
+        ws.created = Date.now();   // P3c sessions view
 
         // Create a new session id for this user.
         parent.crypto.randomBytes(require('./common.js').idFormatHex ? 12 : 20, function (err, randombuf) {
@@ -2048,6 +2049,41 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 });
                 break;
             }
+            case 'activesessions': {
+                // P3c: live user sessions view (admin: MANAGEUSERS or SERVERADMIN)
+                if (((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 10) === 0))) break;
+                const sess = []
+                for (const wid in parent.wssessions2) {
+                    const ws2 = parent.wssessions2[wid]
+                    if (ws2 == null || ws2.domainid !== domain.id) continue
+                    sess.push({
+                        sessionid: wid,
+                        userid: ws2.userid != null ? ws2.userid : (ws2.user != null ? ws2.user._id : null),
+                        ip: ws2.clientIp != null ? ws2.clientIp : null,
+                        created: ws2.created != null ? ws2.created : null,
+                        agent: ws2.agent != null ? String(ws2.agent).slice(0, 64) : null
+                    })
+                }
+                obj.send({ action: 'activesessions', sessions: sess })
+            } break;
+            case 'kicksession': {
+                if (((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 10) === 0))) break;
+                if (typeof command.sessionid !== 'string') break;
+                const xs = parent.wssessions2[command.sessionid]
+                if (xs == null || xs.domainid !== domain.id) break;
+                try { xs.close(); } catch (ex) { }
+            } break;
+            case 'getinvitationlink': {
+                // P3c: one-minute invitation deep link for a device group (cookie shape mirrors webserver /invite POST)
+                if (typeof command.meshid !== 'string') break;
+                const mesh = parent.meshes[command.meshid.toLowerCase()] != null ? parent.meshes[command.meshid.toLowerCase()] : parent.meshes[command.meshid]
+                if (mesh == null || mesh.domain !== domain.id || mesh.deleted != null) break;
+                if ((parent.GetMeshRights(user, command.meshid) & MESHRIGHT_ADMIN) === 0 && (user.siteadmin !== SITERIGHT_ADMIN)) break;
+                if (domain.agentinvitecodes !== true) { obj.send({ action: 'invitationlink', error: 'invitecodes-disabled' }); break; }
+                if (mesh.invite == null || mesh.invite.codes == null || mesh.invite.codes.length === 0) { obj.send({ action: 'invitationlink', error: 'no-invite-code' }); break; }
+                const link = domain.url + 'agentinvite?c=' + parent.parent.encodeCookie({ a: 4, mid: mesh._id, f: (mesh.invite.flags != null ? mesh.invite.flags : 0), ag: (mesh.invite.ag != null ? mesh.invite.ag : 0), expire: 1 }, parent.parent.invitationLinkEncryptionKey)
+                obj.send({ action: 'invitationlink', url: link, code: mesh.invite.codes[0], codes: mesh.invite.codes })
+            } break;
             case 'changepassword':
                 {
                     // Do not allow this command when logged in using a login token

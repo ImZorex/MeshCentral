@@ -55,6 +55,14 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
   const [edit, setEdit] = useState<{ open: boolean; u: McUser | null; name: string; email: string; role: RoleId; groups: Record<string, boolean> }>(
     { open: false, u: null, name: '', email: '', role: 'viewer', groups: {} })
 
+  // P3c granular rights editor (adv = null until opened; overrides role presets on save)
+  const SA_ITEMS: [number, string][] = [
+    [1, 'Server backup'], [2, 'Manage users'], [4, 'Server restore'], [8, 'File access'], [16, 'Server update'],
+    [32, 'Locked'], [64, 'No new groups'], [128, 'No mesh commands'], [256, 'User groups'], [512, 'Recordings'],
+    [1024, 'Lock settings'], [2048, 'See all events'], [4096, 'No new devices'],
+  ]
+  const [adv, setAdv] = useState<{ bits: number, perGroup: Record<string, number> } | null>(null)
+
   async function runGate() {
     if (!client || !gate) return
     setGateBusy(true); setGateErr(null)
@@ -118,13 +126,13 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
       const done1 = () => { if (++finished >= pending) { props.portal.toast('User updated'); props.refresh(); offm(); offr() } }
       const offm = client.on('addmeshuser', done1)
       const offr = client.on('removemeshuser', done1)
-      for (const meshid of toAdd) client.send({ action: 'addmeshuser', meshid, userid: self.id, meshadmin: ROLES[edit.role].rights })
+      for (const meshid of toAdd) client.send({ action: 'addmeshuser', meshid, userid: self.id, meshadmin: (adv != null && adv.perGroup[meshid] != null) ? adv.perGroup[meshid] : ROLES[edit.role].rights })
       for (const meshid of toDel) client.send({ action: 'removemeshuser', meshid, userid: self.id })
       setTimeout(() => { offm(); offr(); props.refresh() }, 8000)
     })
-    client.send({ action: 'edituser', userid: edit.u.id, realname: edit.name.trim(), email: edit.email.trim(), siteadmin: ROLES[edit.role].siteadmin, responseid: 'spa-edit' })
+    client.send({ action: 'edituser', userid: edit.u.id, realname: edit.name.trim(), email: edit.email.trim(), siteadmin: adv != null ? adv.bits : ROLES[edit.role].siteadmin, responseid: 'spa-edit' })
     setTimeout(() => { off(); props.refresh() }, 9000)
-    setEdit({ open: false, u: null, name: '', email: '', role: 'viewer', groups: {} })
+    setEdit({ open: false, u: null, name: '', email: '', role: 'viewer', groups: {} }); setAdv(null)
   }
 
   // Apply a role to an existing user: siteadmin via edituser + rights on every group they touch.
@@ -264,6 +272,29 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
                   {ROLE_ORDER.map(r => <option value={r}>{ROLES[r].label}</option>)}
                 </select></Fld>
               <GroupPicker groups={props.groups} sel={edit.groups} set={(g: Record<string, boolean>) => setEdit({ ...edit, groups: g })} />
+              <div class="col-span-2 grid gap-2 pt-1 border-t border-line/50">
+                <label class="flex items-center gap-2 text-[12px] text-ink-dim"><input type="checkbox" checked={adv != null} onChange={() => {
+                  if (adv == null && edit.u != null) { const per: Record<string, number> = { }; for (const g0 of props.groups) { const lr = g0.links?.[edit.u!.id]?.rights; if (lr != null) per[g0.id] = lr } setAdv({ bits: edit.u.siteadmin ?? 0, perGroup: per }) } else setAdv(null)
+                } } /> Granular rights (overrides the role preset)</label>
+                {adv != null && edit.u != null && (
+                  <div class="grid gap-2">
+                    <label class="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={adv.bits === 0xFFFFFFFF} onChange={(e: any) => setAdv({ ...adv, bits: e.target.checked ? 0xFFFFFFFF : 0 })} /> Full administrator</label>
+                    {adv.bits !== 0xFFFFFFFF && adv.bits !== 0 && <div class="grid grid-cols-3 gap-x-4 gap-y-1 pl-5">
+                      {SA_ITEMS.map(([b, l]) => <label key={b} class="text-[11px] flex items-center gap-1.5 text-ink-dim"><input type="checkbox" checked={(adv.bits & b) !== 0} onChange={(e: any) => setAdv({ ...adv, bits: e.target.checked ? adv.bits | b : adv.bits & ~b })} /> {l}</label>)}
+                    </div>}
+                    {adv.bits === 0 && <div class="pl-5 text-[11px] text-ink-dim">No server-level rights — ordinary user.</div>}
+                    <div class="grid gap-1 pl-5">
+                      {props.groups.filter(g0 => g0.links?.[edit.u!.id] != null).map(g0 => (
+                        <label key={g0.id} class="flex items-center gap-2 text-[11px] text-ink-dim"><span class="w-44 truncate">{g0.name}</span>
+                          <select class="h-6 px-1 rounded-md bg-raised border border-line text-[11px]" value={adv.perGroup[g0.id] ?? 0}
+                            onInput={(e: any) => setAdv({ ...adv, perGroup: { ...adv.perGroup, [g0.id]: parseInt(e.target.value) } })}>
+                            <option value={0}>None</option><option value={256}>View only</option><option value={72}>Operator</option><option value={4294967295}>Full</option>
+                          </select></label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
             <div class="flex justify-end gap-2">
               <button onClick={() => setEdit({ ...edit, open: false })} class="h-[var(--input-h)] px-3 rounded-md border border-line text-[13px] hover:bg-hover">Cancel</button>
