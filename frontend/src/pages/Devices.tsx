@@ -697,6 +697,11 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
         <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Parent folder" onClick={() => { if (filePath.length > (win ? 0 : 2)) navFiles(filePath.slice(0, -1)) }}>↑</button>
         <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Root" onClick={() => navFiles([])}>⌂</button>
         <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Refresh" onClick={() => navFiles(filePath)}>⟳</button>
+        <span class="mx-0.5 h-5 w-px bg-line/70" />
+        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Cut (move) the selection" onClick={() => { setClipNames('cut') }}><Scissors size={13} />Cut</button>
+        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Copy the selection" onClick={() => { setClipNames('copy') }}><CopyIcon size={13} />Copy</button>
+        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (clip ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!clip} title="Paste into this folder" onClick={() => { doPaste() }}><ClipboardPaste size={13} />Paste</button>
+        <span class="mx-0.5 h-5 w-px bg-line/70" />
         <input class="flex-1 h-7 px-2 rounded-md bg-raised border border-line text-[12px] font-mono focus:outline-none focus:border-accent"
           value={addr} onInput={(e: any) => setAddr(e.target.value)}
           onKeyDown={(e: any) => { if (e.key === 'Enter') { const pr = parsePath(addr); if (pr != null) navFiles(pr) } }}
@@ -704,10 +709,8 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
         <button class="px-2 py-0.5 rounded border border-line hover:bg-hover" onClick={() => { const pr = parsePath(addr); if (pr != null) navFiles(pr) }}>Go</button>
         <button class="px-2 py-0.5 rounded border border-line hover:bg-hover" onClick={newFolder}>+ Folder</button>
         <span class="mx-0.5 h-5 w-px bg-line/70" />
-        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Cut (move) the selection" onClick={() => { setClipNames('cut') }}><Scissors size={13} />Cut</button>
-        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Copy the selection" onClick={() => { setClipNames('copy') }}><CopyIcon size={13} />Copy</button>
-        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (clip ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!clip} title="Paste into this folder" onClick={() => { doPaste() }}><ClipboardPaste size={13} />Paste</button>
         <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Download selection (zipped when multiple)" onClick={toolbarDownload}><DownloadIcon size={13} />Download</button>
+        <span class="mx-0.5 h-5 w-px bg-line/70" />
         <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-bad/40 text-bad hover:bg-bad/10' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Delete the selection" onClick={deleteSelected}><Trash2 size={13} />Delete</button>
         <span classList={'text-[11px] text-ink-dim ml-1 ' + (Object.keys(fsel).length ? '' : 'invisible')}>{Object.keys(fsel).length} selected</span>
       </div>
