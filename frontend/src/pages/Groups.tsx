@@ -85,15 +85,15 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
   const [invite, setInvite] = useState<{ gid: string, url?: string, code?: string, codes?: string[], error?: string } | null>(null)
   function requestInvite(g: McGroup) {
     if (!client) return
-    const off = client.on('invitationlink', (m: any) => { off(); setInvite({ gid: g.id, url: m.url, code: m.code, codes: m.codes, error: m.error }) })
+    const off = client.on('invitationlink', (m: any) => { off(); setInvite({ gid: g.id, url: m.url != null && m.url.startsWith('/') ? (location.origin + m.url) : m.url, code: m.code, codes: m.codes, error: m.error }) })
     client.send({ action: 'getinvitationlink', meshid: g.id })
     setTimeout(() => off(), 8000)
   }
   function setInviteCode(g: McGroup, code: string | null) {
     if (!client) return
-    const off = client.on('editmesh', (m: any) => { if (m.responseid !== 'spa-invite') return; off(); props.portal.toast(code == null ? 'Invite codes cleared' : 'Invite code set'); requestInvite(g) })
-    client.send({ action: 'editmesh', meshid: g.id, invite: code == null ? '*' : { codes: [code] }, responseid: 'spa-invite' })
-    setTimeout(() => off(), 8000)
+    const off = client.on('editmesh', (m: any) => { if (m.responseid !== 'spa-invite') return; off(); props.portal.toast(m.result === 'ok' || m.error == null ? (code == null ? 'Invite codes cleared' : 'Invite code set') : 'Invite change failed: ' + (m.err ?? '')); requestInvite(g) })
+    client.send({ action: 'editmesh', meshid: g.id, invite: code == null ? '*' : { codes: [code], flags: 0, ag: 0 }, responseid: 'spa-invite' })
+    setTimeout(() => { off(); requestInvite(g) }, 2500) // the write path does not always echo; re-query regardless
   }
 
   function setConsent(g: McGroup, consent: number, flags: number, expireDevs: number) {
