@@ -741,7 +741,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
             <Mi label="New folder" onClick={() => { setMenu(null); newFolder() }} />
             {clip && <Mi label={'Paste' + (clip.op === 'cut' ? ' (move)' : '') + ' ' + clip.names.length + ' item(s)'} onClick={() => doPaste()} />}
             <Mi label="Refresh" onClick={() => { setMenu(null); navFiles(filePath) }} />
-          />}
+          </>}
           {menu.f != null && <>
             {menu.f.d && <Mi label="Open" onClick={() => { const f = menu.f!; setMenu(null); navFiles([...filePath, f.n]) }} />}
             {!menu.f.d && <Mi label="Download" onClick={() => { setMenu(null); toolbarDownload() }} />}
@@ -751,7 +751,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
             <Mi label="Rename…" onClick={() => { const f = menu.f!; setMenu(null); renameFile(f) }} />
             <div class="mx-2 my-1 border-t border-line/50" />
             <Mi label="Delete" danger onClick={() => { const f = menu.f!; setMenu(null); deleteFile(f) }} />
-          />}
+          </>}
         </div>
       ), document.body)}
     </FloatingWindow>
