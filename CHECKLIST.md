@@ -1,0 +1,47 @@
+# P0-P4 Progress Checklist (verified against code, 2026-12-29)
+
+Legend: [x] shipped+verified · [~] partial · [ ] open · (?) needs recon
+Merged-PR evidence in parens. Verified by code grep, not memory.
+
+## P0 — Foundation
+- [x] CI: 7-check matrix (typecheck, tests, CodeQL, Docker smoke, helm lint) — every merged PR
+- [x] NeDB removed; SQLite/Postgres/Mongo/AST backends only
+- [x] `--doctor` self-diagnostic (meshcentral.js:234, bin/doctor.js)
+- [ ] config schema + `--check-config` validator (nothing in meshcentral.js)
+- [ ] tsc `checkJs` tightening on largest root modules
+
+## P1 — Deployment UX
+- [x] First-run `--setup` interactive wizard (bin/setup-wizard.js, meshcentral.js:251)
+- [x] Helm chart (charts/meshcentral: Chart.yaml + values.yaml) — helm-lint in CI
+- [x] Hardened image: non-root USER node + HEALTHCHECK (docker/Dockerfile:238-240)
+- [~] `npx meshcentral` bootstrap: bin/meshcentral exists; zero-config lite onboarding flow not wired
+- [ ] (?) signtool / broken homeip.net display URL — string absent from fork JS; likely agent-embedded or config sample: recon needed
+- [ ] Cert recommendation (wizard hinting proper FQDN/LE vs self-signed; no code today)
+
+## P2 — Backend modernization
+- [~] REST API v1 + scoped expiring bearer tokens + OpenAPI — BUILT on feat/rest-api-tokens @22fb2d77 (pushed, PR withheld per hold); openapi.json generation + 401/403 gates verified live; socket-mint E2E probe unfinished
+- [ ] webserver.js route-group extraction (file still monolithic, 8.9K lines)
+- [ ] structured logging / optional OTel traces (no logformat/OTEL refs)
+- [~] cookie hardening: httpOnly ✓, sameSite configurable default 'lax' ✓; secure-by-default-on-https audit open
+
+## P3 — Interface revamp
+- [x] 3a shell + core pages; [x] 3b detail panes incl. KVM, terminal, files, registry, services, software
+- [x] SOL (AMT serial console) #112; IDE-R/Redirection Storage #113; consent opt-in for media/SOL #114
+- [x] file-explorer overhaul (columns/sort/multi-select/toolbar-zip/window parity) #115; toolbar redesign #116; order fix #117
+- [ ] 3c per-user permissions editor + sessions view + invite links
+- [ ] 3d agent-policy editor + group mapping
+- [ ] 3e group membership editors + device-move
+- [ ] 3f config domains/certs/plugins forms (SMTP section exists)
+- [ ] 3g sharing / messenger / one-time-links pages
+- [ ] 3h LEGACY RIP-OUT GATE — delete views/default*.handlebars + legacy JS (blocked on 3c-3g parity)
+- [ ] i18n pipeline · Cmd-K palette · density toggle
+
+## P4 — User-friendliness
+- [ ] onboarding guided tour after first login
+- [ ] notification hooks: web-push / email / Slack / Telegram / Teams
+- [ ] device tags + saved views + advanced search filters
+- [ ] consent UX overhaul: one-link approve, expiry config, audit trail
+- [ ] bulk operations + maintenance windows
+- [ ] meshctrl polish (`--json` on every command)
+
+## Phase 5 (stretch, unchanged from PLAN.md)
