@@ -207,7 +207,7 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
         <div class="fixed inset-0 z-30 bg-black/40 flex items-center justify-center" onClick={() => setConfirmDel(null)}>
           <div class="rounded-card border border-line bg-surface p-5 max-w-sm grid gap-3" onClick={(e) => e.stopPropagation()}>
             <div class="font-semibold text-[14px] text-bad flex items-center gap-2"><Trash2 size={15} /> Delete group “{confirmDel.name}”?</div>
-            <p class="text-[13px] text-ink-dim">Devices in this group will become unassigned. This cannot be undone.</p>
+            <p class="text-[13px] text-ink-dim">{confirmDel.devices > 0 ? <span class="text-bad font-medium">{confirmDel.devices} device(s) are assigned to this group. Deleting it removes those device records; connected agents will re-register themselves, but any history and shares on them are lost. </span> : null}This cannot be undone.</p>
             <div class="flex justify-end gap-2">
               <button onClick={() => setConfirmDel(null)} class="h-[var(--input-h)] px-3 rounded-md border border-line text-[13px] hover:bg-hover">Cancel</button>
               <button onClick={() => remove(confirmDel)} class="h-[var(--input-h)] px-3 rounded-md bg-bad text-white text-[13px] font-medium">Delete group</button>
