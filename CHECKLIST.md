@@ -32,7 +32,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] 3d agent-policy editor (Policies page, CRUD verbs, sync policy cache) + group mapping (editmesh agentpolicyid, InstallFlags resolved into .msh downloads; AMT policy editor already shipped) — PR #124
 - [x] 3e group membership editors + device-move — VERIFIED end-to-end (server suite 10/10: add/edit-rights/remove round-trips w/ DB asserts + changeDeviceMesh move/restore; UI: add/remove member + bulk device move live on bench). PR #125 adds the honest non-empty-group delete warning (group delete cascades device records today).
 - [ ] 3f config domains/certs/plugins forms (SMTP section exists)
-- [ ] 3g sharing / messenger / one-time-links pages
+- [x] 3g shares/messenger/one-time-links pages — Shares page (allDeviceShares roll-up verb, create/revoke guest links, login-token center w/ one-time tokenPass, chat launcher) PR #128; device-pane sharing + invite deep links were pre-existing
 - [ ] 3h LEGACY RIP-OUT GATE — delete views/default*.handlebars + legacy JS (blocked on 3c-3g parity)
 - [ ] i18n pipeline · Cmd-K palette · density toggle
 
