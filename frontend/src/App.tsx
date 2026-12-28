@@ -5,7 +5,7 @@ import { PwInput } from './pw'
 import {
   LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
   Moon, Sun, Rows3, Rows4, Plug, Unplug, RefreshCw,
-} from 'lucide-preact'
+  Activity} from 'lucide-preact'
 import BrandMark from './BrandMark'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
@@ -13,6 +13,7 @@ import { DevicesPage, type Portal } from './pages/Devices'
 import { DashboardPage } from './pages/Dashboard'
 import { GroupsPage, type McGroup } from './pages/Groups'
 import { UsersPage, type McUser } from './pages/Users'
+import { SessionsPage } from './pages/Sessions'
 import { EventsPage } from './pages/Events'
 import { SettingsPage } from './pages/Settings'
 import { ProfilePage } from './pages/Profile'
@@ -24,6 +25,7 @@ const NAV = [
   { path: '/devices', label: 'Devices', icon: Monitor },
   { path: '/groups', label: 'Device groups', icon: UsersRound },
   { path: '/users', label: 'Users', icon: Users },
+  { path: '/sessions', label: 'Sessions', icon: Activity },
   { path: '/events', label: 'Events', icon: ScrollText },
   { path: '/settings', label: 'Settings', icon: Settings },
   { path: '/server', label: 'Server', icon: ServerIcon },
@@ -191,6 +193,8 @@ export function App() {
             {route.startsWith('/groups') && <GroupsPage portal={portal} groups={groups} devices={devices} users={users} refresh={refreshGroups} />}
             {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}
             {route.startsWith('/events') && <EventsPage portal={portal} users={users} />}
+            {route.startsWith('/sessions') && <SessionsPage portal={portal} users={usersWithGroups} />}
+            
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}
             {route.startsWith('/profile') && <ProfilePage portal={portal} selfId={selfIdRef.current} self={users.find(u => u.id === selfIdRef.current)} />}
             {route.startsWith('/server') && <ServerPage portal={portal} serverinfo={serverInfo} />}

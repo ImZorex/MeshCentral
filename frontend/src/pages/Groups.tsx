@@ -82,6 +82,20 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
     client.send({ action: 'meshamtpolicy', meshid: g.id, amtpolicy: pol, responseid: 'spa-amt' })
     setTimeout(() => off(), 8000)
   }
+  const [invite, setInvite] = useState<{ gid: string, url?: string, code?: string, codes?: string[], error?: string } | null>(null)
+  function requestInvite(g: McGroup) {
+    if (!client) return
+    const off = client.on('invitationlink', (m: any) => { off(); setInvite({ gid: g.id, url: m.url, code: m.code, codes: m.codes, error: m.error }) })
+    client.send({ action: 'getinvitationlink', meshid: g.id })
+    setTimeout(() => off(), 8000)
+  }
+  function setInviteCode(g: McGroup, code: string | null) {
+    if (!client) return
+    const off = client.on('editmesh', (m: any) => { if (m.responseid !== 'spa-invite') return; off(); props.portal.toast(code == null ? 'Invite codes cleared' : 'Invite code set'); requestInvite(g) })
+    client.send({ action: 'editmesh', meshid: g.id, invite: code == null ? '*' : { codes: [code] }, responseid: 'spa-invite' })
+    setTimeout(() => off(), 8000)
+  }
+
   function setConsent(g: McGroup, consent: number, flags: number, expireDevs: number) {
     if (!client) return
     client.send({ action: 'editmesh', meshid: g.id, consent, flags, expireDevs, responseid: 'spa-consent' })
@@ -160,6 +174,7 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
                 onAdd={addMember} addUser={addUser} setAddUser={setAddUser} addRights={addRights} setAddRights={setAddRights}
                 onSetRights={setRights} onRemoveMember={removeMember} devices={props.devices}
                 onNotify={notifyGroup} onAmtPolicy={setAmtPolicy} onConsent={setConsent}
+                invite={invite && invite.gid === g.id ? invite : null} onRequestInvite={requestInvite} onSetInviteCode={setInviteCode}
                 onSetupBin={downloadSetupBin} onScan={(_g: McGroup, r: string) => scanAmt(r)} onImport={(g: McGroup, d: any) => importAmt(g, d)} />
             ))}
           </tbody>
@@ -471,6 +486,7 @@ function FragmentGroup(p: any) {
             <div class="pt-2 border-t border-line/40" onClick={(e: any) => e.stopPropagation()}>
               <AmtEditor g={g} onSave={(pol: any) => p.onAmtPolicy(g, pol)} />
               <ConsentEditor g={g} onSave={(c: number, f: number, e: number) => p.onConsent(g, c, f, e)} />
+              <InviteBox g={g} invite={p.invite} onRequest={() => p.onRequestInvite(g)} onSetCode={(c: string | null) => p.onSetInviteCode(g, c)} />
               <AmtTools onSetupBin={p.onSetupBin} onScan={(r: string) => p.onScan(g, r)} onImport={(d: any) => p.onImport(g, d)} />
               <BoundAgents g={g} />
             </div>
@@ -478,5 +494,40 @@ function FragmentGroup(p: any) {
         </td></tr>
       )}
     </>
+  )
+}
+
+function InviteBox(p: { g: McGroup, invite: any, onRequest: () => void, onSetCode: (c: string | null) => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div class="mt-2 rounded-md border border-line bg-raised/30 overflow-hidden">
+      <button onClick={() => { setOpen(o => !o); if (!open) p.onRequest() }} class="w-full h-8 px-3 flex items-center gap-2 text-[12px] font-medium text-ink-soft hover:text-ink">
+        <ChevronRight size={13} class={open ? 'rotate-90 transition-transform' : 'transition-transform'} /> Agent invitation
+      </button>
+      {open && (
+        <div class="px-3 pb-3 grid gap-2 text-[12px]">
+          {p.invite == null && <span class="text-ink-dim">Loading…</span>}
+          {p.invite?.error === 'invitecodes-disabled' && <span class="text-warn">Invitation codes are disabled for this domain — set <code class="font-mono">agentInviteCodes: true</code> on the domain in config.json (restart required).</span>}
+          {p.invite?.error === 'no-invite-code' && (
+            <span class="text-ink-dim">No invite code yet. <button class="h-6 px-2 rounded-md border border-line hover:bg-hover text-[12px]" onClick={() => p.onSetCode(String(Math.floor(100000 + Math.random() * 900000)))}>Generate code</button></span>
+          )}
+          {p.invite?.url && (
+            <div class="grid gap-1.5">
+              <label class="text-ink-dim">Invitation link (valid ~60 s, this group only)</label>
+              <div class="flex gap-1.5 items-center">
+                <input readonly value={p.invite.url} onFocus={(e: any) => e.target.select()} class="flex-1 h-7 px-2 rounded-md bg-raised border border-line font-mono text-[11px]" />
+                <button class="h-6 px-2 rounded-md border border-line hover:bg-hover text-[12px]" onClick={() => { navigator.clipboard?.writeText(p.invite.url) }}>Copy</button>
+                <button class="h-6 px-2 rounded-md border border-line hover:bg-hover text-[12px]" onClick={p.onRequest}>New link</button>
+              </div>
+              <label class="text-ink-dim mt-1">Static code (enter at <span class="font-mono">/invite</span> to download the agent): <span class="font-mono text-ink">{p.invite.code}</span></label>
+              <div class="flex gap-1.5">
+                <button class="h-6 px-2 rounded-md border border-line hover:bg-hover text-[12px]" onClick={() => p.onSetCode(String(Math.floor(100000 + Math.random() * 900000)))}>Regenerate code</button>
+                <button class="h-6 px-2 rounded-md border border-line hover:bg-hover text-[12px]" onClick={() => p.onSetCode(null)}>Clear codes</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
