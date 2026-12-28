@@ -23,6 +23,7 @@ const protectionStatus = { 0: "Off", 1: "On", 2: "Locked"};
 module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, user) {
     const fs = require('fs');
     const path = require('path');
+    const Crypto = require('crypto');
     const common = parent.common;
     // Cross domain messages, for cross-domain administrators only.
     const allowedCrossDomainMessages = ['accountcreate', 'accountremove', 'accountchange', 'createusergroup', 'deleteusergroup', 'usergroupchange'];
