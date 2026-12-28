@@ -15,6 +15,8 @@ const path = require('path');
 var results = [];
 
 function add(status, name, detail) { results.push({ s: status, n: name, d: detail }); }
+// TS7 catch-variables are Error-typed; ErrnoException.code needs an explicit cast (checkJs allowlist).
+function errcode(e) { return (/** @type {NodeJS.ErrnoException} */ (e)).code; }
 
 // Bind-test a TCP port. When occupied, we probe the main HTTPS port once: if a live MeshCentral answers,
 // an occupied port is simply our running instance (PASS); otherwise another service owns it (FAIL).
@@ -40,14 +42,14 @@ function probeMeshCentral(webPort, cb) {
 function testPort(isHttps, webPort, port, cb) {
     var srv = net.createServer();
     srv.once('error', function (ex) {
-        if (ex.code == 'EADDRINUSE') {
+        if (errcode(ex) == 'EADDRINUSE') {
             return probeMeshCentral(webPort, function (live) {
                 if (live) cb(true, 'in use by the running MeshCentral instance');
                 else cb(false, 'port ' + port + ' in use by another process');
             });
         }
-        if (ex.code == 'EACCES') return cb(false, 'no permission to bind privileged port ' + port + ' (run as root, setcap node, or use a port above 1024)');
-        cb(false, ex.code);
+        if (errcode(ex) == 'EACCES') return cb(false, 'no permission to bind privileged port ' + port + ' (run as root, setcap node, or use a port above 1024)');
+        cb(false, errcode(ex));
     });
     srv.listen(port, '127.0.0.1', function () { srv.close(function () { cb(true, 'available'); }); });
 }
@@ -241,7 +243,7 @@ later(function (cb) {
             var s = net.connect({ host: sget('emailServer'), port: sget('emailPort') || 587, timeout: 5000 });
             s.on('connect', function () { s.destroy(); add('PASS', 'SMTP: ' + sget('emailServer') + ':' + (sget('emailPort') || 587), 'reachable'); cb(); });
             s.on('timeout', function () { s.destroy(); add('FAIL', 'SMTP', 'connection timed out'); cb(); });
-            s.on('error', function (ex) { add('FAIL', 'SMTP', ex.code); cb(); });
+            s.on('error', function (ex) { add('FAIL', 'SMTP', errcode(ex)); cb(); });
         });
     } else add('INFO', 'SMTP', 'not configured (no email alerts)');
 }

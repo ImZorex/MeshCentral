@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "checkJs": true,
+    "allowJs": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ],
+    "typeRoots": [
+      "frontend/node_modules/@types"
+    ],
+    "maxNodeModuleJsDepth": 0
+  },
+  "files": [
+    "config-schema.js",
+    "migrate-volume-info.js",
+    "bin/doctor.js",
+    "bin/setup-wizard.js",
+    "backup.js",
+    "interceptor.js",
+    "amtscanner.js"
+  ]
+}

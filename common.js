@@ -53,8 +53,8 @@ module.exports.format = function (format) { var args = Array.prototype.slice.cal
 module.exports.ObjectToStringEx = function (x, c) {
     var r = '', i;
     if (x != 0 && (!x || x == null)) return "(Null)";
-    if (x instanceof Array) { for (i in x) { r += '<br />' + gap(c) + "Item #" + i + ": " + module.exports.ObjectToStringEx(x[i], c + 1); } }
-    else if (x instanceof Object) { for (i in x) { r += '<br />' + gap(c) + i + " = " + module.exports.ObjectToStringEx(x[i], c + 1); } }
+    if (x instanceof Array) { for (i in x) { r += '<br />' + module.exports.gap(c) + "Item #" + i + ": " + module.exports.ObjectToStringEx(x[i], c + 1); } }
+    else if (x instanceof Object) { for (i in x) { r += '<br />' + module.exports.gap(c) + i + " = " + module.exports.ObjectToStringEx(x[i], c + 1); } }
     else { r += x; }
     return r;
 };
@@ -63,8 +63,8 @@ module.exports.ObjectToStringEx = function (x, c) {
 module.exports.ObjectToStringEx2 = function (x, c) {
     var r = '', i;
     if (x != 0 && (!x || x == null)) return "(Null)";
-    if (x instanceof Array) { for (i in x) { r += '\r\n' + gap2(c) + "Item #" + i + ": " + module.exports.ObjectToStringEx2(x[i], c + 1); } }
-    else if (x instanceof Object) { for (i in x) { r += '\r\n' + gap2(c) + i + " = " + module.exports.ObjectToStringEx2(x[i], c + 1); } }
+    if (x instanceof Array) { for (i in x) { r += '\r\n' + module.exports.gap2(c) + "Item #" + i + ": " + module.exports.ObjectToStringEx2(x[i], c + 1); } }
+    else if (x instanceof Object) { for (i in x) { r += '\r\n' + module.exports.gap2(c) + i + " = " + module.exports.ObjectToStringEx2(x[i], c + 1); } }
     else { r += x; }
     return r;
 };
@@ -80,7 +80,7 @@ module.exports.ObjectToString2 = function (x) { return module.exports.ObjectToSt
 // Convert a hex string to a raw string
 module.exports.hex2rstr = function (d) {
     var r = '', m = ('' + d).match(/../g), t;
-    while (t = m.shift()) { r += String.fromCharCode('0x' + t); }
+    while (t = m.shift()) { r += String.fromCharCode(parseInt('0x' + t, 16)); }
     return r;
 };
 
@@ -596,7 +596,7 @@ function validateObjectForMongoRec(obj, maxStrLen) {
         // Check the key name is not too long
         if (i.length > 100) return false;
         // Check if all chars are alpha-numeric or underscore.
-        for (var j in i) { const c = i.charCodeAt(j); if ((c < 48) || ((c > 57) && (c < 65)) || ((c > 90) && (c < 97) && (c != 95)) || (c > 122)) return false; }
+        for (var j = 0; j < i.length; j++) { const c = i.charCodeAt(j); if ((c < 48) || ((c > 57) && (c < 65)) || ((c > 90) && (c < 97) && (c != 95)) || (c > 122)) return false; }
         // If the value is a string, check it's not too long
         if ((typeof obj[i] == 'string') && (obj[i].length > maxStrLen)) return false;
         // If the value is an object, check it.

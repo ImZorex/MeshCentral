@@ -8,7 +8,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] NeDB removed; SQLite/Postgres/Mongo/AST backends only
 - [x] `--doctor` self-diagnostic (meshcentral.js:234, bin/doctor.js)
 - [x] config schema validator + `--checkconfig` one-shot (config-schema.js, wired into --doctor and CI smoke)
-- [ ] tsc `checkJs` tightening on largest root modules
+- [x] tsc `checkJs` allowlist gate (tsconfig.checkjs.json + CI step; 7 runtime/tooling modules clean. Deferred to growth rounds: authenticode+pkcs7-modified (67), certoperations (32), mpsserver (14), firebase (needs firebase-admin types)
 
 ## P1 — Deployment UX
 - [x] First-run `--setup` interactive wizard (bin/setup-wizard.js, meshcentral.js:251)

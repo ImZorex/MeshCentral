@@ -49,6 +49,9 @@ jobs:
           if node meshcentral.js --datapath .smoke/baddata --configfile .smoke/bad.json --checkconfig; then echo 'BAD CONFIG ACCEPTED'; exit 1; fi
           echo 'CHECKCONFIG OK'
 
+      - name: checkJs allowlist (tsconfig.checkjs.json)
+        run: npx --yes typescript@7 tsc -p tsconfig.checkjs.json
+
       - name: meshctrl sanity
         run: node meshctrl.js --help > /dev/null 2>&1 || true
 

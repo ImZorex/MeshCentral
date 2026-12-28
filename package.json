@@ -20,6 +20,9 @@
   "bin": {
     "meshcentral": "bin/meshcentral"
   },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  },
   "license": "Apache-2.0",
   "files": [
     "*.js",
