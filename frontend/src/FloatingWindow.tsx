@@ -14,6 +14,7 @@ export function FloatingWindow(props: {
   header?: any
   width?: string
   height?: string
+  noMenu?: boolean
   children?: any
 }) {
   const el = useRef<HTMLDivElement | null>(null)
@@ -42,6 +43,7 @@ export function FloatingWindow(props: {
   const Icon = props.icon
   return (
     <div ref={el} class="fixed rounded-card border border-line bg-surface shadow-2xl flex flex-col overflow-hidden"
+      {...(props.noMenu ? { onContextMenu: (e: any) => e.preventDefault() } : {})}
       onMouseDown={raise}
       style={{ top: `calc(7vh + ${P * 3.2}vh)`, left: `calc(6vw + ${P * 3.2}vw)`,
         width: props.width ?? '60vw', height: props.height ?? '70vh',

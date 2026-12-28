@@ -46,6 +46,7 @@ export function AmtConsole (props: Props) {
   const kvmPhaseRef = useRef<'idle' | 'connecting' | 'live'>('idle')
   const kvmIntentRef = useRef(false) // true between a Connect click and the session's terminal close; cleared by user-initiated stopStream
   const [kvmStatus, setKvmStatus] = useState<{ msg: string; bad: boolean } | null>(null)
+  const [kvmPowerSel, setKvmPowerSel] = useState(10)
   const deskRef = useRef<HTMLDivElement | null>(null)
   const redirRef = useRef<any>(null)
   const deskModRef = useRef<any>(null)
@@ -79,6 +80,27 @@ export function AmtConsole (props: Props) {
   }
 
 
+
+  // Power codes 2/5/8/10/12/14/16/302 proven against amtmanager.js actiontype comments (#108-era).
+  function sendKvmPower(t: number) {
+    if (!client) return
+    const off = client.on('poweraction', (m: any) => {
+      if (m.responseid === 'spa-kvmpow') { props.toast && props.toast(m.result === 'fail' ? 'Power action failed' : 'Power action sent'); off() }
+    })
+    setTimeout(() => off(), 10000)
+    client.send({ action: 'poweraction', nodeids: [props.nodeid], actiontype: t, responseid: 'spa-kvmpow' })
+  }
+  function kvmCtrlAltDel() {
+    const d = deskModRef.current
+    if (d != null && typeof d.SendCtrlAltDelMsg === 'function') { d.SendCtrlAltDelMsg(); props.toast && props.toast('Ctrl-Alt-Del sent') }
+    else props.toast && props.toast('Ctrl-Alt-Del not supported by this firmware stack')
+  }
+  function kvmFullscreen() {
+    const el = deskRef.current
+    if (el == null) return
+    if (document.fullscreenElement) document.exitFullscreen()
+    else if (el.requestFullscreen) el.requestFullscreen()
+  }
 
   function setPhase (ph: 'idle' | 'connecting' | 'live') { kvmPhaseRef.current = ph; setKvmPhase(ph) }
 
@@ -203,7 +225,20 @@ export function AmtConsole (props: Props) {
             </div>
           )}
           {pane === 'kvm' && (
-            <div ref={deskRef} class="absolute inset-0 bg-black">
+            <div ref={deskRef} class="absolute inset-0 bg-black" onContextMenu={(e: any) => e.preventDefault()}>
+              {kvmPhase === 'live' && (
+                <div class="absolute top-0 left-0 right-0 z-10 flex items-center gap-1.5 px-2 py-1 bg-raised/90 border-b border-line text-[11.5px]" onContextMenu={(e: any) => e.preventDefault()}>
+                  <span class="text-ink-dim">Power:</span>
+                  <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmPowerSel}
+                    onInput={(e: any) => setKvmPowerSel(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
+                    {[[2, 'Power up / On'], [10, 'Reset'], [5, 'Power cycle'], [8, 'Power down'], [12, 'Reset to BIOS'], [14, 'Reset to BIOS (SOL)'], [16, 'Reset to PXE'], [302, 'Wake (SBA)']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                  <button onClick={() => sendKvmPower(kvmPowerSel)} class="h-6 px-2 rounded border border-line hover:bg-hover">Send</button>
+                  <button onClick={kvmCtrlAltDel} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Send Ctrl-Alt-Del (SAS)">Ctrl-Alt-Del</button>
+                  <button onClick={kvmFullscreen} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Toggle fullscreen">Fullscreen</button>
+                  <span class="ml-auto text-ink-dim" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission">Quality: firmware-fixed</span>
+                </div>
+              )}
               {kvmPhase === 'idle' && (
                 <div class="absolute inset-0 flex items-center justify-center">
                   <button onClick={startKvm} class="px-4 py-2 rounded border border-line bg-raised hover:bg-hover text-[12.5px] font-medium shadow-lg">Connect Remote KVM</button>
