@@ -2327,6 +2327,37 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     });
                     break;
                 }
+            // ---- P3f: certificate inventory for the SPA Certificates form ----
+            case 'certinfo': {
+                if (!userHasSiteUpdate()) break;
+                if ((domain.myserver !== false) && (domain.myserver != null && domain.myserver.config === false)) break;
+                const certsOut = []
+                try {
+                    const store = parent.parent.certificates
+                    const forge = parent.parent.commonOnly ? null : require('node-forge')
+                    const seen = {}
+                    const addCert = (name, pem) => {
+                        if (typeof pem !== 'string' || pem.indexOf('-----BEGIN CERTIFICATE-----') !== 0) return
+                        if (seen[name]) return; seen[name] = 1
+                        try {
+                            const c = forge.pki.certFromPem(pem)
+                            const attr = a => { const f = c.subject.attributes.find(x => x.shortName === a || x.name === a); return f ? f.value : null }
+                            certsOut.push({ name: name, cn: attr('CN') || attr('commonName'), issuer: (function () { const f = c.issuer.attributes.find(x => x.shortName === 'CN'); return f ? f.value : String(c.issuer.attributes.map(a => a.value).join(' ')) })(), notBefore: c.validity.notBefore, notAfter: c.validity.notAfter, selfsigned: JSON.stringify(c.subject.attributes) === JSON.stringify(c.issuer.attributes), sans: (function () { const e = c.getExtension('subjectAltName'); return e ? e.altNames.map(x => x.value) : [] })() })
+                        } catch (ex) { certsOut.push({ name: name, error: 'unparsable: ' + ex }) }
+                    }
+                    if (store != null) { for (const k in store) { const v = store[k]; if (v != null && typeof v === 'object' && v.cert != null) { addCert(k, (typeof v.cert === 'string') ? v.cert : v.cert.toString()) } } }
+                    // Per-domain overrides from config (raw file case preserved by serverconfig GET; here obj.config lowercased)
+                    if (config.domains != null) {
+                        for (const dk in config.domains) {
+                            if (dk === domain.id) continue
+                            const dd = config.domains[dk]
+                            if (dd != null && dd.certs != null && typeof dd.certs.cert === 'string') addCert('domain:' + (dd.dns != null ? dd.dns : (dk === '' ? '(root)' : dk)), dd.certs.cert)
+                        }
+                    }
+                    obj.send({ action: 'certinfo', certificates: certsOut, letsencrypt: (config.letsencrypt != null) ? config.letsencrypt : (parent.parent.config.settings != null && parent.parent.config.settings.letsencrypt != null ? parent.parent.config.settings.letsencrypt : null), leActive: parent.parent.letsencrypt != null })
+                } catch (ex) { console.log('certinfo error', ex); obj.send({ action: 'certinfo', error: 'X' }) }
+            } break;
+
             // ---- P3d: agent policies (db type 'policy', policytype 2) ----
             case 'getpolicylist': {
                 const pol = []
@@ -7694,9 +7725,12 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (target == null || typeof target !== 'object' || Array.isArray(target)) target = {};
                         for (var k in patch) {
                             if (k === '__proto__' || k === 'prototype' || k === 'constructor') continue; // prototype-pollution guard
-                            if (patch[k] === null) { delete target[k]; }
-                            else if (typeof patch[k] === 'object' && !Array.isArray(patch[k])) { target[k] = deepMerge(target[k], patch[k]); }
-                            else target[k] = patch[k];
+                            // Case-safe: 'domains' patch onto a file that spells it 'Domains' must not create a twin block
+                            var pv = patch[k]; var tk = k;
+                            if (!(k in target)) { for (var k2 in target) { if (k2.toLowerCase() === k.toLowerCase()) { tk = k2; break; } } }
+                            if (pv === null) { delete target[tk]; }
+                            else if (typeof pv === 'object' && !Array.isArray(pv)) { target[tk] = deepMerge(target[tk], pv); }
+                            else target[tk] = pv;
                         }
                         return target;
                     };
