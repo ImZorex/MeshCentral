@@ -2088,6 +2088,33 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if (mesh.invite == null || mesh.invite.codes == null || mesh.invite.codes.length === 0) { obj.send({ action: 'invitationlink', error: 'no-invite-code' }); break; }
                 const link = domain.url + 'agentinvite?c=' + parent.parent.encodeCookie({ a: 4, mid: mesh._id, f: (mesh.invite.flags != null ? mesh.invite.flags : 0), ag: (mesh.invite.ag != null ? mesh.invite.ag : 0), expire: 1 }, parent.parent.invitationLinkEncryptionKey)
                 obj.send({ action: 'invitationlink', url: link, code: mesh.invite.codes[0], codes: mesh.invite.codes })
+                break;
+            }
+            case 'revokeapitoken': {
+                if (user.apitokens == null) break;
+                const keep = user.apitokens.filter((t) => t.id !== command.id);
+                if (keep.length !== user.apitokens.length) { user.apitokens = keep; db.SetUser(user); }
+            } break;
+            case 'listapitokens': {
+                // REST bearer tokens for THIS account (see rest-api.js). Only hashes are stored.
+                const toks = user.apitokens || []
+                obj.send({ action: 'apitokens', tokens: toks.map((t) => { return { id: t.id, name: t.name, scopes: t.scopes, created: t.created, expires: t.expires, lastuse: t.lastuse, disabled: t.disabled === true } }) })
+            } break;
+            case 'createapitoken': {
+                if (req.session.loginToken != null) break;                          // login-token sessions cannot mint
+                if ((typeof command.name !== 'string') || (command.name.length < 1) || (command.name.length > 48)) break;
+                const API_SCOPES = ['devices:read', 'devices:control', 'users:read', 'users:write', 'events:read', 'server:read'];
+                if (!Array.isArray(command.scopes) || command.scopes.length === 0) break;
+                const scopes = command.scopes.filter((x) => API_SCOPES.indexOf(x) >= 0);
+                if (scopes.length !== command.scopes.length) break;                // unknown scope -> reject
+                if (((scopes.indexOf('users:read') >= 0) || (scopes.indexOf('users:write') >= 0)) && ((user.siteadmin & 2) === 0)) break;
+                const secret = 'mc1_' + Crypto.randomBytes(32).toString('base64url');
+                const rec = { id: Crypto.randomBytes(4).toString('hex'), name: command.name, key: Crypto.createHash('sha256').update(secret).digest('hex'), scopes: scopes, created: Date.now(), expires: (typeof command.expires === 'number') ? command.expires : 0, lastuse: 0 };
+                if (user.apitokens == null) user.apitokens = [];
+                if (user.apitokens.length >= 50) break;                            // cap per account
+                user.apitokens.push(rec);
+                db.SetUser(user);
+                obj.send({ action: 'apitokencreated', token: secret, id: rec.id, name: rec.name, scopes: scopes, expires: rec.expires });
             } break;
             case 'changepassword':
                 {

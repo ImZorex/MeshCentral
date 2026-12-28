@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { PwInput } from '../pw'
-import { UserCircle, KeyRound, ShieldCheck, QrCode, Trash2, Save } from 'lucide-preact'
+import { UserCircle, KeyRound, ShieldCheck, QrCode, Trash2, Save, KeySquare } from 'lucide-preact'
 import type { Portal } from './Devices'
 import { Card, inp, btn, btnGhost } from '../ui'
 
@@ -72,12 +72,40 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
     setTimeout(() => off(), 8000)
   }
 
+
+  // --- API tokens (REST bearer, scoped + expiring; see rest-api.js) ---
+  const SCOPES = ['devices:read', 'devices:control', 'users:read', 'users:write', 'events:read', 'server:read']
+  const [toks, setToks] = useState<any[]>([])
+  const [tkName, setTkName] = useState('')
+  const [tkDays, setTkDays] = useState('30')
+  const [tkScopes, setTkScopes] = useState<string[]>(['devices:read'])
+  const [tkNew, setTkNew] = useState<string | null>(null)
+  useEffect(() => {
+    if (!client) return
+    const off = client.on('apitokens', (m: any) => { if (Array.isArray(m.tokens)) setToks(m.tokens) })
+    client.send({ action: 'listapitokens' })
+    setTimeout(() => off(), 8000)
+    return () => off()
+  }, [client])
+  function createToken() {
+    if (!client || !tkName.trim() || !tkScopes.length) return
+    const days = parseInt(tkDays) || 0
+    const off = client.on('apitokencreated', (m: any) => {
+      if (m.token) { setTkNew(m.token); client.send({ action: 'listapitokens' }) } else toast('Token creation failed')
+      off()
+    })
+    client.send({ action: 'createapitoken', name: tkName.trim(), scopes: tkScopes, expires: days > 0 ? Date.now() + days * 86400000 : 0 })
+    setTimeout(() => off(), 8000)
+    setTkName('')
+  }
+  function revokeToken(id: string) { if (!client) return; client.send({ action: 'revokeapitoken', id }); client.send({ action: 'listapitokens' }); toast('Token revoked') }
+
   return (
     <div class="grid gap-[var(--gap)] max-w-5xl">
       <Card title="Account" icon={<UserCircle size={14} class="text-accent-hi" />}>
         <div class="grid gap-3">
         <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-          <label class="grid gap-1 text-[12px] text-ink-dim"><span>Username <span class="invisible">*</span></span>
+          <label class="grid gap-1 text-[12px] text-ink-dim"><span>Username <span class="text-bad">*</span></span>
             <input class={inp + ' text-ink-dim opacity-70'} value={username} disabled title="Username cannot be changed" />
           </label>
           <label class="grid gap-1 text-[12px] text-ink-dim"><span>Display name <span class="text-bad">*</span></span>
@@ -143,6 +171,44 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
             <button onClick={disable2fa} class="ml-auto h-7 px-2.5 rounded-md border border-bad/50 text-[12px] text-bad hover:bg-bad/10 flex items-center gap-1.5"><Trash2 size={12} /> Remove 2FA</button>
           </div>
         )}
+        </div>
+      </Card>
+
+            <Card title="API Tokens" icon={<KeySquare size={14} class="text-accent-hi" />}>
+        <div class="grid gap-3">
+          <div class="text-[13px] text-ink-dim">Bearer tokens for the REST API (<a class="text-accent" href="/api/openapi.json" target="_blank">OpenAPI spec</a>). Only the hash is stored — save the secret now; it cannot be shown again.</div>
+          {tkNew && (
+            <div class="rounded-md border border-ok/40 bg-ok/5 p-2 grid gap-1">
+              <span class="text-[12px] text-ok">New token — copy it now:</span>
+              <input readonly value={tkNew} class={inp + ' font-mono text-[12px]'} onFocus={(e) => (e.target as HTMLInputElement).select()} />
+              <div class="flex justify-end"><button class={btnGhost} onClick={() => { navigator.clipboard?.writeText(tkNew); toast('Copied'); setTkNew(null) }}>Done</button></div>
+            </div>
+          )}
+          {toks.length > 0 && (
+            <table class="text-[13px] w-full"><tbody>
+              {toks.map((t: any) => (
+                <tr class="border-b border-line/40">
+                  <td class="py-1 pr-2">{t.name}</td>
+                  <td class="py-1 pr-2 text-[12px] text-ink-dim">{(t.scopes || []).join(', ')}</td>
+                  <td class="py-1 pr-2 text-[12px] text-ink-dim">{t.expires === 0 ? 'no expiry' : new Date(t.expires).toLocaleDateString('en-GB')}</td>
+                  <td class="py-1 pr-2 text-[12px] text-ink-dim">{t.lastuse ? 'used ' + new Date(t.lastuse).toLocaleDateString('en-GB') : 'never used'}</td>
+                  <td class="py-1 text-right"><button onClick={() => revokeToken(t.id)} class="h-7 px-2 rounded-md border border-bad/50 text-bad hover:bg-bad/10 text-[12px] inline-flex items-center gap-1"><Trash2 size={13} />Revoke</button></td>
+                </tr>
+              ))}
+            </tbody></table>
+          )}
+          <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+            <label class="grid gap-1 text-[12px] text-ink-dim"><span>Name <span class="text-bad">*</span></span>
+              <input class={inp} value={tkName} onInput={(e) => setTkName((e.target as HTMLInputElement).value)} placeholder="ci-pipeline" /></label>
+            <label class="grid gap-1 text-[12px] text-ink-dim"><span>Valid for (days, 0 = forever)</span>
+              <input class={inp} type="number" min="0" max="3650" value={tkDays} onInput={(e) => setTkDays((e.target as HTMLInputElement).value)} /></label>
+          </div>
+          <div class="flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+            {SCOPES.map((sc) => (
+              <label class="flex items-center gap-1.5 text-ink-dim"><input type="checkbox" checked={tkScopes.includes(sc)} onChange={() => setTkScopes((v: string[]) => v.includes(sc) ? v.filter(x => x !== sc) : [...v, sc])} />{sc}</label>
+            ))}
+          </div>
+          <div class="flex justify-end"><button disabled={!tkName.trim() || !tkScopes.length} onClick={createToken} class={btn + ' text-[13px] font-medium'}><KeySquare size={14} /> Create token</button></div>
         </div>
       </Card>
     </div>

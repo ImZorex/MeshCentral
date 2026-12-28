@@ -7693,6 +7693,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
         }
         function setupHTTPHandlers() {
+            try { obj.restapi = require('./rest-api.js').Create(obj, args, parent); obj.restapi.setup(obj.app, getDomain); } catch (ex) { console.log('REST API setup failed: ' + ex); }
             // Setup all HTTP handlers
             if (parent.pluginHandler != null) {
                 parent.pluginHandler.callHook('hook_setupHttpHandlers', obj, parent);
