@@ -550,7 +550,7 @@ module.exports.copyFile = function(source, target, cb) {
     rd.on('error', function (err) { done(err); });
     var wr = fs.createWriteStream(target);
     wr.on('error', function (err) { done(err); });
-    wr.on('close', function (ex) { done(); });
+    wr.on('close', function () { done(); });
     rd.pipe(wr);
     function done(err) { if (!cbCalled) { cb(err); cbCalled = true; } }
 }
