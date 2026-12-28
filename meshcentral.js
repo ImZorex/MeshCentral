@@ -160,7 +160,7 @@ function applyHashPepper() {
 
         // One-shot maintenance commands (--doctor, --setup) should print a clean, actionable error
         // instead of an uncaught stack dump when something external (e.g. the database) is unreachable.
-        if (obj.args.doctor || obj.args.setup) {
+        if (obj.args.doctor || obj.args.setup || obj.args.checkconfig) {
             const oneShotFail = function (e) { console.log('ERR: ' + ((e && e.message) ? e.message : e)); process.exit(1); };
             process.on('uncaughtException', oneShotFail);
             process.on('unhandledRejection', oneShotFail);
@@ -193,7 +193,7 @@ function applyHashPepper() {
             'setuptelegram', 'resetaccount', 'pass', 'removesubdomain', 'adminaccount',
             'domain', 'email', 'configfile', 'maintenancemode',
             'removetestagents', 'agentupdatetest', 'hashpassword', 'hashpass',
-            'indexmcrec', 'mpsdebug', 'dumpcores', 'dev', 'mysql', 'mariadb', 'trustedproxy', 'migratevolumeinfo', 'doctor', 'setup'
+            'indexmcrec', 'mpsdebug', 'dumpcores', 'dev', 'checkconfig', 'mysql', 'mariadb', 'trustedproxy', 'migratevolumeinfo', 'doctor', 'setup'
         ];
         for (var arg in obj.args) { obj.args[arg.toLocaleLowerCase()] = obj.args[arg]; if (validArguments.indexOf(arg.toLocaleLowerCase()) == -1) { console.log('Invalid argument "' + arg + '", use --help.'); return; } }
         const ENVVAR_PREFIX = "meshcentral_"
@@ -232,6 +232,7 @@ function applyHashPepper() {
             console.log('   --listuserids\t\t\t\t\tShow a list of a user identifiers in the database.');
             console.log('   --setup\t\t\t\t\t\tInteractive first-run setup wizard, generates config.json.');
             console.log('   --doctor\t\t\t\t\t\tRun a server self-diagnostic, exit non-zero on failure.');
+            console.log('   --checkconfig\t\t\t\tValidate config.json against schema (errors exit 2); also run by --doctor and CI.');
             console.log('   --cert [name], (country), (org)\t\t\tCreate a web server certificate with [name] server name.');
             console.log('\t\t\t\t\t\t\tcountry and organization can optionally be set.');
             console.log('\r\nRun stateless, config files (config.json and certificates) are stored encrypted with [password] in the database.');
@@ -705,7 +706,7 @@ function applyHashPepper() {
             } else {
                 if (error != null) {
                     // One-shot maintenance commands (--doctor, --setup) must not restart-loop; propagate child exit code.
-                    if (startArgs.includes('--doctor') || startArgs.includes('--setup')) { process.exit(typeof error.code == 'number' ? error.code : 1); }
+                    if (startArgs.includes('--doctor') || startArgs.includes('--setup') || startArgs.includes('--checkconfig')) { process.exit(typeof error.code == 'number' ? error.code : 1); }
                     // This is an un-expected restart
                     console.log(error);
                     const restartOnServerError = (obj.config.settings.restartonservererror !== false);
@@ -1133,6 +1134,20 @@ function applyHashPepper() {
                             if (err) { console.error('Record encryption recode failed after ' + count + ' record(s): ' + err); process.exit(1); return; }
                             console.log('Re-encoded ' + count + ' record(s).'); process.exit();
                         });
+                        return;
+                    }
+                    if (obj.args.checkconfig) {
+                        // Validate the RAW file (the loader normalizes errors away); fall back to live config if unreadable.
+                        const cfgPath = obj.args.configfile || require('path').join(obj.datapath, 'config.json')
+                        let rawCfg = obj.config
+                        try { rawCfg = JSON.parse(require('fs').readFileSync(cfgPath, 'utf8')) } catch (ex) { console.log('NOTE   could not read ' + cfgPath + ' (' + ex.message + '), validating live config instead') }
+                        const r = require('./config-schema.js').validateConfig(rawCfg)
+                        for (const e of r.errors) console.log('ERROR  ' + e.path + ': ' + e.msg + (e.got != null ? ' (got: ' + e.got + ')' : ''))
+                        for (const wn of r.warnings) console.log('WARN   ' + (wn.path || wn) + ': ' + (wn.msg || 'check spelling'))
+                        for (const nt of r.notes) console.log('NOTE   ' + nt)
+                        if (!r.errors.length) console.log('OK     ' + cfgPath + ' valid (' + r.warnings.length + ' warning(s), ' + r.notes.length + ' note(s))')
+                        else console.log('FAIL   ' + cfgPath + ': ' + r.errors.length + ' error(s)')
+                        process.exit(r.errors.length ? 2 : 0)
                         return;
                     }
                     if (obj.args.doctor) { require('./bin/doctor.js').runDoctor(obj, function (code) { process.exit(code); }); return; }
