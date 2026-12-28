@@ -3491,58 +3491,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (obj.parent.config.settings && obj.parent.config.settings.webrtcconfig && (typeof obj.parent.config.settings.webrtcconfig == 'object')) { webRtcConfig = encodeURIComponent(JSON.stringify(obj.parent.config.settings.webrtcconfig)).replace(/'/g, '%27'); }
                 else if (args.webrtcconfig && (typeof args.webrtcconfig == 'object')) { webRtcConfig = encodeURIComponent(JSON.stringify(args.webrtcconfig)).replace(/'/g, '%27'); }
 
-                // Load default page style or new modern ui
-                var uiViewMode = 'default';
-                var webstateJSON = JSON.parse(webstate);
-                if (req.query.sitestyle != null) {
-                    if (req.query.sitestyle == 3) { uiViewMode = 'default3'; }
-                } else if (webstateJSON && webstateJSON.uiViewMode == 3) {
-                    uiViewMode = 'default3';
-                } else if (domain.sitestyle == 3) {
-                    uiViewMode = 'default3';
-                }
-                // Refresh the session
-                render(dbGetFunc.req, dbGetFunc.res, getRenderPage(uiViewMode, dbGetFunc.req, domain), getRenderArgs({
-                    authCookie: authCookie,
-                    authRelayCookie: authRelayCookie,
-                    viewmode: viewmode,
-                    currentNode: currentNode,
-                    logoutControls: encodeURIComponent(JSON.stringify(logoutcontrols)).replace(/'/g, '%27'),
-                    domain: domain.id,
-                    debuglevel: parent.debugLevel,
-                    serverDnsName: obj.getWebServerName(domain, req),
-                    serverRedirPort: args.redirport,
-                    serverPublicPort: httpsPort,
-                    serverfeatures: serverFeatures,
-                    features: allFeatures.features,
-                    features2: allFeatures.features2,
-                    features3: allFeatures.features3,
-                    sessiontime: (args.sessiontime) ? args.sessiontime : 60,
-                    mpspass: args.mpspass,
-                    passRequirements: passRequirements,
-                    customui: customui,
-                    customFiles: customFiles,
-                    webcerthash: Buffer.from(obj.webCertificateFullHashs[domain.id], 'binary').toString('base64').replace(/\+/g, '@').replace(/\//g, '$'),
-                    footer: (domain.footer == null) ? '' : obj.common.replacePlaceholders(domain.footer, {
-                        'serverversion': obj.parent.currentVer,
-                        'servername': obj.getWebServerName(domain, req),
-                        'agentsessions': Object.keys(parent.webserver.wsagents).length,
-                        'connectedusers': Object.keys(parent.webserver.wssessions).length,
-                        'userssessions': Object.keys(parent.webserver.wssessions2).length,
-                        'relaysessions': parent.webserver.relaySessionCount,
-                        'relaycount': Object.keys(parent.webserver.wsrelays).length
-                    }),
-                    webstate: encodeURIComponent(webstate).replace(/'/g, '%27'),
-                    amtscanoptions: amtscanoptions,
-                    pluginHandler: (parent.pluginHandler == null) ? 'null' : parent.pluginHandler.prepExports(),
-                    webRelayPort: ((args.relaydns != null) ? ((typeof args.aliasport == 'number') ? args.aliasport : args.port) : ((parent.webrelayserver != null) ? ((typeof args.relayaliasport == 'number') ? args.relayaliasport : parent.webrelayserver.port) : 0)),
-                    webRelayDns: ((args.relaydns != null) ? args.relaydns[0] : ''),
-                    hidePowerTimeline: (domain.hidepowertimeline ? 'true' : 'false'),
-                    showNotesPanel: (domain.shownotespanel ? 'true' : 'false'),
-                    userSessionsSort: (domain.usersessionssort ? domain.usersessionssort : 'SessionId'),
-                    webrtcconfig: webRtcConfig,
-                    collapseGroups: (domain.collapsegroups ? 'true' : 'false')
-                }, dbGetFunc.req, domain, uiViewMode), user);
+                // P3h: legacy handlebars UI removed — the SPA is the only web UI.
+                dbGetFunc.res.redirect((domain.id !== '') ? ('/' + domain.id + '/m/') : '/m/');
             }
             xdbGetFunc.req = req;
             xdbGetFunc.res = res;
