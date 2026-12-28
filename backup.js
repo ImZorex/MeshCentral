@@ -31,7 +31,7 @@ module.exports.zipDirectory = async function (dirPath, outputZip, password = '',
 
         await Promise.all([
             addFiles().then(() => zipStream.close()),
-            pipeline(Readable.fromWeb(zipStream.readable), createWriteStream(outputZip)),
+            pipeline(Readable.fromWeb(/** @type {any} */ (zipStream.readable)), createWriteStream(outputZip)),
         ]);
         return { res: true, mes: 'Zip created succesfully' };
     } catch (e) {
@@ -126,7 +126,7 @@ module.exports.zipExtract = async function (zipPath, destPath, removePath = '', 
                 const { writable, readable } = new TransformStream();
                 await Promise.all([
                     entry.getData(writable, { password }),
-                    pipeline(Readable.fromWeb(readable), createWriteStream(fullPath, keepExecutable ? { mode: entry.executable ? 0o755 : 0o644 } : undefined)),
+                    pipeline(Readable.fromWeb(/** @type {any} */ (readable)), createWriteStream(fullPath, keepExecutable ? { mode: entry.executable ? 0o755 : 0o644 } : undefined)),
                 ]);
             }
         }
