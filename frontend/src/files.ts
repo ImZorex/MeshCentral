@@ -59,7 +59,7 @@ export function openFileSession(c: McClient, nodeid: string) {
       sendText({ action: 'ls', reqid: Math.floor(Math.random() * 1e6), path })
       const r = await wait('lsdata')
       const dir = r.dir === null ? [] : (r.dir || [])
-      return { files: dir.map((x: any) => ({ n: x.n, d: x.t === 2 || x.t === 1, s: x.s, t: x.d ? String(x.d).slice(0, 10) : undefined })) }
+      return { files: dir.map((x: any) => ({ n: x.n, d: x.t === 2 || x.t === 1, s: x.s, t: x.d ? String(x.d).slice(0, 16) : undefined })) }
     },
     async mkdir(path: string) { sendText({ action: 'mkdir', reqid: Math.floor(Math.random() * 1e6), path }); return await wait('result').catch(() => null) },
     async rm(path: string, name: string) { sendText({ action: 'rm', reqid: Math.floor(Math.random() * 1e6), path, delfiles: [name], rec: false }); return await wait('result').catch(() => null) },
@@ -116,3 +116,32 @@ export function openFileSession(c: McClient, nodeid: string) {
 }
 
 export const fmtSize = (n?: number) => n == null ? '' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n > 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B'
+
+// Minimal ZIP (store method) builder for multi-file downloads. No compression:
+// agent downloads are already fetched; a stored zip is valid everywhere and the
+// per-entry CRC32 keeps Explorer/macOS quiet. 7z/zip-slip not applicable (in-memory).
+const CRC_T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[i] = c >>> 0 } return t })()
+function crc32(u: Uint8Array) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0 }
+export async function makeZip(entries: { name: string; blob: Blob }[]): Promise<Blob> {
+  const enc = new TextEncoder(); const parts: Uint8Array[] = []; const central: Uint8Array[] = []
+  let off = 0
+  const u16 = (n: number) => new Uint8Array([n & 255, (n >>> 8) & 255])
+  const u32 = (n: number) => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255])
+  for (const e of entries) {
+    const data = new Uint8Array(await e.blob.arrayBuffer()); const nb = enc.encode(e.name); const c = crc32(data)
+    const lh = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0),
+      ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0)])
+    parts.push(lh, nb, data)
+    const nameOff = off + lh.length
+    const ch = new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0),
+      ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
+      ...u32(0), ...u32(off)])
+    central.push(ch, nb)
+    off += lh.length + nb.length + data.length
+  }
+  const cdStart = off
+  for (const x of central) { parts.push(x); off += x.length }
+  const n = entries.length
+  parts.push(new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(n), ...u16(n), ...u32(off - cdStart), ...u32(cdStart), ...u16(0)]))
+  return new Blob(parts as any, { type: 'application/zip' })
+}
