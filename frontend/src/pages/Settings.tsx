@@ -142,22 +142,6 @@ export function SettingsPage(props: { portal: Portal }) {
         )}
       </Card>
 
-      <div class="rounded-card border border-line bg-surface">
-        <details>
-          <summary class="px-4 py-2.5 font-medium text-[13px] cursor-pointer select-none">Advanced — raw config.json</summary>
-          <div class="flex items-center gap-2 px-4 py-2 border-y border-line">
-            {dirty && <span class="text-[11px] text-warn">unsaved changes</span>}
-            <button onClick={() => setCfgText(orig)} disabled={!dirty} title="Discard changes"
-              class="h-7 px-2 rounded-md border border-line text-[12px] flex items-center gap-1 disabled:opacity-40 hover:bg-hover"><RotateCcw size={12} /> Revert</button>
-            <button onClick={save} disabled={!dirty}
-              class="h-7 px-2.5 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium flex items-center gap-1"><Save size={12} /> Save</button>
-          </div>
-          <textarea value={cfgText} spellcheck={false}
-            onInput={(e) => setCfgText((e.target as HTMLTextAreaElement).value)}
-            class="w-full h-64 p-3 bg-transparent font-mono text-[12px] leading-[1.5] focus:outline-none resize-y" />
-        </details>
-      </div>
-
       <div class="flex justify-end">
         <button onClick={saveForm} class="h-8 px-4 rounded-md bg-accent hover:bg-accent-hi text-white text-[13px] font-medium flex items-center gap-1.5"><Save size={14} /> Apply settings</button>
       </div>

@@ -1,9 +1,7 @@
 import { Fragment } from 'preact'
+import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import {
-  Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock,
-  ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare,
-} from 'lucide-preact'
+import {Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock, ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare, Folder, File, HardDrive} from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
@@ -572,8 +570,9 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
   const [clip, setClip] = useState<null | { op: 'cut' | 'copy', dir: string[], name: string, entry: FileEntry }>(null)
   const [menu, setMenu] = useState<null | { x: number, y: number, f: FileEntry | null }>(null)
   const sess = useRef<any>(null)
-  const dispPath = (segs: string[]) => segs.length === 0 ? (win ? '' : '/') : segs.join(SEP)
-  const wirePath = (segs: string[]) => segs.length === 0 ? '/' : (win ? segs.join('\\') : '/' + segs.filter(Boolean).join('/'))
+  const driveFix = (segs: string[]) => /^[A-Za-z]:$/.test(segs[0]) ? [segs[0] + '\\', ...segs.slice(1)] : segs
+  const dispPath = (segs: string[]) => segs.length === 0 ? (win ? '' : '/') : (win ? driveFix(segs).join(SEP) : segs.join(SEP))
+  const wirePath = (segs: string[]) => segs.length === 0 ? (win ? '' : '/') : (win ? driveFix(segs).join('\\') : '/' + segs.filter(Boolean).join('/'))
   function parsePath(txt: string): string[] | null {
     const t = txt.trim()
     if (t === '' || t === '/') return []
@@ -665,7 +664,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
       noMenu
       header={<>{fileBusy && <span class="text-accent-hi text-[12px]">{fileBusy}</span>}{clip && <span class="text-[11px] text-ink-dim ml-2">{clip.op === 'cut' ? '✂' : '⧉'} {clip.name}</span>}</>}>
       <div class="flex items-center gap-1.5 px-2 py-1.5 border-b border-line text-[12px] shrink-0" onContextMenu={(e: any) => e.preventDefault()}>
-        <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Parent folder" onClick={() => { if (filePath.length > (win ? 1 : 2)) navFiles(filePath.slice(0, -1)) }}>↑</button>
+        <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Parent folder" onClick={() => { if (filePath.length > (win ? 0 : 2)) navFiles(filePath.slice(0, -1)) }}>↑</button>
         <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Root" onClick={() => navFiles([])}>⌂</button>
         <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Refresh" onClick={() => navFiles(filePath)}>⟳</button>
         <input class="flex-1 h-7 px-2 rounded-md bg-raised border border-line text-[12px] font-mono focus:outline-none focus:border-accent"
@@ -683,7 +682,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
               {fileList.map(f => (
                 <tr class="border-b border-line/50 last:border-0 hover:bg-hover" onContextMenu={(e: any) => openMenu(e, f)}>
                   <td class="px-3 py-1.5 cursor-pointer" onClick={() => f.d && navFiles(fullOf(f))} onDoubleClick={() => !f.d && downloadFile(f)}>
-                    <span class="flex items-center gap-2"><Boxes size={14} class={f.d ? 'text-accent-hi' : 'text-ink-dim'} /><span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
+                    <span class="flex items-center gap-2">{/^[A-Za-z]:\\?$/.test(f.n) ? <HardDrive size={14} class="text-accent-hi" /> : f.d ? <Folder size={14} class="text-accent-hi" /> : <File size={14} class="text-ink-dim" />}<span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
                   </td>
                   <td class="px-3 py-1.5 text-right text-ink-dim tabular-nums">{f.s != null ? fmtSize(f.s) : ''}</td>
                   <td class="px-3 py-1.5 text-right">
@@ -696,7 +695,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
           </table>
         )}
       </div>
-      {menu && (
+      {menu && createPortal((
         <div class="fixed z-50 min-w-[11rem] rounded-md border border-line bg-surface shadow-lg py-1 text-[12.5px]"
           style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 260) }}
           onMouseDown={(e: any) => e.stopPropagation()} onContextMenu={(e: any) => e.preventDefault()}>
@@ -716,7 +715,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
             <Mi label="Delete" danger onClick={() => { const f = menu.f!; setMenu(null); deleteFile(f) }} />
           </>}
         </div>
-      )}
+      ), document.body)}
     </FloatingWindow>
   )
   async function pasteInto(dir: string[]) {
