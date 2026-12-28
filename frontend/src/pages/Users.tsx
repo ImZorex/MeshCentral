@@ -166,7 +166,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
   const lbl = LBL
 
   return (
-    <div class="grid gap-[var(--gap)]">
+    <div class="grid gap-[var(--gap)] max-w-5xl">
       <div class="flex justify-end">
         <button onClick={() => setAdd({ ...add, open: !add.open })} class="h-[var(--input-h)] px-3 rounded-md bg-accent hover:bg-accent-hi text-white text-[13px] font-medium flex items-center gap-1.5"><UserPlus size={14} /> New user</button>
       </div>
