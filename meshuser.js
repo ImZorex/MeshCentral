@@ -2326,6 +2326,58 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     });
                     break;
                 }
+            // ---- P3d: agent policies (db type 'policy', policytype 2) ----
+            case 'getpolicylist': {
+                const pol = []
+                db.GetAllType('policy', function (err, docs) {
+                    for (const d of (docs || [])) { if (d.domain === domain.id && d.policytype === 2) pol.push({ _id: d._id, name: d.name, created: d.created, data: d.data }) }
+                    obj.send({ action: 'policylist', policies: pol })
+                })
+            } break;
+            case 'createnewpolicy': {
+                if ((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & SITERIGHT_SERVERUPDATE) === 0)) break;
+                if ((typeof command.name !== 'string') || (command.name.length < 1) || (command.name.length > 64)) break;
+                const d = sanitizeAgentPolicyData(command.data)
+                if (d == null) break
+                const pid = 'policy/' + domain.id + '/' + Crypto.randomBytes(12).toString('hex')
+                const rec = { type: 'policy', _id: pid, domain: domain.id, name: command.name, policytype: 2, data: d, created: Date.now(), author: user._id }
+                db.Set(rec, function () {
+                    parent.parent.DispatchEvent(['*', 'server-policies'], obj, { action: 'policychanged', event: 'added', policyid: pid })
+                    obj.send({ action: 'createnewpolicy', result: 'ok', policyid: pid, responseid: command.responseid })
+                })
+            } break;
+            case 'editpolicy': {
+                if ((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & SITERIGHT_SERVERUPDATE) === 0)) break;
+                if (typeof command.policyid !== 'string') break
+                const d = sanitizeAgentPolicyData(command.data)
+                db.Get(command.policyid, function (err, docs) {
+                    if (err || docs == null || docs.length !== 1) return
+                    const pol = docs[0]
+                    if (pol.domain !== domain.id || pol.policytype !== 2) return
+                    if (typeof command.name === 'string' && command.name.length > 0 && command.name.length < 64) pol.name = command.name
+                    if (d != null) pol.data = d
+                    db.Set(pol, function () {
+                        parent.parent.DispatchEvent(['*', 'server-policies'], obj, { action: 'policychanged', event: 'modified', policyid: pol._id })
+                        obj.send({ action: 'editpolicy', result: 'ok', responseid: command.responseid })
+                    })
+                })
+            } break;
+            case 'removepolicy': {
+                if ((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & SITERIGHT_SERVERUPDATE) === 0)) break;
+                if (typeof command.policyid !== 'string') break
+                db.Get(command.policyid, function (err, docs) {
+                    if (err || docs == null || docs.length !== 1) return
+                    const pol = docs[0]
+                    if (pol.domain !== domain.id) return
+                    db.Remove(pol._id)
+                    for (const mid in parent.meshes) {
+                        const mm = parent.meshes[mid]
+                        if (mm.domain === domain.id && mm.agentPolicyId === pol._id) { delete mm.agentPolicyId; delete mm.agentPolicy; db.Set(mm) }
+                    }
+                    parent.parent.DispatchEvent(['*', 'server-policies'], obj, { action: 'policychanged', event: 'removed', policyid: pol._id })
+                    obj.send({ action: 'removepolicy', result: 'ok', responseid: command.responseid })
+                })
+            } break;
             case 'createmesh':
                 {
                     var err = null;
@@ -2614,6 +2666,20 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (mesh.invite != null) { delete mesh.invite; }
                             if (change != '') { change += ' and invite code changed'; } else { change += 'Device group "' + mesh.name + '" invite code changed'; }
                             changesids.push(6);
+                        } else if (command.agentpolicyid === null || command.agentpolicyid === '*') {
+                            delete mesh.agentPolicyId; delete mesh.agentPolicy; if (change != '') { change += ' and'; } change += ' agent policy removed';
+                        } else if (typeof command.agentpolicyid === 'string' && command.agentpolicyid.startsWith('policy/')) {
+                            const polid = command.agentpolicyid
+                            db.Get(polid, function (errP, docsP) {
+                                if (!errP && docsP != null && docsP.length === 1 && docsP[0].policytype === 2 && docsP[0].domain === domain.id) {
+                                    const mm = parent.meshes[command.meshid]
+                                    if (mm == null) return
+                                    mm.agentPolicyId = docsP[0]._id
+                                    mm.agentPolicy = { name: docsP[0].name, installflags: (docsP[0].data != null && docsP[0].data.installflags != null) ? docsP[0].data.installflags : 0 }
+                                    if (docsP[0].data != null && docsP[0].data.tag != null) mm.agentPolicy.tag = docsP[0].data.tag
+                                    db.Set(mm)
+                                }
+                            })
                         } else if ((command.invite != null) && (typeof command.invite == 'object') && (Array.isArray(command.invite.codes)) && (typeof command.invite.flags == 'number')) {
                             // Set invite codes
                             if ((mesh.invite == null) || (mesh.invite.codes != command.invite.codes) || (mesh.invite.flags != command.invite.flags)) {
@@ -6162,6 +6228,15 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
         }
+    }
+
+    // P3d: strict shape check for agent-policy payloads; clean copy or null (=> reject)
+    function sanitizeAgentPolicyData(d) {
+        if (d == null || typeof d !== 'object') return { installflags: 0 }
+        const out = {}
+        if (d.installflags != null) { const n = parseInt(d.installflags); if (!(n >= 0 && n <= 0xFFFFFFFF)) return null; out.installflags = n }
+        if (d.tag != null) { if (!(typeof d.tag === 'string' && d.tag.length > 0 && d.tag.length < 64 && common.isAlphaNumeric(d.tag))) return null; out.tag = d.tag }
+        return out
     }
 
     const serverCommands = {

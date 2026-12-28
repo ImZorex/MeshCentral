@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks'
+import { useState, useEffect } from 'preact/hooks'
 import { useSort, SortHeader } from '../sort'
 import { Plus, Trash2, Users2, ChevronDown, ChevronRight, UserPlus, X, Bell } from 'lucide-preact'
 import { MR, FULL } from '../roles'
@@ -82,6 +82,22 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
     client.send({ action: 'meshamtpolicy', meshid: g.id, amtpolicy: pol, responseid: 'spa-amt' })
     setTimeout(() => off(), 8000)
   }
+  const [pols, setPols] = useState<{ _id: string, name: string }[]>([])
+  useEffect(() => {
+    if (!client) return
+    const off = client.on('policylist', (m: any) => { if (Array.isArray(m.policies)) setPols(m.policies) })
+    client.on('meshes', () => client.send({ action: 'getpolicylist' }))
+    client.send({ action: 'getpolicylist' })
+    setTimeout(() => off(), 8000)
+    return () => off()
+  }, [client])
+  function setAgentPolicy(g: McGroup, pid: string | null) {
+    if (!client) return
+    client.send({ action: 'editmesh', meshid: g.id, agentpolicyid: pid == null ? '*' : pid })
+    props.refresh ? props.refresh() : null
+    toast(pid == null ? 'Agent policy removed from group' : 'Agent policy mapped to group')
+  }
+
   const [invite, setInvite] = useState<{ gid: string, url?: string, code?: string, codes?: string[], error?: string } | null>(null)
   function requestInvite(g: McGroup) {
     if (!client) return
@@ -175,6 +191,7 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
                 onSetRights={setRights} onRemoveMember={removeMember} devices={props.devices}
                 onNotify={notifyGroup} onAmtPolicy={setAmtPolicy} onConsent={setConsent}
                 invite={invite && invite.gid === g.id ? invite : null} onRequestInvite={requestInvite} onSetInviteCode={setInviteCode}
+                pols={pols} onSetAgentPolicy={setAgentPolicy}
                 onSetupBin={downloadSetupBin} onScan={(_g: McGroup, r: string) => scanAmt(r)} onImport={(g: McGroup, d: any) => importAmt(g, d)} />
             ))}
           </tbody>
@@ -487,6 +504,7 @@ function FragmentGroup(p: any) {
               <AmtEditor g={g} onSave={(pol: any) => p.onAmtPolicy(g, pol)} />
               <ConsentEditor g={g} onSave={(c: number, f: number, e: number) => p.onConsent(g, c, f, e)} />
               <InviteBox g={g} invite={p.invite} onRequest={() => p.onRequestInvite(g)} onSetCode={(c: string | null) => p.onSetInviteCode(g, c)} />
+              <AgentPolicyRow g={g} pols={p.pols} onSet={(pid: string | null) => p.onSetAgentPolicy(g, pid)} />
               <AmtTools onSetupBin={p.onSetupBin} onScan={(r: string) => p.onScan(g, r)} onImport={(d: any) => p.onImport(g, d)} />
               <BoundAgents g={g} />
             </div>
@@ -528,6 +546,20 @@ function InviteBox(p: { g: McGroup, invite: any, onRequest: () => void, onSetCod
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+function AgentPolicyRow(p: { g: McGroup, pols: { _id: string, name: string }[], onSet: (pid: string | null) => void }) {
+  return (
+    <div class="mt-2 flex items-center gap-2 text-[12px] px-1">
+      <span class="text-ink-dim">Agent policy</span>
+      <select class="h-6 px-1.5 rounded-md bg-raised border border-line text-[12px]" value={(p.g as any).agentPolicyId ?? ''}
+        onInput={(e: any) => p.onSet(e.target.value === '' ? null : e.target.value)}>
+        <option value="">None (default install flags)</option>
+        {p.pols.map(pl => <option value={pl._id}>{pl.name}</option>)}
+      </select>
+      {(p.g as any).agentPolicy != null && <span class="text-ink-dim">— applied: flags <span class="font-mono">{(p.g as any).agentPolicy.installflags ?? 0}</span></span>}
     </div>
   )
 }
