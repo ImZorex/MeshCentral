@@ -2342,6 +2342,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if (d == null) break
                 const pid = 'policy/' + domain.id + '/' + Crypto.randomBytes(12).toString('hex')
                 const rec = { type: 'policy', _id: pid, domain: domain.id, name: command.name, policytype: 2, data: d, created: Date.now(), author: user._id }
+                policyCache[pid] = rec
                 db.Set(rec, function () {
                     parent.parent.DispatchEvent(['*', 'server-policies'], obj, { action: 'policychanged', event: 'added', policyid: pid })
                     obj.send({ action: 'createnewpolicy', result: 'ok', policyid: pid, responseid: command.responseid })
@@ -2357,6 +2358,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (pol.domain !== domain.id || pol.policytype !== 2) return
                     if (typeof command.name === 'string' && command.name.length > 0 && command.name.length < 64) pol.name = command.name
                     if (d != null) pol.data = d
+                    policyCache[pol._id] = pol
                     db.Set(pol, function () {
                         parent.parent.DispatchEvent(['*', 'server-policies'], obj, { action: 'policychanged', event: 'modified', policyid: pol._id })
                         obj.send({ action: 'editpolicy', result: 'ok', responseid: command.responseid })
@@ -2371,6 +2373,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     const pol = docs[0]
                     if (pol.domain !== domain.id) return
                     db.Remove(pol._id)
+                    delete policyCache[pol._id]
                     for (const mid in parent.meshes) {
                         const mm = parent.meshes[mid]
                         if (mm.domain === domain.id && mm.agentPolicyId === pol._id) { delete mm.agentPolicyId; delete mm.agentPolicy; db.Set(mm) }
@@ -2670,18 +2673,12 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         } else if (command.agentpolicyid === null || command.agentpolicyid === '*') {
                             delete mesh.agentPolicyId; delete mesh.agentPolicy; if (change != '') { change += ' and'; } change += ' agent policy removed';
                         } else if (typeof command.agentpolicyid === 'string' && command.agentpolicyid.startsWith('policy/')) {
-                            const polid = command.agentpolicyid
-                            db.Get(polid, function (errP, docsP) {
-                                if (!errP && docsP != null && docsP.length === 1 && docsP[0].policytype === 2 && docsP[0].domain === domain.id) {
-                                    const mm = parent.meshes[command.meshid]
-                                    if (mm == null) return
-                                    mm.agentPolicyId = docsP[0]._id
-                                    mm.agentPolicy = { name: docsP[0].name, installflags: (docsP[0].data != null && docsP[0].data.installflags != null) ? docsP[0].data.installflags : 0 }
-                                    if (docsP[0].data != null && docsP[0].data.tag != null) mm.agentPolicy.tag = docsP[0].data.tag
-                                    db.Set(mm)
-                                    parent.parent.DispatchEvent(['*', mm._id.toLowerCase(), user._id], obj, { etype: 'mesh', action: 'addchange', meshid: mm._id, userid: user._id, username: user.name })
-                                }
-                            })
+                            const pol = policyCache[command.agentpolicyid]
+                            if (pol != null && pol.policytype === 2 && pol.domain === domain.id) {
+                                mesh.agentPolicyId = pol._id
+                                mesh.agentPolicy = { name: pol.name, installflags: (pol.data != null && pol.data.installflags != null) ? pol.data.installflags : 0 }
+                                if (change != '') { change += ' and'; } change += ' agent policy set'
+                            }
                         } else if ((command.invite != null) && (typeof command.invite == 'object') && (Array.isArray(command.invite.codes)) && (typeof command.invite.flags == 'number')) {
                             // Set invite codes
                             if ((mesh.invite == null) || (mesh.invite.codes != command.invite.codes) || (mesh.invite.flags != command.invite.flags)) {
@@ -6231,6 +6228,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             }
         }
     }
+
+    // P3d: in-memory policy cache, loaded at start; edits keep it in step synchronously
+    const policyCache = {}
+    db.GetAllType('policy', function (err, docs) { for (const d of (docs || [])) { if (d.type === 'policy') policyCache[d._id] = d } })
 
     // P3d: strict shape check for agent-policy payloads; clean copy or null (=> reject)
     function sanitizeAgentPolicyData(d) {
