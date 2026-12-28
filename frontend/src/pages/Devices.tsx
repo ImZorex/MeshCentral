@@ -1,7 +1,7 @@
 import { Fragment } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import {Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock, ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare, Folder, File, HardDrive} from 'lucide-preact'
+import {Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock, ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare, Folder, File, HardDrive, Scissors, ClipboardPaste, Download as DownloadIcon, Copy as CopyIcon} from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
@@ -573,9 +573,9 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
   fselRef.current = fsel
   const [menu, setMenu] = useState<null | { x: number, y: number, f: FileEntry | null }>(null)
   const sess = useRef<any>(null)
-  const driveFix = (segs: string[]) => /^[A-Za-z]:$/.test(segs[0]) ? [segs[0] + '\\', ...segs.slice(1)] : segs
-  const dispPath = (segs: string[]) => segs.length === 0 ? (win ? '' : '/') : (win ? driveFix(segs).join(SEP) : segs.join(SEP))
-  const wirePath = (segs: string[]) => segs.length === 0 ? (win ? '' : '/') : (win ? driveFix(segs).join('\\') : '/' + segs.filter(Boolean).join('/'))
+  const winJoin = (segs: string[]) => { const d = /^[A-Za-z]:\\?$/.test(segs[0]) ? segs[0].slice(0, 2) + '\\' : segs[0]; return d + segs.slice(1).filter(x => x !== '' && x !== '.').map(x => x.replace(/^\\+|\\+$/g, '')).join('\\') }
+  const dispPath = (segs: string[]) => segs.length === 0 ? (win ? '' : '/') : (win ? winJoin(segs) : segs.join(SEP))
+  const wirePath = (segs: string[]) => segs.length === 0 ? (win ? '' : '/') : (win ? winJoin(segs) : '/' + segs.filter(Boolean).join('/'))
   function parsePath(txt: string): string[] | null {
     const t = txt.trim()
     if (t === '' || t === '/') return []
@@ -677,6 +677,14 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
     } catch { toast('Zip failed') }
     setFileBusy(null)
   }
+  async function deleteSelected() {
+    const picks = Object.values(fsel); if (!picks.length || !sess.current) return
+    if (!window.confirm('Delete ' + picks.length + ' item(s) permanently?')) return
+    const dir = wirePath(filePath.length ? filePath : (win ? [] : ['/']))
+    let ok = 0
+    for (const f of picks) { try { await sess.current.rm(dir, f.n); ok++ } catch { } }
+    toast(ok ? 'Deleted ' + ok + ' item(s)' : 'Delete failed'); setFsel({}); navFiles(filePath)
+  }
   function openMenu(e: any, f: FileEntry | null) {
     e.preventDefault(); e.stopPropagation()
     setMenu({ x: e.clientX, y: e.clientY, f })
@@ -695,13 +703,13 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
           placeholder={win ? 'C:\\ folder\\path' : '/folder/path'} />
         <button class="px-2 py-0.5 rounded border border-line hover:bg-hover" onClick={() => { const pr = parsePath(addr); if (pr != null) navFiles(pr) }}>Go</button>
         <button class="px-2 py-0.5 rounded border border-line hover:bg-hover" onClick={newFolder}>+ Folder</button>
-      </div>
-      <div class="flex items-center gap-1.5 px-2 py-1 border-b border-line/60 text-[12px] shrink-0" onContextMenu={(e: any) => e.preventDefault()}>
-        <button classList={'px-2 py-0.5 rounded border hover:bg-hover ' + (Object.keys(fsel).length ? 'border-line' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} onClick={() => { setClipNames('cut') }}>Cut</button>
-        <button classList={'px-2 py-0.5 rounded border hover:bg-hover ' + (Object.keys(fsel).length ? 'border-line' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} onClick={() => { setClipNames('copy') }}>Copy</button>
-        <button classList={'px-2 py-0.5 rounded border hover:bg-hover ' + (clip ? 'border-line' : 'border-line/40 text-ink-dim/50')} disabled={!clip} onClick={() => { doPaste() }}>Paste</button>
-        <button classList={'px-2 py-0.5 rounded border hover:bg-hover ' + (Object.keys(fsel).length ? 'border-line' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} onClick={toolbarDownload}>Download</button>
-        <span class="ml-auto text-ink-dim">{Object.keys(fsel).length ? Object.keys(fsel).length + ' selected' : (fileList ? fileList.length + ' items' : '')}</span>
+        <span class="mx-0.5 h-5 w-px bg-line/70" />
+        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Cut (move) the selection" onClick={() => { setClipNames('cut') }}><Scissors size={13} />Cut</button>
+        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Copy the selection" onClick={() => { setClipNames('copy') }}><CopyIcon size={13} />Copy</button>
+        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (clip ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!clip} title="Paste into this folder" onClick={() => { doPaste() }}><ClipboardPaste size={13} />Paste</button>
+        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Download selection (zipped when multiple)" onClick={toolbarDownload}><DownloadIcon size={13} />Download</button>
+        <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-bad/40 text-bad hover:bg-bad/10' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Delete the selection" onClick={deleteSelected}><Trash2 size={13} />Delete</button>
+        <span classList={'text-[11px] text-ink-dim ml-1 ' + (Object.keys(fsel).length ? '' : 'invisible')}>{Object.keys(fsel).length} selected</span>
       </div>
       <div class="flex-1 overflow-auto" onContextMenu={(e: any) => openMenu(e, null)} onMouseDown={() => setMenu(null)}>
         {!fileList && <div class="p-4 text-ink-dim text-[13px]">Opening file session…</div>}
@@ -748,6 +756,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
             <Mi label="Copy" onClick={() => { setClipNames('copy', menu.f); setMenu(null) }} />
             <Mi label="Cut" onClick={() => { setClipNames('cut', menu.f); setMenu(null) }} />
             {clip && menu.f && menu.f.d && <Mi label={'Paste into ' + menu.f.n} onClick={() => { const dir = [...filePath, menu.f!.n]; setMenu(null); doPaste(dir) }} />}
+            {clip && menu.f && !menu.f.d && <Mi label={'Paste' + (clip.op === 'cut' ? ' (move)' : '') + ' ' + clip.names.length + ' item(s) here'} onClick={() => { setMenu(null); doPaste() }} />}
             <Mi label="Rename…" onClick={() => { const f = menu.f!; setMenu(null); renameFile(f) }} />
             <div class="mx-2 my-1 border-t border-line/50" />
             <Mi label="Delete" danger onClick={() => { const f = menu.f!; setMenu(null); deleteFile(f) }} />
