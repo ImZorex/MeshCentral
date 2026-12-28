@@ -63,7 +63,34 @@ export function openFileSession(c: McClient, nodeid: string) {
     },
     async mkdir(path: string) { sendText({ action: 'mkdir', reqid: Math.floor(Math.random() * 1e6), path }); return await wait('result').catch(() => null) },
     async rm(path: string, name: string) { sendText({ action: 'rm', reqid: Math.floor(Math.random() * 1e6), path, delfiles: [name], rec: false }); return await wait('result').catch(() => null) },
-    async rename(path: string, oldname: string, name: string) { sendText({ action: 'rename', reqid: Math.floor(Math.random() * 1e6), path, oldname, name }); return await wait('result').catch(() => null) },
+    async rename(path: string, oldname: string, name: string) { sendText({ action: 'rename', reqid: Math.floor(Math.random() * 1e6), path, oldname, newname: name }); await new Promise(r => setTimeout(r, 400)) },
+    async copy(scpath: string, dspath: string, names: string[]) { sendText({ action: 'copy', reqid: Math.floor(Math.random() * 1e6), scpath, dspath, names }); await new Promise(r => setTimeout(r, 400)) },
+    async upload(dirPath: string, name: string, blob: Blob, onProgress?: (got: number, total: number) => void): Promise<boolean> {
+      // agent-side protocol source: MeshAgent modules/RecoveryCore.js case 'upload' + s.on('data')
+      // start {action:'upload',reqid,path,name} -> {action:'uploadstart'}; every BINARY frame is then
+      // written VERBATIM to the file and answered by {action:'uploadack'} (stop-and-wait). There is no
+      // EOF frame: the fd closes on channel close - so we stage under a temp name and rename to final.
+      const reqid = Math.floor(Math.random() * 1e6)
+      const tmpName = name + '.mcupload'
+      try {
+        sendText({ action: 'upload', reqid, path: dirPath, name: tmpName })
+        const st = await wait('uploadstart', 15000)
+        if (st.reqid !== reqid) return false
+        const CHUNK = 65536
+        let off = 0
+        while (off < blob.size) {
+          const piece = blob.slice(off, off + CHUNK)
+          if (!ws || ws.readyState !== 1) return false
+          ws.send(await piece.arrayBuffer())
+          const ack = await wait('uploadack', 20000)
+          if (ack.reqid !== reqid) return false
+          off += piece.size
+          if (onProgress) onProgress(off, blob.size)
+        }
+        await this.rename(dirPath, tmpName, name)
+        return true
+      } catch { return false }
+    },
     async download(path: string, onProgress: (got: number, total: number) => void): Promise<Blob> {
       // meshctrl-proven framing: selector '5', id === remote path, chunks = [4B header][payload], byte3 bit0 = EOF
       const parts: Uint8Array[] = []
@@ -71,7 +98,7 @@ export function openFileSession(c: McClient, nodeid: string) {
       const h = (bin: Uint8Array) => {
         if (done || bin.length <= 4) return
         parts.push(bin.subarray(4)); got += bin.length - 4
-        onProgress(got, total)
+        if (onProgress) onProgress(got, total)
         if ((bin[3] & 1) !== 0) { done = true; res0 && res0() }
         else sendText({ action: 'download', sub: 'ack', id: path })
       }

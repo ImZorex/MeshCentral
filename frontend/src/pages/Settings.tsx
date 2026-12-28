@@ -203,20 +203,7 @@ export function SettingsPage(props: { portal: Portal }) {
   }
 }
 
-const inp = 'h-8 px-2.5 rounded-md bg-raised border border-line text-[13px] text-ink focus:outline-none focus:border-accent disabled:opacity-50'
-const btn = 'h-8 px-3 rounded-md bg-accent hover:bg-accent-hi disabled:opacity-40 text-white text-[12px] font-medium flex items-center gap-1'
-
-function Card(p: { title: string; icon: any; children: any }) {
-  return (
-    <div class="rounded-card border border-line bg-surface">
-      <div class="px-4 py-2.5 border-b border-line font-medium text-[13px] flex items-center gap-2">{p.icon}{p.title}</div>
-      <div class="p-4">{p.children}</div>
-    </div>
-  )
-}
-function Field(p: { label: string; children: any }) {
-  return <label class="grid gap-1 text-[12px] text-ink-dim">{p.label}{p.children}</label>
-}
+import { inp, btn, Card, Field } from '../ui'
 function Toggle(p: { on: boolean; set: (v: boolean) => void }) {
   return (
     <button type="button" onClick={() => p.set(!p.on)}
