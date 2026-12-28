@@ -5623,6 +5623,22 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 }
                 break;
             }
+            // P3g: admin roll-up of every active guest device share
+            case 'allDeviceShares': {
+                if ((user.siteadmin & 8) == 0) break; // SERVERADMIN (raw bit per file convention)
+                db.GetAllType('deviceshare', function (err, docs) {
+                    const out = []
+                    const now = Date.now()
+                    for (const d of (docs || [])) {
+                        if (d.domain !== domain.id || d.nodeid == null) continue
+                        if ((d.expire != null) && (d.expire !== 0) && (d.expire > 1e9) && (d.expire < now)) continue // only absolute timestamps expire here
+                        if ((d.user != null) && (d.user !== user._id) && ((user.siteadmin & SITERIGHT_ADMIN) !== SITERIGHT_ADMIN) && ((d.links == null) || (d.links[user._id] == null))) continue
+                        out.push({ _id: d._id, nodeid: d.nodeid, guestName: d.guestName, expire: d.expire, publicid: d.publicid, url: d.url ?? null, recurring: d.recurring ?? null, viewOnly: d.viewOnly ?? null })
+                    }
+                    obj.send({ action: 'allDeviceShares', shares: out })
+                })
+            } break;
+
             case 'loginTokens': { // Respond with the list of currently valid login tokens
                 if (req.session.loginToken != null) break; // Do not allow this command when logged in using a login token
                 if ((typeof domain.passwordrequirements == 'object') && (domain.passwordrequirements.logintokens == false)) break; // Login tokens are not supported on this server
