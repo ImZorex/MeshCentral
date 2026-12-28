@@ -141,7 +141,7 @@ export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: 
   }
 
   return (
-    <div class="grid gap-[var(--gap)] max-w-5xl">
+    <div class="grid gap-[var(--gap)]">
       <div class="rounded-card border border-line bg-surface overflow-hidden">
         <table class="w-full text-[13px]">
           <thead><tr class="text-ink-dim text-left border-b border-line">
