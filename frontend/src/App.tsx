@@ -2,10 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 declare const __GIT_SHA__: string
 import { PwInput } from './pw'
-import {
-  LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
+import {LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
   Moon, Sun, Rows3, Rows4, Plug, Unplug, RefreshCw,
-  Activity} from 'lucide-preact'
+  Activity, ShieldCheck} from 'lucide-preact'
 import BrandMark from './BrandMark'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
@@ -14,6 +13,7 @@ import { DashboardPage } from './pages/Dashboard'
 import { GroupsPage, type McGroup } from './pages/Groups'
 import { UsersPage, type McUser } from './pages/Users'
 import { SessionsPage } from './pages/Sessions'
+import { PoliciesPage } from './pages/Policies'
 import { EventsPage } from './pages/Events'
 import { SettingsPage } from './pages/Settings'
 import { ProfilePage } from './pages/Profile'
@@ -26,6 +26,7 @@ const NAV = [
   { path: '/groups', label: 'Device groups', icon: UsersRound },
   { path: '/users', label: 'Users', icon: Users },
   { path: '/sessions', label: 'Sessions', icon: Activity },
+  { path: '/policies', label: 'Policies', icon: ShieldCheck },
   { path: '/events', label: 'Events', icon: ScrollText },
   { path: '/settings', label: 'Settings', icon: Settings },
   { path: '/server', label: 'Server', icon: ServerIcon },
@@ -111,7 +112,7 @@ export function App() {
       id: m._id, name: m.name ?? m._id.split('/').pop()!, mtype: m.mtype ?? 2,
       users: Object.keys(m.links || {}).filter(k => k.startsWith('user/')).length,
       devices: devices.filter(d => d.groupId === m._id).length,
-      links: m.links, consent: m.consent ?? 0, flags: m.flags ?? 0, expireDevs: m.expireDevs ?? 0, amt: m.amt,
+      links: m.links, agentPolicyId: m.agentPolicyId, agentPolicy: m.agentPolicy, consent: m.consent ?? 0, flags: m.flags ?? 0, expireDevs: m.expireDevs ?? 0, amt: m.amt,
     })), [meshes, users, devices])
   // User docs carry no group field — derive membership by inverting the mesh link maps.
   const usersWithGroups = useMemo(() => users.map(u => ({
@@ -194,6 +195,8 @@ export function App() {
             {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}
             {route.startsWith('/events') && <EventsPage portal={portal} users={users} />}
             {route.startsWith('/sessions') && <SessionsPage portal={portal} users={usersWithGroups} />}
+            {route.startsWith('/policies') && <PoliciesPage portal={portal} groups={meshes.map(m0 => ({ id: m0._id, name: m0.name, agentPolicyId: m0.agentPolicyId }))} />}
+            
             
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}
             {route.startsWith('/profile') && <ProfilePage portal={portal} selfId={selfIdRef.current} self={users.find(u => u.id === selfIdRef.current)} />}

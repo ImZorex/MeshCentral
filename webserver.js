@@ -6514,7 +6514,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         if ((obj.args.localdiscovery != null) && (typeof obj.args.localdiscovery.key == 'string') && (obj.args.localdiscovery.key.length > 0)) { meshsettings += 'DiscoveryKey=' + obj.args.localdiscovery.key + '\r\n'; }
                     }
                     if ((req.query.tag != null) && (typeof req.query.tag == 'string') && (obj.common.isAlphaNumeric(req.query.tag) == true)) { meshsettings += 'Tag=' + encodeURIComponent(req.query.tag) + '\r\n'; }
-                    if ((req.query.installflags != null) && (req.query.installflags != 0) && (parseInt(req.query.installflags) == req.query.installflags)) { meshsettings += 'InstallFlags=' + parseInt(req.query.installflags) + '\r\n'; }
+                    { const iflags = (function(){ const q = req.query.installflags; if (q != null && q !== 0 && parseInt(q) == q) return parseInt(q); if (mesh != null && mesh.agentPolicy != null && mesh.agentPolicy.installflags != null) return mesh.agentPolicy.installflags; return null; })(); if (iflags != null) { meshsettings += 'InstallFlags=' + iflags + '\r\n'; } }
                 }
                 if (req.query.id == '10006') { // Assistant settings and customizations
                     if ((req.query.ac != null)) { meshsettings += 'AutoConnect=' + req.query.ac + '\r\n'; } // Set MeshCentral Assistant flags if needed. 0x01 = Always Connected, 0x02 = Not System Tray
@@ -6957,7 +6957,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((obj.args.localdiscovery != null) && (typeof obj.args.localdiscovery.key == 'string') && (obj.args.localdiscovery.key.length > 0)) { meshsettings += 'DiscoveryKey=' + obj.args.localdiscovery.key + '\r\n'; }
         }
         if ((req.query.tag != null) && (typeof req.query.tag == 'string') && (obj.common.isAlphaNumeric(req.query.tag) == true)) { meshsettings += 'Tag=' + encodeURIComponent(req.query.tag) + '\r\n'; }
-        if ((req.query.installflags != null) && (req.query.installflags != 0) && (parseInt(req.query.installflags) == req.query.installflags)) { meshsettings += 'InstallFlags=' + parseInt(req.query.installflags) + '\r\n'; }
+        { const iflags = (function(){ const q = req.query.installflags; if (q != null && q !== 0 && parseInt(q) == q) return parseInt(q); if (mesh != null && mesh.agentPolicy != null && mesh.agentPolicy.installflags != null) return mesh.agentPolicy.installflags; return null; })(); if (iflags != null) { meshsettings += 'InstallFlags=' + iflags + '\r\n'; } }
         if ((domain.agentnoproxy === true) || (obj.args.lanonly == true)) { meshsettings += 'ignoreProxyFile=1\r\n'; }
         if (obj.args.agentconfig) { for (var i in obj.args.agentconfig) { meshsettings += obj.args.agentconfig[i] + '\r\n'; } }
         if (domain.agentconfig) { for (var i in domain.agentconfig) { meshsettings += domain.agentconfig[i] + '\r\n'; } }
@@ -7093,7 +7093,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((obj.args.localdiscovery != null) && (typeof obj.args.localdiscovery.key == 'string') && (obj.args.localdiscovery.key.length > 0)) { meshsettings += 'DiscoveryKey=' + obj.args.localdiscovery.key + '\r\n'; }
         }
         if ((req.query.tag != null) && (typeof req.query.tag == 'string') && (obj.common.isAlphaNumeric(req.query.tag) == true)) { meshsettings += 'Tag=' + encodeURIComponent(req.query.tag) + '\r\n'; }
-        if ((req.query.installflags != null) && (req.query.installflags != 0) && (parseInt(req.query.installflags) == req.query.installflags)) { meshsettings += 'InstallFlags=' + parseInt(req.query.installflags) + '\r\n'; }
+        { const iflags = (function(){ const q = req.query.installflags; if (q != null && q !== 0 && parseInt(q) == q) return parseInt(q); if (mesh != null && mesh.agentPolicy != null && mesh.agentPolicy.installflags != null) return mesh.agentPolicy.installflags; return null; })(); if (iflags != null) { meshsettings += 'InstallFlags=' + iflags + '\r\n'; } }
         if ((domain.agentnoproxy === true) || (obj.args.lanonly == true)) { meshsettings += 'ignoreProxyFile=1\r\n'; }
         if (obj.args.agentconfig) { for (var i in obj.args.agentconfig) { meshsettings += obj.args.agentconfig[i] + '\r\n'; } }
         if (domain.agentconfig) { for (var i in domain.agentconfig) { meshsettings += domain.agentconfig[i] + '\r\n'; } }
