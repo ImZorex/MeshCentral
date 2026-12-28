@@ -410,6 +410,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         ws.userid = user._id;
         ws.domainid = domain.id;
         ws.clientIp = req.clientIp;
+        ws.created = Date.now();   // P3c sessions view
 
         // Create a new session id for this user.
         parent.crypto.randomBytes(require('./common.js').idFormatHex ? 12 : 20, function (err, randombuf) {
@@ -2058,7 +2059,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     sess.push({
                         sessionid: wid,
                         userid: ws2.userid != null ? ws2.userid : (ws2.user != null ? ws2.user._id : null),
-                        ip: ws2.ip != null ? ws2.ip : (ws2.reqinfo != null && ws2.reqinfo.ip != null ? ws2.reqinfo.ip : null),
+                        ip: ws2.clientIp != null ? ws2.clientIp : null,
                         created: ws2.created != null ? ws2.created : null,
                         agent: ws2.agent != null ? String(ws2.agent).slice(0, 64) : null
                     })
