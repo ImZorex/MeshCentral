@@ -509,7 +509,7 @@ function DesktopWindow(props: { dev: McDevice; wid: number; portal: Portal; onCl
 
   return (
     <FloatingWindow name={props.dev.name} tool="agent remote desktop" icon={MonitorPlay} onClose={props.onClose}
-      width="70vw" height="74vh"
+      width="49vw" height="52vh"
       noMenu
       header={<>
         <button class="h-7 px-2 rounded-md border border-line hover:bg-hover text-[12px] flex items-center gap-1"
@@ -697,7 +697,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
       </div>
       {menu && createPortal((
         <div class="fixed z-50 min-w-[11rem] rounded-md border border-line bg-surface shadow-lg py-1 text-[12.5px]"
-          style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 260) }}
+          style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 260), zIndex: 9999 }}
           onMouseDown={(e: any) => e.stopPropagation()} onContextMenu={(e: any) => e.preventDefault()}>
           {menu.f == null && <>
             <Mi label="New folder" onClick={() => { setMenu(null); newFolder() }} />
