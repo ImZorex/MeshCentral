@@ -47,7 +47,7 @@ const ROUTES = [
     method: 'get', path: '/api/v1/devices', scope: 'devices:read', summary: 'List visible devices',
     params: [{ name: 'meshid', in: 'query', schema: { type: 'string' }, required: false, description: 'restrict to one mesh' }],
     f: async (ctx, req, res) => {
-      const parent = ctx.parent
+      const parent = ctx.webserver // GetAllMeshIdWithRights lives on the webserver obj
       const links = parent.GetAllMeshIdWithRights(ctx.user)
       const extraids = (ctx.user.siteadmin & 8) !== 0 ? null : []   // siteadmin SERVER: sees all
       parent.db.GetAllTypeNoTypeFieldMeshFiltered(links, extraids, ctx.domain.id, 'node', null, null, null, null, (err, docs) => {
