@@ -48,3 +48,5 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 
 - [x] T-a KVM top-bar Connect/Disconnect toggle, center duplicate button removed (PR #136)
 - [x] T-b Mount Storage + Quality icons -> Lucide (HardDrive, SlidersHorizontal) inline w/ labels
+
+- [x] T-c file explorer: title File Explorer; Parent/Home/Refresh as Lucide icon+label (Cut/Copy design)
