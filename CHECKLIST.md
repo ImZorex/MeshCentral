@@ -37,7 +37,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] i18n pipeline · Cmd-K palette · density toggle — runtime i18n module (EN/中文 chrome, English fallback, localStorage) + Ctrl+K palette (pages/device-search/actions); density toggle was pre-existing, verified live. Full page-body string migration = P4.
 
 ## P4 — User-friendliness
-- [ ] onboarding guided tour after first login
+- [x] onboarding guided flow (nav page: group -> invite link -> live first-connection wait, persisted progress; auto-popup gate left as P4 polish) PR #131
 - [ ] notification hooks: web-push / email / Slack / Telegram / Teams
 - [ ] device tags + saved views + advanced search filters
 - [ ] consent UX overhaul: one-link approve, expiry config, audit trail
