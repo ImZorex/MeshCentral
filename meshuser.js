@@ -1144,6 +1144,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (typeof command.userid != 'string') return;
                         const userSplit = command.userid.split('/');
                         if ((userSplit.length != 3) || (userSplit[1] != domain.id)) return;
+                        var tgtuser = parent.users[command.userid];
+                        if (tgtuser == null) return;
+                        if ((user.siteadmin !== SITERIGHT_ADMIN) && (tgtuser.siteadmin === SITERIGHT_ADMIN)) return;
+                        if ((user.groups != null) && (user.groups.length > 0) && ((tgtuser.groups == null) || (findOne(tgtuser.groups, user.groups) == false))) return;
 
                         // TODO: Add the meshes command.userid has access to (???)
                         var filter = [command.userid];
@@ -5577,6 +5581,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if ((user.siteadmin & SITERIGHT_MANAGEUSERS) != 0) {
                         var splitUser = command.userid.split('/');
                         if ((obj.crossDomain === true) || (splitUser[1] === domain.id)) {
+                            var tgtuser = parent.users[command.userid];
+                            if (tgtuser == null) break;
+                            if ((user.siteadmin !== SITERIGHT_ADMIN) && (tgtuser.siteadmin === SITERIGHT_ADMIN)) break;
+                            if ((user.groups != null) && (user.groups.length > 0) && ((tgtuser.groups == null) || (findOne(tgtuser.groups, user.groups) == false))) break;
                             if (db.GetUserLoginEvents) {
                                 // New way
                                 db.GetUserLoginEvents(splitUser[1], command.userid, function (err, docs) {
