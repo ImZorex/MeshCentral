@@ -98,7 +98,7 @@ const ROUTES = [
     params: [],
     f: async (ctx, req, res) => {
       if ((ctx.user.siteadmin & 2) === 0) return json(res, 403, { error: 'admin required' })
-      ctx.parent.db.GetAllType('user', (err, docs) => { docs = (docs || []).filter(u => (u.domain == null || u.domain === ctx.domain.id));
+      ctx.parent.db.GetAllType('user', (err, docs) => { docs = (docs || []).map(u => (typeof u === 'string' ? JSON.parse(u) : u)).filter(u => (u != null && typeof u === 'object' && (u.domain == null || u.domain === ctx.domain.id)));
         json(res, 200, { users: (docs || []).map(u => ({ id: u._id, name: u.name, email: u.email, admin: (u.siteadmin & 2) !== 0, disabled: u.disabled === true, created: u.created })) })
       })
     }
@@ -167,9 +167,10 @@ module.exports.Create = function (webserver, args, parent) {
       const hash = sha256hex(token)
       parent.db.GetAllType('user', (err, users) => {
         if (err || users == null) return func(null)
-        for (const u of (Array.isArray(users) ? users : Object.values(users))) {
-          if (typeof u === 'string') { try { u = JSON.parse(u) } catch (x) { continue } } // sqlite rows may carry doc strings
-          if (u.apitokens == null) continue
+        for (const raw of (Array.isArray(users) ? users : Object.values(users))) {
+          let u = raw
+          if (typeof u === 'string') { try { u = JSON.parse(u) } catch (x) { continue } }   // const-rebinding threw silently; use let (coord repro a04c367e)
+          if (u == null || typeof u !== 'object' || u.apitokens == null) continue
           for (const tk of u.apitokens) {
             if (tk.key.length !== hash.length) continue
             if (Crypto.timingSafeEqual(Buffer.from(tk.key, 'hex'), Buffer.from(hash, 'hex'))) {
