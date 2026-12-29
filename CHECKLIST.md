@@ -52,3 +52,5 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] T-c file explorer: title File Explorer; Parent/Home/Refresh as Lucide icon+label (Cut/Copy design)
 
 - [x] T-d file-browser columns resizable (SortHeader width handle, table-fixed, ellipsis)
+
+- [x] T-e popup window titles: Title Case + "<device> - <Window Title>" via FloatingWindow (single point)
