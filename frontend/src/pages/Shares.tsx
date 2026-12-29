@@ -24,7 +24,7 @@ export function SharesPage(props: { portal: Portal; users: { id: string; name: s
     const offS = client.on('allDeviceShares', (m: any) => { if (Array.isArray(m.shares)) setShares(m.shares) })
     const offSg = client.on('deviceShares', (m: any) => { if (m.nodeid === '__all__' && m.shares) setShares(Object.values(m.shares).map((s: any) => ({ ...s, nodeid: m.nodeid }))) })
     const offRm = client.on('removeDeviceShare', (m: any) => { if (m.responseid === 'spa-sh') { toast('Share revoked'); client.send({ action: 'allDeviceShares' }) } })
-    const offT = client.on('loginTokens', (m: any) => { if (Array.isArray(m.loginTokens)) setTokens(m.loginTokens.filter((x: any) => (x.name ?? x.tokenUser) != null).map((x: any) => ({ ...x, name: x.name ?? x.tokenUser }))).length })
+    const offT = client.on('loginTokens', (m: any) => { if (Array.isArray(m.loginTokens)) setTokens(m.loginTokens.filter((x: any) => (x.name ?? x.tokenUser) != null).map((x: any) => ({ ...x, name: x.name ?? x.tokenUser }))) })
     const offN = client.on('nodes', (m: any) => { if (Array.isArray(m.nodes)) setNodes(m.nodes.map((n: any) => ({ id: n._id, name: n.name }))) })
     client.send({ action: 'allDeviceShares' })
     client.send({ action: 'loginTokens' })
@@ -82,7 +82,7 @@ client.send({ action: 'loginTokens', remove: [t.tokenUser ?? t.name] })
                   <td class="px-2 py-1.5 font-mono text-[12px]">{(s.nodeid || '').slice(-8)}</td>
                   <td class="px-2 py-1.5 text-[12px] text-ink-dim">{fmtD(s.expire)}</td>
                   <td class="px-2 py-1.5 text-right whitespace-nowrap">
-                    {s.url != null && <button class="p-1.5 rounded-md hover:bg-raised" title="Copy share link" onClick={() => { navigator.clipboard?.writeText(s.url); toast('Link copied') }}><Copy size={13} /></button>}
+                    {s.url != null && <button class="p-1.5 rounded-md hover:bg-raised" title="Copy share link" onClick={() => { navigator.clipboard?.writeText(s.url as string); toast('Link copied') }}><Copy size={13} /></button>}
                     <button class="p-1.5 rounded-md hover:bg-raised hover:text-bad" title="Revoke share" onClick={() => revoke(s)}><Trash2 size={13} /></button>
                   </td>
                 </tr>))}
