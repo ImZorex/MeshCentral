@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
+import { askConfirm } from '../confirm'
 import { ShieldCheck, Plus, Pencil, Trash2 } from 'lucide-preact'
 import type { Portal } from './Devices'
 import { Card, inp, btn, btnGhost } from '../ui'
@@ -34,9 +35,11 @@ export function PoliciesPage(props: { portal: Portal; groups: { id: string; name
   }
   function del(p: McPolicy) {
     if (!client) return
-    if (!window.confirm('Delete policy "' + p.name + '"? Groups using it fall back to default install flags.')) return
+    askConfirm({ title: 'Delete Policy', body: 'Delete policy "' + p.name + '"? Groups using it fall back to default install flags.', danger: true, yesLabel: 'Delete' }).then((ok: boolean) => {
+      if (!ok) return
     client.send({ action: 'removepolicy', policyid: p._id })
     toast('Policy removed'); setTimeout(() => client.send({ action: 'getpolicylist' }), 800)
+    })
   }
 
   return (

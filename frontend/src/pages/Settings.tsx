@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { askConfirm } from '../confirm'
 import { Save, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal, Globe } from 'lucide-preact'
 import type { Portal } from './Devices'
 
@@ -164,7 +165,7 @@ export function SettingsPage(props: { portal: Portal }) {
               <input class={inp + ' w-56'} placeholder="dns alias (optional)" value={d.dns} onInput={(e) => setDomains(domains.map(x => x.key === d.key ? { ...x, dns: (e.target as HTMLInputElement).value } : x))} />
               <label class="flex items-center gap-2 text-[12px] text-ink-dim"><Toggle on={d.newaccounts} set={(v) => setDomains(domains.map(x => x.key === d.key ? { ...x, newaccounts: v } : x))} /> new accounts</label>
               <label class="flex items-center gap-2 text-[12px] text-ink-dim"><Toggle on={d.agentinvitecodes} set={(v) => setDomains(domains.map(x => x.key === d.key ? { ...x, agentinvitecodes: v } : x))} /> agent invite codes</label>
-              {d.key !== '' && <button title="Remove domain" class="p-1 rounded text-ink-dim hover:text-bad" onClick={() => { if (window.confirm('Remove domain "' + d.key + '" from the configuration?')) setDomains(domains.filter(x => x.key !== d.key)) }}><Trash2 size={14} /></button>}
+              {d.key !== '' && <button title="Remove domain" class="p-1 rounded text-ink-dim hover:text-bad" onClick={() => { askConfirm({ title: 'Remove Domain', body: 'Remove domain \"' + d.key + '\" from the configuration?', danger: true, yesLabel: 'Remove' }).then(ok => { if (ok) setDomains(domains.filter(x => x.key !== d.key)) }) }}><Trash2 size={14} /></button>}
             </div>
           ))}
           <div class="flex items-center gap-2 pt-1 border-t border-line/40">
