@@ -120,3 +120,38 @@ jobs:
           version: v3.16.4
       - run: helm lint charts/meshcentral
       - run: helm template test charts/meshcentral --set mongoUrl="mongodb://x:***@z:27017/db" > /dev/null
+
+  bundle-freshness:
+    name: Bundle freshness gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build bundle stamped as committed
+        run: |
+          STAMP=$(grep -aoE "children:.?[0-9a-f]{7,40}.?[,)}]" public/m/assets/index-*.js | head -1 | grep -oE "[0-9a-f]{7,40}")
+          if [ -z "$STAMP" ]; then echo "::error::no git-sha stamp found in committed bundle — gate assumes the version-stamp convention"; exit 1; fi
+          echo "committed stamp: $STAMP"
+          cd frontend
+          npm ci --no-audit --no-fund
+          MC_GIT_SHA="$STAMP" node node_modules/vite/bin/vite.js build
+
+      - name: Fail if committed public/m differs from fresh build
+        run: |
+          if ! git diff --quiet -- public/m; then
+            echo "::error::committed SPA bundle is STALE — rebuild (cd frontend && npm run build) and commit public/m in this PR"
+            git diff --stat -- public/m
+            exit 1
+          fi
+          UNTRACKED=$(git ls-files --others --exclude-standard public/m)
+          if [ -n "$UNTRACKED" ]; then
+            echo "::error::fresh build produced assets not present in the repo: $UNTRACKED"
+            exit 1
+          fi
+          echo "bundle freshness OK"
