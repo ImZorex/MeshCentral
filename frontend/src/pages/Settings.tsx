@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-<<<<<<< HEAD
-import { Save, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal, Globe } from 'lucide-preact'
-=======
 import { askConfirm } from '../confirm'
-import { Save, RotateCcw, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal, Globe } from 'lucide-preact'
->>>>>>> 12c0c9dd (feat(ui): single in-app confirm modal for every destructive action (T-g))
+import { Save, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal, Globe } from 'lucide-preact'
 import type { Portal } from './Devices'
 
 interface PluginDoc { _id: string; name?: string; description?: string; enabled?: boolean; version?: number }
