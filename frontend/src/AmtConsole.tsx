@@ -49,6 +49,7 @@ export function AmtConsole (props: Props) {
   const [kvmStatus, setKvmStatus] = useState<{ msg: string; bad: boolean } | null>(null)
   const [kvmPowerSel, setKvmPowerSel] = useState(10)
   const deskRef = useRef<HTMLDivElement | null>(null)
+  const deskHostRef = useRef<HTMLDivElement | null>(null)
   const solRef = useRef<HTMLDivElement | null>(null)
   const solTermRef = useRef<any>(null)
   const solRedirRef = useRef<any>(null)
@@ -136,7 +137,7 @@ export function AmtConsole (props: Props) {
   useEffect(() => {
     stopStream()
     if (pane === 'status') loadStatus()
-    if (pane !== 'kvm') { const h = deskRef.current; if (h != null) h.innerHTML = '' }
+    if (pane !== 'kvm') { const h = deskHostRef.current; if (h != null) h.innerHTML = '' }
     if (pane !== 'sol' && solPhaseRef.current !== 'idle') { try { solRedirRef.current && solRedirRef.current.Stop() } catch { } solRedirRef.current = null; if (solRef.current) solRef.current.innerHTML = ''; setSolPhase('idle'); if (solPrevKeysRef.current) { document.onkeyup = solPrevKeysRef.current.ku; document.onkeydown = solPrevKeysRef.current.kd; document.onkeypress = solPrevKeysRef.current.kp; solPrevKeysRef.current = null } }
     if (pane !== 'storage' && storWsRef.current != null) { try { storWsRef.current.close() } catch { } storWsRef.current = null; setStorState('closed') }
     return () => { stopStream() }
@@ -238,7 +239,7 @@ export function AmtConsole (props: Props) {
     // 'Connect Remote KVM' — the ONLY entry point to a redirection session.
     // Guarded on phase so a double click cannot open a second session (the ME
     // admits exactly one redirection channel; the stray one would wedge the stream).
-    const host = deskRef.current
+    const host = deskHostRef.current
     if (host == null || kvmPhaseRef.current !== 'idle') return
     const w = window as any
     if (w.Q == null) w.Q = function (x: string) { return document.getElementById(x) }
@@ -355,36 +356,35 @@ export function AmtConsole (props: Props) {
             </div>
           )}
           {pane === 'kvm' && (
-            <div ref={deskRef} class="absolute inset-0 bg-black" onContextMenu={(e: any) => e.preventDefault()}>
-              {kvmPhase === 'live' && (
-                <div class="absolute top-0 left-0 right-0 z-10 flex items-center gap-1.5 px-2 py-1 bg-raised/90 border-b border-line text-[11.5px]" onContextMenu={(e: any) => e.preventDefault()}>
-                  <span class="text-ink-dim">Power:</span>
-                  <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmPowerSel}
-                    onInput={(e: any) => setKvmPowerSel(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
-                    {[[2, 'Power up / On'], [10, 'Reset'], [5, 'Power cycle'], [8, 'Power down'], [12, 'Reset to BIOS'], [14, 'Reset to BIOS (SOL)'], [16, 'Reset to PXE'], [302, 'Wake (SBA)']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                  <button onClick={() => sendKvmPower(kvmPowerSel)} class="h-6 px-2 rounded border border-line hover:bg-hover">Send</button>
-                  <button onClick={kvmCtrlAltDel} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Send Ctrl-Alt-Del (SAS)">Ctrl-Alt-Del</button>
-                  <button onClick={kvmFullscreen} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Toggle fullscreen">Fullscreen</button>
-                  <span class="ml-auto text-ink-dim" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission">Quality: firmware-fixed</span>
-                </div>
-              )}
-              {kvmPhase === 'idle' && (
-                <div class="absolute inset-0 flex items-center justify-center">
-                  <button onClick={startKvm} class="px-4 py-2 rounded border border-line bg-raised hover:bg-hover text-[12.5px] font-medium shadow-lg">Connect Remote KVM</button>
-                </div>
-              )}
-              {kvmPhase === 'connecting' && (
-                <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <span class="text-[12px] text-ink-dim select-none">Connecting…</span>
-                </div>
-              )}
-              {kvmStatus != null && kvmPhase === 'idle' && (
-                <div class={'absolute bottom-2 left-1/2 -translate-x-1/2 rounded px-3 py-1.5 text-[11.5px] shadow-lg whitespace-nowrap border ' + (kvmStatus.bad ? 'border-bad/50 bg-raised text-bad' : 'border-line bg-raised text-ink-dim')}>{kvmStatus.msg} · <button class="underline" onClick={() => setKvmStatus(null)}>dismiss</button></div>
-              )}
-              {kvmStatus != null && kvmPhase !== 'idle' && (
-                <div class={'absolute bottom-2 left-1/2 -translate-x-1/2 rounded px-3 py-1.5 text-[11.5px] shadow-lg whitespace-nowrap border pointer-events-none ' + (kvmStatus.bad ? 'border-bad/50 bg-raised text-bad' : 'border-line bg-raised text-ink-dim')}>{kvmStatus.msg}</div>
-              )}
+            <div ref={deskRef} class="absolute inset-0 bg-black flex flex-col" onContextMenu={(e: any) => e.preventDefault()}>
+              <div class="z-10 shrink-0 flex items-center gap-1.5 px-2 py-1 bg-raised border-b border-line text-[11.5px]">
+                <span class="text-ink-dim">Power:</span>
+                <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmPowerSel}
+                  onInput={(e: any) => setKvmPowerSel(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
+                  {[[2, 'Power up / On'], [10, 'Reset'], [5, 'Power cycle'], [8, 'Power down'], [12, 'Reset to BIOS'], [14, 'Reset to BIOS (SOL)'], [16, 'Reset to BIOS (Boot)']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
+                </select>
+                <button onClick={() => sendKvmPower(kvmPowerSel)} class="h-6 px-2 rounded border border-line hover:bg-hover">Send</button>
+                <button onClick={kvmCtrlAltDel} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Send Ctrl-Alt-Del (SAS)">Ctrl-Alt-Del</button>
+                <button onClick={kvmFullscreen} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Toggle fullscreen">Fullscreen</button>
+                {kvmPhase !== 'live' && <button onClick={startKvm} class="h-6 px-2.5 rounded bg-accent hover:bg-accent-hi text-white font-medium">Connect</button>}
+                <span class="ml-auto flex items-center gap-1.5">
+                  <button onClick={() => setPane('storage')} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Redirect a disk image (IDE-R) to this device">💿 Mount Storage</button>
+                  <span class="text-ink-dim" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission">🎚️ Quality</span>
+                </span>
+              </div>
+              <div class="relative flex-1">
+                <div ref={deskHostRef} class="absolute inset-0" />
+                {kvmPhase === 'idle' && (
+                  <div class="absolute inset-0 flex items-center justify-center">
+                    <button onClick={startKvm} class="px-4 py-2 rounded border border-line bg-raised hover:bg-hover text-[13px]">Connect remote desktop</button>
+                  </div>)}
+                {kvmPhase === 'connecting' && (
+                  <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <span class="text-[12px] text-ink-dim select-none">Connecting…</span>
+                  </div>)}
+                {kvmStatus != null && kvmPhase !== 'connecting' && (
+                  <div class={'absolute bottom-2 left-1/2 -translate-x-1/2 rounded px-3 py-1.5 text-[11.5px] border ' + (kvmStatus.bad ? 'border-bad/40 text-bad bg-surface' : 'border-line text-ink-dim bg-surface/90')}>{kvmStatus.msg}</div>)}
+              </div>
             </div>
           )}
           {pane === 'sol' && (
