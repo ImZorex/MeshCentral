@@ -55,3 +55,5 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 
 ## P5 (PLANNED — inactive until Lawrence's explicit go)
 - [ ] P5 full l10n coverage: every string (toolbars, column titles, field labels, descriptions, all pages) via modular, independently-uploadable language files; admin-uploadable languages; zero hardcoded catalogs frontend+backend. Keep new UI text on the i18n module path (tl/t) so P5 retrofit stays mechanical.
+- [ ] T-g audit: ALL destructive actions (delete/remove/decommission: files, users, devices, groups, tokens, shares) use the shared in-app confirm modal — never browser-native confirm()
+- [ ] T-h 2FA enrollment QR code (client-side render) on Your-account flow AND setup-enforced prompt; otpauth URL kept as manual fallback
