@@ -1,7 +1,7 @@
 import { Fragment } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import {Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock, ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare, Folder, File, HardDrive, Scissors, ClipboardPaste, Download as DownloadIcon, Copy as CopyIcon} from 'lucide-preact'
+import {Monitor, Laptop, Server, Smartphone, Boxes, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock, ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare, Folder, File, HardDrive, Scissors, ClipboardPaste, Download as DownloadIcon, Copy as CopyIcon, ArrowUp, Home, RefreshCw} from 'lucide-preact'
 import type { McClient, McDevice } from '../mcclient'
 import { useSort, SortHeader } from '../sort'
 import { openAgentTerminal, protocolForDevice, type TerminalHandle } from '../terminal'
@@ -690,13 +690,13 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
     setMenu({ x: e.clientX, y: e.clientY, f })
   }
   return (
-    <FloatingWindow name={props.dev.name} tool="file transfer" icon={Files} onClose={props.onClose} width="49vw" height="52vh"
+    <FloatingWindow name={props.dev.name} tool="File Explorer" icon={Files} onClose={props.onClose} width="49vw" height="52vh"
       noMenu
       header={<>{fileBusy && <span class="text-accent-hi text-[12px]">{fileBusy}</span>}{clip && <span class="text-[11px] text-ink-dim ml-2">{clip.op === 'cut' ? '✂' : '⧉'} {clip.names.length} item(s)</span>}</>}>
       <div class="flex items-center gap-1.5 px-2 py-1.5 border-b border-line text-[12px] shrink-0" onContextMenu={(e: any) => e.preventDefault()}>
-        <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Parent folder" onClick={() => { if (filePath.length > (win ? 0 : 2)) navFiles(filePath.slice(0, -1)) }}>↑</button>
-        <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Root" onClick={() => navFiles([])}>⌂</button>
-        <button class="px-1.5 py-0.5 rounded hover:bg-hover text-ink-dim" title="Refresh" onClick={() => navFiles(filePath)}>⟳</button>
+        <button class="h-7 px-2 rounded-md border border-line hover:bg-hover flex items-center gap-1.5 text-[12px]" title="Parent folder" onClick={() => { if (filePath.length > (win ? 0 : 2)) navFiles(filePath.slice(0, -1)) }}><ArrowUp size={13} /> Parent</button>
+        <button class="h-7 px-2 rounded-md border border-line hover:bg-hover flex items-center gap-1.5 text-[12px]" title="Home" onClick={() => navFiles([])}><Home size={13} /> Home</button>
+        <button class="h-7 px-2 rounded-md border border-line hover:bg-hover flex items-center gap-1.5 text-[12px]" title="Refresh" onClick={() => navFiles(filePath)}><RefreshCw size={13} /> Refresh</button>
         <span class="mx-0.5 h-5 w-px bg-line/70" />
         <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Cut (move) the selection" onClick={() => { setClipNames('cut') }}><Scissors size={13} />Cut</button>
         <button classList={'h-7 px-2 rounded-md border flex items-center gap-1.5 ' + (Object.keys(fsel).length ? 'border-line hover:bg-hover' : 'border-line/40 text-ink-dim/50')} disabled={!Object.keys(fsel).length} title="Copy the selection" onClick={() => { setClipNames('copy') }}><CopyIcon size={13} />Copy</button>
