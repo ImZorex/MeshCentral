@@ -1,4 +1,5 @@
 import { Fragment } from 'preact'
+import { askConfirm } from '../confirm'
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {Monitor, Laptop, Server, Smartphone, Power, Terminal, Files, Keyboard, Lock as LockIcon, Unlock, ChevronRight, MoonStar, RotateCcw, OctagonX, MonitorPlay, X, Trash2, Network, Package, Pencil, Settings2, Download, Columns3, SquareTerminal, Cpu, Users, MessageSquare, Folder, File, HardDrive, Scissors, ClipboardPaste, Download as DownloadIcon, Copy as CopyIcon, ArrowUp, Home, RefreshCw} from 'lucide-preact'
@@ -675,7 +676,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
   }
   async function deleteSelected() {
     const picks = Object.values(fsel); if (!picks.length || !sess.current) return
-    if (!window.confirm('Delete ' + picks.length + ' item(s) permanently?')) return
+    if (!(await askConfirm({ title: 'Delete Files', body: 'Delete ' + picks.length + ' item(s) permanently?', danger: true, yesLabel: 'Delete' }))) return
     const dir = wirePath(filePath.length ? filePath : (win ? [] : ['/']))
     let ok = 0
     for (const f of picks) { try { await sess.current.rm(dir, f.n); ok++ } catch { } }

@@ -3,6 +3,7 @@
 // commander row-for-row; Remote Desktop streams KVM over the existing
 // server-side webrelay.ashx?p=2 CIRA redirection relay.
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { askConfirm } from './confirm'
 import { FloatingWindow } from './FloatingWindow'
 import { ShieldCheck, OctagonX, Cpu, HardDrive, SlidersHorizontal } from 'lucide-preact'
 
@@ -313,7 +314,11 @@ export function AmtConsole (props: Props) {
   }
 
   function op (name: string) {
-    if (!confirm(name === 'decommission' ? 'Decommission Intel AMT on this device (un-provision)? This cannot be undone remotely.' : 'Attempt CCM-to-ACM upgrade on this device?')) return
+    const labels: Record<string, [string, string]> = { decommission: ['Decommission Intel AMT', 'Decommission Intel AMT on this device (un-provision)? This cannot be undone.'], resetme: ['Reset Intel AMT', 'Reset this system to factory default (re-enter CCMC)?'], reboot: ['Reboot Device', 'Reboot the managed device?'] }
+    const [title, body] = labels[name] ?? ['AMT Operation', 'Run this AMT operation?']
+    askConfirm({ title, body, danger: true, yesLabel: 'Run' }).then(ok => { if (ok) opRun(name) })
+  }
+  function opRun (name: string) {
     const off = client.on('amtoperation', (m: any) => {
       if (m.responseid !== 'amtop' || m.nodeid !== props.nodeid) return
       off(); props.toast != null && props.toast(m.result === 'ok' ? 'AMT operation dispatched' : 'AMT operation: ' + m.result)

@@ -10,6 +10,7 @@ import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcc
 import { useHashRoute } from './router'
 import { FloatingWindow } from './FloatingWindow'
 import { tl, getLang, setLang, onLangChange } from './i18n'
+import { ConfirmGate } from './confirmGate'
 import { Palette } from './Palette'
 import { DevicesPage, type Portal } from './pages/Devices'
 import { DashboardPage } from './pages/Dashboard'
@@ -219,6 +220,7 @@ export function App() {
           </main>
         )}
         {route.startsWith('/onboarding') && <FloatingWindow name="Welcome" tool="Getting Started" icon={Sparkles} width="68vw" height="82vh" onClose={() => { location.hash = '#/dashboard' }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
+          {ConfirmGate()}
           <Palette pages={NAV.map(n => ({ path: n.path, labelKey: "nav." + n.path.slice(1) }))} devices={devices.map((d: any) => ({ id: d.id ?? d._id, name: d.name }))} actions={[
           { labelKey: "act.toggleTheme", run: () => setTheme(theme === "dark" ? "light" : "dark") },
           { labelKey: "act.toggleDensity", run: () => setDensity(density === "comfortable" ? "compact" : "comfortable") },
