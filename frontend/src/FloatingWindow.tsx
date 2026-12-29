@@ -41,6 +41,8 @@ export function FloatingWindow(props: {
   }
 
   const Icon = props.icon
+  // T-e: Title Case the window-title half and present all popups as '<device name> - <Window Title>'
+  const titleCase = (s: string) => s.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
   return (
     <div ref={el} class="fixed rounded-card border border-line bg-surface shadow-2xl flex flex-col overflow-hidden"
       {...(props.noMenu ? { onContextMenu: (e: any) => e.preventDefault() } : {})}
@@ -51,8 +53,7 @@ export function FloatingWindow(props: {
       <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0 select-none" style={{ cursor: 'move' }}
         onMouseDown={dragStart}>
         {Icon ? <Icon size={14} class="text-accent-hi" /> : null}
-        <span class="font-medium">{props.name}</span>
-        <span class="text-ink-dim text-[12px]">{props.tool}</span>
+        <span class="font-medium">{props.name} - {titleCase(props.tool)}</span>
         <span class="ml-auto flex items-center gap-2">{props.header}
           <button class="p-1 rounded hover:bg-hover" title="Close" onClick={props.onClose}><XIcon /></button>
         </span>
