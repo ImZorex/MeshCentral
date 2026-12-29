@@ -366,7 +366,7 @@ export function AmtConsole (props: Props) {
                 <button onClick={() => sendKvmPower(kvmPowerSel)} class="h-6 px-2 rounded border border-line hover:bg-hover">Send</button>
                 <button onClick={kvmCtrlAltDel} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Send Ctrl-Alt-Del (SAS)">Ctrl-Alt-Del</button>
                 <button onClick={kvmFullscreen} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Toggle fullscreen">Fullscreen</button>
-                {kvmPhase !== 'live' && <button onClick={startKvm} class="h-6 px-2.5 rounded bg-accent hover:bg-accent-hi text-white font-medium">Connect</button>}
+                <button onClick={() => (kvmPhase === 'live' ? stopStream() : startKvm())} class={`h-6 px-2.5 rounded text-[11.5px] ${kvmPhase === 'live' ? 'border border-red-500/50 text-red-400 hover:bg-red-500/10' : 'bg-accent hover:bg-accent-h text-white'}`} title={kvmPhase === 'live' ? 'End the redirection session' : 'Start remote desktop session'}>{kvmPhase === 'live' ? 'Disconnect' : kvmPhase === 'connecting' ? 'Cancel' : 'Connect'}</button>
                 <span class="ml-auto flex items-center gap-1.5">
                   <button onClick={() => setPane('storage')} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Redirect a disk image (IDE-R) to this device">💿 Mount Storage</button>
                   <span class="text-ink-dim" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission">🎚️ Quality</span>
@@ -374,11 +374,7 @@ export function AmtConsole (props: Props) {
               </div>
               <div class="relative flex-1">
                 <div ref={deskHostRef} class="absolute inset-0" />
-                {kvmPhase === 'idle' && (
-                  <div class="absolute inset-0 flex items-center justify-center">
-                    <button onClick={startKvm} class="px-4 py-2 rounded border border-line bg-raised hover:bg-hover text-[13px]">Connect remote desktop</button>
-                  </div>)}
-                {kvmPhase === 'connecting' && (
+                                {kvmPhase === 'connecting' && (
                   <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <span class="text-[12px] text-ink-dim select-none">Connecting…</span>
                   </div>)}
