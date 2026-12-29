@@ -53,12 +53,5 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 
 - [x] T-d file-browser columns resizable (SortHeader width handle, table-fixed, ellipsis)
 
-## P5 (PLANNED — inactive until Lawrence's explicit go)
-- [ ] P5 full l10n coverage: every string (toolbars, column titles, field labels, descriptions, all pages) via modular, independently-uploadable language files; admin-uploadable languages; zero hardcoded catalogs frontend+backend. Keep new UI text on the i18n module path (tl/t) so P5 retrofit stays mechanical.
-- [ ] T-g audit: ALL destructive actions (delete/remove/decommission: files, users, devices, groups, tokens, shares) use the shared in-app confirm modal — never browser-native confirm()
-- [ ] T-h 2FA enrollment QR code (client-side render) on Your-account flow AND setup-enforced prompt; otpauth URL kept as manual fallback
-- [ ] T-i state refresh after ALL SPA mutations (revoke/create/edit/delete/kick/... — shared mutation-complete -> refetch via web event bus); observed defect: API token Revoke does not refresh view
-- [x] T-g audit: all destructive actions routed through shared ConfirmCard via promise-based askConfirm() + ConfirmHost in App (policy delete, file delete, domain remove, AMT ops/decommission) — zero window.confirm left in frontend/src
-- [ ] T-j1 Agent Console reportedly broken - investigate, root-cause report first, then fix PR
-- [ ] T-j2 Services popup title bypasses T-e convention ('<id> - Services' seen) - re-audit all tool titles incl. name-vs-id usage
-- [ ] T-j3 MINIMIZE control on all nine expanded-device popups (Desktop, Terminal, Files, Registry, Software, Services, Agent Console, User Sessions, Intel AMT), consistent behavior
+- [x] T-e popup window titles: Title Case + "<device> - <Window Title>" via FloatingWindow (single point)
+- [x] T-h 2FA enrollment QR (client-side qrcode.min.js in Profile setup block, URL fallback kept) + force2factor probe auto-opens enrollment
