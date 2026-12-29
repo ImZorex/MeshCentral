@@ -34,7 +34,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [ ] 3f config domains/certs/plugins forms (SMTP section exists)
 - [x] 3g shares/messenger/one-time-links pages — Shares page (allDeviceShares roll-up verb, create/revoke guest links, login-token center w/ one-time tokenPass, chat launcher) PR #128; device-pane sharing + invite deep links were pre-existing
 - [x] 3h LEGACY RIP-OUT GATE — delete views/default*.handlebars + legacy JS (blocked on 3c-3g parity)
-- [ ] i18n pipeline · Cmd-K palette · density toggle
+- [x] i18n pipeline · Cmd-K palette · density toggle — runtime i18n module (EN/中文 chrome, English fallback, localStorage) + Ctrl+K palette (pages/device-search/actions); density toggle was pre-existing, verified live. Full page-body string migration = P4.
 
 ## P4 — User-friendliness
 - [ ] onboarding guided tour after first login
