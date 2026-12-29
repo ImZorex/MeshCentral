@@ -177,7 +177,7 @@ module.exports.Create = function (webserver, args, parent) {
               if (tk.disabled === true) return func(null, { reason: 'disabled' })
               if (tk.expires !== 0 && tk.expires < Date.now()) return func(null, { reason: 'expired' })
               tk.lastuse = Date.now()
-              if (u != null && typeof u === 'object') parent.db.Set('user', u._id, u) // persist lastuse (defensive: db.Set writes _id onto value)
+              parent.db.Set(u) // persist lastuse — db.Set signature is Set(doc, func); (type,id,doc) crashed inside Set
               req._apiTokenId = tk.id
               return func(u, { tokenScopes: tk.scopes || [] })
             }
