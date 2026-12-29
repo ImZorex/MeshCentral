@@ -569,6 +569,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
   const [fileBusy, setFileBusy] = useState<string | null>(null)
   const [clip, setClip] = useState<null | { op: 'cut' | 'copy', dir: string[], names: string[] }>(null)
   const [fsel, setFsel] = useState<Record<string, FileEntry>>({})
+  const [fw, setFw] = useState<Record<string, number>>({ name: 320, date: 150, type: 110, size: 90 }) // T-d column widths (px), user-resizable
   const fselRef = useRef<Record<string, FileEntry>>({})
   fselRef.current = fsel
   const [menu, setMenu] = useState<null | { x: number, y: number, f: FileEntry | null }>(null)
@@ -717,13 +718,13 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
       <div class="flex-1 overflow-auto" onContextMenu={(e: any) => openMenu(e, null)} onMouseDown={() => setMenu(null)}>
         {!fileList && <div class="p-4 text-ink-dim text-[13px]">Opening file session…</div>}
         {fileList && fileList.length > 0 && (
-          <table class="w-full text-[13px]">
+          <table class="w-full table-fixed text-[13px]">
             <thead>
               <tr class="text-left text-[12px] text-ink-dim border-b border-line sticky top-0 bg-surface">
-                <SortHeader u={fSorted as any} col="name" label="Name" cls="px-3 py-1.5" />
-                <SortHeader u={fSorted as any} col="date" label="Date Modified" cls="px-3 py-1.5" />
-                <SortHeader u={fSorted as any} col="type" label="Type" cls="px-3 py-1.5" />
-                <SortHeader u={fSorted as any} col="size" label="Size" cls="px-3 py-1.5 text-right" />
+                <SortHeader u={fSorted as any} col="name" label="Name" cls="px-3 py-1.5 truncate" width={fw.name} onWidth={n => setFw(w => ({ ...w, name: n }))} />
+                <SortHeader u={fSorted as any} col="date" label="Date Modified" cls="px-3 py-1.5" width={fw.date} onWidth={n => setFw(w => ({ ...w, date: n }))} />
+                <SortHeader u={fSorted as any} col="type" label="Type" cls="px-3 py-1.5" width={fw.type} onWidth={n => setFw(w => ({ ...w, type: n }))} />
+                <SortHeader u={fSorted as any} col="size" label="Size" cls="px-3 py-1.5 text-right" width={fw.size} onWidth={n => setFw(w => ({ ...w, size: n }))} />
                 <th class="px-3 py-1.5 w-8 text-right"><input type="checkbox" checked={fileList.length > 0 && Object.keys(fsel).length === fileList.length}
                   onClick={(e: any) => { e.stopPropagation(); setFsel(e.target.checked ? Object.fromEntries(fileList.map(f => [f.n, f])) : {}) }} /></th>
               </tr>
@@ -732,7 +733,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
               {fSorted.sorted.map(f => (
                 <tr class={'border-b border-line/50 last:border-0 hover:bg-hover ' + (fsel[f.n] ? 'bg-hover/60' : '')} onContextMenu={(e: any) => openMenu(e, f)}>
                   <td class="px-3 py-1.5 cursor-pointer" onClick={() => { if (f.d) navFiles(fullOf(f)); else setFsel(c => { const n = { ...c }; if (n[f.n]) delete n[f.n]; else n[f.n] = f; return n }) }} onDoubleClick={() => !f.d && downloadFile(f)}>
-                    <span class="flex items-center gap-2">{/^[A-Za-z]:\\?$/.test(f.n) ? <HardDrive size={14} class="text-accent-hi" /> : f.d ? <Folder size={14} class="text-accent-hi" /> : <File size={14} class="text-ink-dim" />}<span class={f.d ? 'font-medium' : ''}>{f.n}</span></span>
+                    <span class="flex items-center gap-2 min-w-0">{/^[A-Za-z]:\\?$/.test(f.n) ? <HardDrive size={14} class="text-accent-hi shrink-0" /> : f.d ? <Folder size={14} class="text-accent-hi shrink-0" /> : <File size={14} class="text-ink-dim shrink-0" />}<span class={f.d ? 'font-medium' : ''} style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{f.n}</span></span>
                   </td>
                   <td class="px-3 py-1.5 text-ink-dim tabular-nums whitespace-nowrap">{fDate(f)}</td>
                   <td class="px-3 py-1.5 text-ink-dim">{fType(f)}</td>

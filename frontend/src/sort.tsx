@@ -19,13 +19,23 @@ export function useSort<T>(rows: T[], accessors: Record<string, (r: T) => string
   return { sorted, toggle, state: st }
 }
 
-export function SortHeader<T>(props: { u: ReturnType<typeof useSort<T>>, col: string, label: string, cls?: string }) {
+export function SortHeader<T>(props: { u: ReturnType<typeof useSort<T>>, col: string, label: string, cls?: string, width?: number, onWidth?: (px: number) => void }) {
   const { u, col, label } = props
   const active = u.state.key === col
   const Icon = !active ? ChevronsUpDown : u.state.dir === 1 ? ArrowUp : ArrowDown
+  function startDrag (e: any) {
+    e.preventDefault(); e.stopPropagation()
+    const th = (e.currentTarget as HTMLElement).parentElement as HTMLElement
+    const x0 = e.clientX, w0 = props.width ?? th.getBoundingClientRect().width
+    const mv = (ev: MouseEvent) => props.onWidth && props.onWidth(Math.max(48, w0 + ev.clientX - x0))
+    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up) }
+    addEventListener('mousemove', mv); addEventListener('mouseup', up)
+  }
   return (
-    <th class={`px-3 font-medium select-none cursor-pointer hover:text-ink h-[var(--row-h)] ${props.cls ?? ''}`} onClick={() => u.toggle(col)}>
+    <th class={`relative px-3 font-medium select-none cursor-pointer hover:text-ink h-[var(--row-h)] ${props.cls ?? ''}`} onClick={() => u.toggle(col)}
+      style={props.width != null ? { width: props.width + 'px' } : undefined}>
       <span class="inline-flex items-center gap-1">{label}<Icon size={12} class={active ? 'text-accent-hi' : 'opacity-40'} /></span>
+      {props.onWidth && <span onMouseDown={startDrag} onClick={(e: any) => e.stopPropagation()} class="absolute right-0 top-0 h-full w-1.5 cursor-col-resize hover:bg-accent/40" />}
     </th>
   )
 }
