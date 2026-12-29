@@ -32,7 +32,6 @@ const NAV = [
   { path: '/sessions', label: 'Sessions', icon: Activity },
   { path: '/policies', label: 'Policies', icon: ShieldCheck },
   { path: '/shares', label: 'Shares', icon: Share2 },
-  { path: '/onboarding', label: 'Getting started', icon: Sparkles },
   { path: '/events', label: 'Events', icon: ScrollText },
   { path: '/settings', label: 'Settings', icon: Settings },
   { path: '/server', label: 'Server', icon: ServerIcon },
@@ -206,7 +205,7 @@ export function App() {
             {route.startsWith('/sessions') && <SessionsPage portal={portal} users={usersWithGroups} />}
             {route.startsWith('/policies') && <PoliciesPage portal={portal} groups={meshes.map(m0 => ({ id: m0._id, name: m0.name, agentPolicyId: m0.agentPolicyId }))} />}
             {route.startsWith('/shares') && <SharesPage portal={portal} users={users.map(u => ({ id: u.id, name: u.name }))} />}
-            {route.startsWith('/onboarding') && <OnboardingPage portal={portal} groups={groups} devices={devices} />}
+            
 
             
             
@@ -218,7 +217,8 @@ export function App() {
             {!NAV.some(n => route.startsWith(n.path)) && !route.startsWith('/profile') && <div class="p-6 text-[13px] text-ink-dim">Page not found.</div>}
           </main>
         )}
-        <Palette pages={NAV.map(n => ({ path: n.path, labelKey: "nav." + n.path.slice(1) }))} devices={devices.map((d: any) => ({ id: d.id ?? d._id, name: d.name }))} actions={[
+        {route.startsWith('/onboarding') && <FloatingWindow name="Welcome" tool="Getting Started" icon={Sparkles} width="68vw" height="82vh" onClose={() => { location.hash = '#/dashboard' }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
+          <Palette pages={NAV.map(n => ({ path: n.path, labelKey: "nav." + n.path.slice(1) }))} devices={devices.map((d: any) => ({ id: d.id ?? d._id, name: d.name }))} actions={[
           { labelKey: "act.toggleTheme", run: () => setTheme(theme === "dark" ? "light" : "dark") },
           { labelKey: "act.toggleDensity", run: () => setDensity(density === "comfortable" ? "compact" : "comfortable") },
           { labelKey: "act.logout", run: () => { location.href = "/logout" } },
