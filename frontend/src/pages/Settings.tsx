@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Save, RotateCcw, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal } from 'lucide-preact'
+import { Save, RotateCcw, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal, Globe } from 'lucide-preact'
 import type { Portal } from './Devices'
 
 interface PluginDoc { _id: string; name?: string; description?: string; enabled?: boolean; version?: number }
@@ -12,7 +12,12 @@ export function SettingsPage(props: { portal: Portal }) {
   const [orig, setOrig] = useState('')
   const [plugins, setPlugins] = useState<PluginDoc[]>([])
   const [plugUrl, setPlugUrl] = useState('')
+  const [domains, setDomains] = useState<{ key: string; dns: string; newaccounts: boolean; agentinvitecodes: boolean }[]>([])
+  const [certs, setCerts] = useState<any[]>([])
+  const [leActive, setLeActive] = useState(false)
+  const [newDom, setNewDom] = useState('')
   const loaded = useRef(false)
+  const origKeysRef = useRef<string[]>([])
 
   // Structured form state, hydrated from the live config.json
   const [sName, setSName] = useState('')
@@ -49,9 +54,11 @@ export function SettingsPage(props: { portal: Portal }) {
       const e: any = m.event || {}
       if (e.action === 'scanamtdevice' && e.results != null) { setScanResults(Object.values(e.results)); setScanning(false) }
     })
+    const offCert = client.on('certinfo', (m: any) => { if (m.certificates) { setCerts(m.certificates); setLeActive(!!m.leActive) } })
     client.send({ action: 'serverconfig' })
     client.send({ action: 'plugins' })
-    return () => { offCfg(); offPlug(); offErr(); offScan() }
+    client.send({ action: 'certinfo' })
+    return () => { offCfg(); offPlug(); offErr(); offScan(); offCert() }
   }, [client])
 
   function hydrate(j: any) {
@@ -65,6 +72,19 @@ export function SettingsPage(props: { portal: Portal }) {
     const dom = (j.domains ?? {})
     const def = dom[''] ?? dom.Default ?? {}
     setScanRange(def.amtmanager?.deviceRelayScanRanges ?? '')
+    (origKeysRef.current = Object.keys(dom)), setDomains(Object.keys(dom).map(k => ({ key: k, dns: dom[k]?.dns ?? '', newaccounts: dom[k]?.newaccounts !== false, agentinvitecodes: dom[k]?.agentinvitecodes === true })))
+  }
+
+  function domainPatch() {
+    const out: any = {}
+    for (const d of domains) out[d.key] = {
+      dns: d.dns.trim() || null,
+      newaccounts: d.key === '' ? undefined : (d.newaccounts ? null : false),
+      agentinvitecodes: d.agentinvitecodes ? true : null,
+      ...(d.key === '' ? { amtmanager: { deviceRelayScanRanges: scanRange || null } } : {})
+    }
+    for (const k of origKeysRef.current) if (!domains.some(d => d.key === k)) out[k] = null
+    return out
   }
 
   function saveForm() {
@@ -77,7 +97,7 @@ export function SettingsPage(props: { portal: Portal }) {
         auth: smtpUser ? { user: smtpUser, ...(smtpPass ? { pass: smtpPass } : {}) } : null
       } : null,
       letsencrypt: leOn ? { email: leEmail || null } : null,
-      domains: { '': { amtmanager: { deviceRelayScanRanges: scanRange || null } } },
+      domains: domainPatch(),
     }
     client.send({ action: 'serverconfig', set: JSON.stringify(patch), merge: true, responseid: 'spa-form' })
   }
@@ -121,6 +141,38 @@ export function SettingsPage(props: { portal: Portal }) {
             <input class={inp + ' w-72'} disabled={!leOn} value={leEmail} onInput={(e) => setLeEmail((e.target as HTMLInputElement).value)} placeholder="admin@example.com" />
           </div>
         </Field>
+        {certs.length > 0 && (
+          <table class="text-[12px] w-full mt-2">
+            <thead><tr class="text-left text-ink-dim border-b border-line"><th class="px-2 font-medium">Store / domain</th><th class="px-2 font-medium">Common name</th><th class="px-2 font-medium">Issuer</th><th class="px-2 font-medium">Expires</th><th class="px-2 font-medium">Type</th></tr></thead>
+            <tbody>{certs.map((c, i) => (
+              <tr key={i} class="border-b border-line/40">
+                <td class="px-2 py-1.5 font-mono">{c.name}</td>
+                <td class="px-2 py-1.5">{c.cn ?? (c.error ? 'unparsable' : '—')}</td>
+                <td class="px-2 py-1.5 truncate max-w-40">{c.issuer ?? '—'}</td>
+                <td class="px-2 py-1.5">{c.notAfter ? new Date(c.notAfter).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}</td>
+                <td class="px-2 py-1.5"><span class={c.selfsigned ? 'text-warn' : 'text-good'}>{c.selfsigned ? 'self-signed' : 'CA-signed'}</span></td>
+              </tr>))}</tbody></table>
+        )}
+      </Card>
+
+      <Card title="Domains" icon={<Globe size={14} class="text-accent-hi" />}>
+        <div class="grid gap-2">
+          <div class="text-[12px] text-ink-dim">Subdomain entries from config.json Domains. Changes need a server restart to take effect. The default domain cannot be removed.</div>
+          {domains.map(d => (
+            <div key={d.key} class="flex items-center gap-3 text-[13px]">
+              <span class="w-44 font-mono text-[12px] truncate">{d.key === '' ? '(default)' : d.key}</span>
+              <input class={inp + ' w-56'} placeholder="dns alias (optional)" value={d.dns} onInput={(e) => setDomains(domains.map(x => x.key === d.key ? { ...x, dns: (e.target as HTMLInputElement).value } : x))} />
+              <label class="flex items-center gap-2 text-[12px] text-ink-dim"><Toggle on={d.newaccounts} set={(v) => setDomains(domains.map(x => x.key === d.key ? { ...x, newaccounts: v } : x))} /> new accounts</label>
+              <label class="flex items-center gap-2 text-[12px] text-ink-dim"><Toggle on={d.agentinvitecodes} set={(v) => setDomains(domains.map(x => x.key === d.key ? { ...x, agentinvitecodes: v } : x))} /> agent invite codes</label>
+              {d.key !== '' && <button title="Remove domain" class="p-1 rounded text-ink-dim hover:text-bad" onClick={() => { if (window.confirm('Remove domain "' + d.key + '" from the configuration?')) setDomains(domains.filter(x => x.key !== d.key)) }}><Trash2 size={14} /></button>}
+            </div>
+          ))}
+          <div class="flex items-center gap-2 pt-1 border-t border-line/40">
+            <input class={inp + ' w-56'} placeholder="new subdomain name" value={newDom} onInput={(e) => setNewDom((e.target as HTMLInputElement).value)} />
+            <button disabled={!/^[A-Za-z][A-Za-z0-9_-]{0,46}$/.test(newDom.trim()) || domains.some(x => x.key === newDom.trim())} class={btnGhost}
+              onClick={() => { setDomains([...domains, { key: newDom.trim(), dns: '', newaccounts: false, agentinvitecodes: false }]); setNewDom('') }}><Plus size={13} /> Add domain</button>
+          </div>
+        </div>
       </Card>
 
       <Card title="Intel AMT scan" icon={<Search size={14} class="text-accent-hi" />}>
@@ -187,7 +239,7 @@ export function SettingsPage(props: { portal: Portal }) {
   }
 }
 
-import { inp, btn, Card, Field } from '../ui'
+import { inp, btn, btnGhost, Card, Field } from '../ui'
 function Toggle(p: { on: boolean; set: (v: boolean) => void }) {
   return (
     <button type="button" onClick={() => p.set(!p.on)}
