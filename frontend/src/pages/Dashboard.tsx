@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { t, tl } from '../i18n'
+import { tl } from '../i18n'
 import {Sparkles, ChevronRight, X,  Activity, Boxes, Server, Shield, AlertTriangle, CheckCircle2 } from 'lucide-preact'
 import type { Portal } from './Devices'
 import type { McGroup } from './Groups'

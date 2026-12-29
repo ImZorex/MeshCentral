@@ -8,6 +8,7 @@ import {LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Downl
 import BrandMark from './BrandMark'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
+import { FloatingWindow } from './FloatingWindow'
 import { tl, getLang, setLang, onLangChange } from './i18n'
 import { Palette } from './Palette'
 import { DevicesPage, type Portal } from './pages/Devices'
