@@ -49,8 +49,10 @@ const ROUTES = [
     f: async (ctx, req, res) => {
       const parent = ctx.webserver // GetAllMeshIdWithRights lives on the webserver obj
       const links = parent.GetAllMeshIdWithRights(ctx.user)
-      const extraids = (ctx.user.siteadmin & 8) !== 0 ? null : []   // siteadmin SERVER: sees all
-      parent.db.GetAllTypeNoTypeFieldMeshFiltered(links, extraids, ctx.domain.id, 'node', null, null, null, null, (err, docs) => {
+      const isServerAdmin = (ctx.user.siteadmin & 8) !== 0
+      if (links.length === 0 && !isServerAdmin) return json(res, 200, { devices: [] }) // empty IN() is a SQL syntax error, short-circuit
+      const extraids = isServerAdmin ? null : null   // never [] — dbMergeSqlArray([]) renders 'IN ()'; SERVER-admin sees all, others are covered by links
+      parent.db.GetAllTypeNoTypeFieldMeshFiltered(isServerAdmin ? (links.length > 0 ? links : null) : links, extraids, ctx.domain.id, 'node', null, 0, 0, null, (err, docs) => { // skip/limit must be 0, not NULL; admin with no links → null meshes = full enumeration
         if (err) return json(res, 500, { error: 'db' })
         let out = (docs || []).map(publicNode)
         if (req.query.meshid) out = out.filter(d => d.meshid === req.query.meshid)
