@@ -45,3 +45,5 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [ ] meshctrl polish (`--json` on every command)
 
 ## Phase 5 (stretch, unchanged from PLAN.md)
+
+- [x] T-a KVM top-bar Connect/Disconnect toggle, center duplicate button removed (PR #136)
