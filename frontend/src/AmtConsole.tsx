@@ -4,7 +4,7 @@
 // server-side webrelay.ashx?p=2 CIRA redirection relay.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { FloatingWindow } from './FloatingWindow'
-import { ShieldCheck, OctagonX, Cpu } from 'lucide-preact'
+import { ShieldCheck, OctagonX, Cpu, HardDrive, SlidersHorizontal } from 'lucide-preact'
 
 type Pane = 'status' | 'kvm' | 'sol' | 'storage' | 'hw' | 'evlog' | 'audit' | 'net' | 'presence' | 'users' | 'subs' | 'alarms' | 'wsman'
 
@@ -368,8 +368,8 @@ export function AmtConsole (props: Props) {
                 <button onClick={kvmFullscreen} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Toggle fullscreen">Fullscreen</button>
                 <button onClick={() => (kvmPhase === 'live' ? stopStream() : startKvm())} class={`h-6 px-2.5 rounded text-[11.5px] ${kvmPhase === 'live' ? 'border border-red-500/50 text-red-400 hover:bg-red-500/10' : 'bg-accent hover:bg-accent-h text-white'}`} title={kvmPhase === 'live' ? 'End the redirection session' : 'Start remote desktop session'}>{kvmPhase === 'live' ? 'Disconnect' : kvmPhase === 'connecting' ? 'Cancel' : 'Connect'}</button>
                 <span class="ml-auto flex items-center gap-1.5">
-                  <button onClick={() => setPane('storage')} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Redirect a disk image (IDE-R) to this device">💿 Mount Storage</button>
-                  <span class="text-ink-dim" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission">🎚️ Quality</span>
+                  <button onClick={() => setPane('storage')} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
+                  <span class="text-ink-dim inline-flex items-center gap-1" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission"><SlidersHorizontal size={13} /> Quality</span>
                 </span>
               </div>
               <div class="relative flex-1">
