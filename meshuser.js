@@ -7693,6 +7693,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (typeof patch !== 'object' || Array.isArray(patch)) return patch;
                         if (target == null || typeof target !== 'object' || Array.isArray(target)) target = {};
                         for (var k in patch) {
+                            if (k === '__proto__' || k === 'prototype' || k === 'constructor') continue; // prototype-pollution guard
                             if (patch[k] === null) { delete target[k]; }
                             else if (typeof patch[k] === 'object' && !Array.isArray(patch[k])) { target[k] = deepMerge(target[k], patch[k]); }
                             else target[k] = patch[k];
