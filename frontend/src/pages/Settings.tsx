@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Save, RotateCcw, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal, Globe } from 'lucide-preact'
+import { Save, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal, Globe } from 'lucide-preact'
 import type { Portal } from './Devices'
 
 interface PluginDoc { _id: string; name?: string; description?: string; enabled?: boolean; version?: number }
@@ -9,12 +9,12 @@ interface ScanHit { ip?: string; state?: number; ver?: string }
 export function SettingsPage(props: { portal: Portal }) {
   const { client } = props.portal
   const [cfgText, setCfgText] = useState('')
-  const [orig, setOrig] = useState('')
+  const [, setOrig] = useState('')
   const [plugins, setPlugins] = useState<PluginDoc[]>([])
   const [plugUrl, setPlugUrl] = useState('')
   const [domains, setDomains] = useState<{ key: string; dns: string; newaccounts: boolean; agentinvitecodes: boolean }[]>([])
   const [certs, setCerts] = useState<any[]>([])
-  const [leActive, setLeActive] = useState(false)
+  const [, setLeActive] = useState(false)
   const [newDom, setNewDom] = useState('')
   const loaded = useRef(false)
   const origKeysRef = useRef<string[]>([])
@@ -72,7 +72,8 @@ export function SettingsPage(props: { portal: Portal }) {
     const dom = (j.domains ?? {})
     const def = dom[''] ?? dom.Default ?? {}
     setScanRange(def.amtmanager?.deviceRelayScanRanges ?? '')
-    (origKeysRef.current = Object.keys(dom)), setDomains(Object.keys(dom).map(k => ({ key: k, dns: dom[k]?.dns ?? '', newaccounts: dom[k]?.newaccounts !== false, agentinvitecodes: dom[k]?.agentinvitecodes === true })))
+    origKeysRef.current = Object.keys(dom)
+    setDomains(Object.keys(dom).map(k => ({ key: k, dns: dom[k]?.dns ?? '', newaccounts: dom[k]?.newaccounts !== false, agentinvitecodes: dom[k]?.agentinvitecodes === true })))
   }
 
   function domainPatch() {
@@ -109,7 +110,6 @@ export function SettingsPage(props: { portal: Portal }) {
     setTimeout(() => setScanning(false), 45000)
   }
 
-  const dirty = cfgText !== orig
 
   return (
     <div class="grid gap-[var(--gap)] max-w-5xl">
@@ -227,16 +227,6 @@ export function SettingsPage(props: { portal: Portal }) {
     </div>
   )
 
-  function save() {
-    if (!client) return
-    const txt = cfgText
-    try { JSON.parse(txt) } catch (e: any) { props.portal.toast('Invalid JSON: ' + e.message); return }
-    const off = client.on('serverconfig', (m: any) => {
-      if (m.responseid === 'spa-save') { if (m.result === 'ok') { setOrig(txt); props.portal.toast('Saved to config.json — restart server to apply') } else props.portal.toast('Save failed: ' + (m.result ?? '')); off() }
-    })
-    client.send({ action: 'serverconfig', set: txt, responseid: 'spa-save' })
-    setTimeout(() => off(), 8000)
-  }
 }
 
 import { inp, btn, btnGhost, Card, Field } from '../ui'

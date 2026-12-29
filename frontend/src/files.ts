@@ -132,7 +132,6 @@ export async function makeZip(entries: { name: string; blob: Blob }[]): Promise<
     const lh = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0),
       ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0)])
     parts.push(lh, nb, data)
-    const nameOff = off + lh.length
     const ch = new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0),
       ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
       ...u32(0), ...u32(off)])

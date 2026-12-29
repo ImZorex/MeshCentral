@@ -4,6 +4,7 @@
 // {action:'msg', type:'console', nodeid, value, source?}. Agent-side commands: help, ps, runas,
 // amt, netinfo, wakeonlan, meshinfo… (meshcore.js console switch).
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { Terminal } from 'lucide-preact'
 import { FloatingWindow } from './FloatingWindow'
 import type { McClient } from './mcclient'
 

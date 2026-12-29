@@ -23,7 +23,7 @@ export function Palette(props: {
       else if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setS(e.key === 'ArrowDown' ? 1 : -1) }
       else if (open && e.key === 'Enter' && items[sel] != null) { items[sel].run(); setOpen(false) }
     }
-    let setS = (d: number) => { }
+    let setS = (_d: number) => { }
     setS = (d) => setSel(s => { const n = (s + d + items.length) % items.length; return n })
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

@@ -28,7 +28,7 @@ function rightsLabel(rights: number) {
 }
 
 export function GroupsPage(props: { portal: Portal; groups: McGroup[]; devices: any[]; users: McUser[]; refresh: () => void }) {
-  const { client } = props.portal
+  const { client, toast } = props.portal
   const su = useSort(props.groups, { name: (g: McGroup) => g.name, devices: (g: McGroup) => g.devices, users: (g: McGroup) => g.users }, 'name')
   const [newName, setNewName] = useState('')
   const [confirmDel, setConfirmDel] = useState<McGroup | null>(null)

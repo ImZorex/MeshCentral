@@ -54,9 +54,7 @@ export function AmtConsole (props: Props) {
   const solTermRef = useRef<any>(null)
   const solRedirRef = useRef<any>(null)
   const [solPhase, setSolPhaseState] = useState<'idle' | 'connecting' | 'live'>('idle')
-  const storRef = useRef<HTMLDivElement | null>(null)
   const storWsRef = useRef<any>(null)
-  const storStateRef = useRef<any>(null)
   const [storState, setStorState] = useState<'closed' | 'open' | 'mounted'>('closed')
   const [storImages, setStorImages] = useState<{ cdrom: string[], floppy: string[] } | null>(null)
   const [storNote, setStorNote] = useState<string>('')
@@ -199,10 +197,10 @@ export function AmtConsole (props: Props) {
     // Wake the consent engine (same call KVM uses); on CCM the 6-digit code shows
     // on the TARGET's display and must be typed there within the optin window.
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'optin', op: 'start' })
+    const prev = { ku: document.onkeyup, kd: document.onkeydown, kp: document.onkeypress }
     solPrevKeysRef.current = prev
     const id = 'amt-sol-' + (++seq.current)
     host.innerHTML = '<div id="' + id + '" style="width:100%;height:100%;overflow:hidden;font-family:monospace;background:#000;color:#e6e6e6"></div>'
-    const prev = { ku: document.onkeyup, kd: document.onkeydown, kp: document.onkeypress }
     try {
       const term = w.CreateAmtRemoteTerminal(id)
       term.Init(100, 30)
@@ -221,7 +219,7 @@ export function AmtConsole (props: Props) {
       r.Start(props.nodeid, 16994, '*', null, 0)
     } catch (e) { stopSol(false); props.toast && props.toast('SOL start failed: ' + String(e)) }
   }
-  function stopSol(keepKeys = true) {
+  function stopSol(_keepKeys = true) {
     const was = solPhaseRef.current !== 'idle'
     setSolPhase('idle')
     try { solRedirRef.current && solRedirRef.current.Stop() } catch { }
@@ -673,6 +671,3 @@ function AmtStatePane (props: { client: any; nodeid: string }) {
   )
 }
 
-function Placeholder (props: { label: string }) {
-  return <div class="h-full flex items-center justify-center text-[12px] text-ink-dim">{props.label} — arriving in phase 2</div>
-}
