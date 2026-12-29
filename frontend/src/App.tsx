@@ -4,7 +4,7 @@ declare const __GIT_SHA__: string
 import { PwInput } from './pw'
 import {LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
   Moon, Sun, Rows3, Rows4, Plug, Unplug, RefreshCw,
-  Activity, ShieldCheck, Share2} from 'lucide-preact'
+  Activity, ShieldCheck, Share2, Sparkles} from 'lucide-preact'
 import BrandMark from './BrandMark'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
@@ -17,6 +17,7 @@ import { UsersPage, type McUser } from './pages/Users'
 import { SessionsPage } from './pages/Sessions'
 import { PoliciesPage } from './pages/Policies'
 import { SharesPage } from './pages/Shares'
+import { OnboardingPage } from './pages/Onboarding'
 import { EventsPage } from './pages/Events'
 import { SettingsPage } from './pages/Settings'
 import { ProfilePage } from './pages/Profile'
@@ -31,6 +32,7 @@ const NAV = [
   { path: '/sessions', label: 'Sessions', icon: Activity },
   { path: '/policies', label: 'Policies', icon: ShieldCheck },
   { path: '/shares', label: 'Shares', icon: Share2 },
+  { path: '/onboarding', label: 'Getting started', icon: Sparkles },
   { path: '/events', label: 'Events', icon: ScrollText },
   { path: '/settings', label: 'Settings', icon: Settings },
   { path: '/server', label: 'Server', icon: ServerIcon },
@@ -204,6 +206,7 @@ export function App() {
             {route.startsWith('/sessions') && <SessionsPage portal={portal} users={usersWithGroups} />}
             {route.startsWith('/policies') && <PoliciesPage portal={portal} groups={meshes.map(m0 => ({ id: m0._id, name: m0.name, agentPolicyId: m0.agentPolicyId }))} />}
             {route.startsWith('/shares') && <SharesPage portal={portal} users={users.map(u => ({ id: u.id, name: u.name }))} />}
+            {route.startsWith('/onboarding') && <OnboardingPage portal={portal} groups={groups} devices={devices} />}
 
             
             
