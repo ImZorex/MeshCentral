@@ -3948,38 +3948,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return '';
     }
 
-    // Serve the xterm page
-    function handleXTermRequest(req, res) {
-        const domain = checkUserIpAddress(req, res);
-        if (domain == null) { return; }
-        if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
-
-        parent.debug('web', 'handleXTermRequest: sending xterm');
-        res.set({ 'Cache-Control': 'no-store' });
-        if (req.session && req.session.userid) {
-            if (req.session.userid.split('/')[1] != domain.id) { res.redirect(domain.url + getQueryPortion(req)); return; } // Check if the session is for the correct domain
-            var user = obj.users[req.session.userid];
-            if ((user == null) || (req.query.nodeid == null)) { res.redirect(domain.url + getQueryPortion(req)); return; } // Check if the user exists
-
-            // Check permissions
-            obj.GetNodeWithRights(domain, user, req.query.nodeid, function (node, rights, visible) {
-                if ((node == null) || ((rights & 8) == 0) || ((rights != 0xFFFFFFFF) && ((rights & 512) != 0))) { res.redirect(domain.url + getQueryPortion(req)); return; }
-
-                var logoutcontrols = { name: user.name };
-                var extras = (req.query.key != null) ? ('&key=' + encodeURIComponent(req.query.key)) : '';
-                if ((domain.ldap == null) && (domain.sspi == null) && (obj.args.user == null) && (obj.args.nousers != true)) { logoutcontrols.logoutUrl = (domain.url + 'logout?' + Math.random() + extras); } // If a default user is in use or no user mode, don't display the logout button
-
-                // Create a authentication cookie
-                const authCookie = obj.parent.encodeCookie({ userid: user._id, domainid: domain.id, ip: req.clientIp, x: req.session.x }, obj.parent.loginCookieEncryptionKey);
-                const authRelayCookie = obj.parent.encodeCookie({ ruserid: user._id, domainid: domain.id }, obj.parent.loginCookieEncryptionKey);
-                var httpsPort = ((obj.args.aliasport == null) ? obj.args.port : obj.args.aliasport); // Use HTTPS alias port is specified
-                render(req, res, getRenderPage('xterm', req, domain), getRenderArgs({ serverDnsName: obj.getWebServerName(domain, req), serverRedirPort: args.redirport, serverPublicPort: httpsPort, authCookie: authCookie, authRelayCookie: authRelayCookie, logoutControls: encodeURIComponent(JSON.stringify(logoutcontrols)).replace(/'/g, '%27'), name: EscapeHtml(node.name) }, req, domain));
-            });
-        } else {
-            res.redirect(domain.url + getQueryPortion(req));
-            return;
-        }
-    }
 
     // Handle new account Captcha GET
     function handleNewAccountCaptchaRequest(req, res) {
@@ -4009,63 +3977,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         parent.crowdSecBounser.applyCaptcha(req, res, function () { res.redirect(req.originalUrl); });
     }
 
-    // Render the terms of service.
-    function handleTermsRequest(req, res) {
-        const domain = checkUserIpAddress(req, res);
-        if (domain == null) { return; }
-        if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
-
-        // See if term.txt was loaded from the database
-        if ((parent.configurationFiles != null) && (parent.configurationFiles['terms.txt'] != null)) {
-            // Send the terms from the database
-            res.set({ 'Cache-Control': 'no-store' });
-            if (req.session && req.session.userid) {
-                if (req.session.userid.split('/')[1] != domain.id) { req.session = null; res.redirect(domain.url + getQueryPortion(req)); return; } // Check if the session is for the correct domain
-                var user = obj.users[req.session.userid];
-                var logoutcontrols = { name: user.name };
-                var extras = (req.query.key != null) ? ('&key=' + encodeURIComponent(req.query.key)) : '';
-                if ((domain.ldap == null) && (domain.sspi == null) && (obj.args.user == null) && (obj.args.nousers != true)) { logoutcontrols.logoutUrl = (domain.url + 'logout?' + Math.random() + extras); } // If a default user is in use or no user mode, don't display the logout button
-                render(req, res, getRenderPage('terms', req, domain), getRenderArgs({ terms: encodeURIComponent(parent.configurationFiles['terms.txt'].toString()).split('\'').join('\\\''), logoutControls: encodeURIComponent(JSON.stringify(logoutcontrols)).replace(/'/g, '%27') }, req, domain));
-            } else {
-                render(req, res, getRenderPage('terms', req, domain), getRenderArgs({ terms: encodeURIComponent(parent.configurationFiles['terms.txt'].toString()).split('\'').join('\\\''), logoutControls: encodeURIComponent('{}') }, req, domain));
-            }
-        } else {
-            // See if there is a terms.txt file in meshcentral-data
-            var p = obj.path.join(obj.parent.datapath, 'terms.txt');
-            if (obj.fs.existsSync(p)) {
-                obj.fs.readFile(p, 'utf8', function (err, data) {
-                    if (err != null) { parent.debug('web', 'handleTermsRequest: no terms.txt'); res.sendStatus(404); return; }
-
-                    // Send the terms from terms.txt
-                    res.set({ 'Cache-Control': 'no-store' });
-                    if (req.session && req.session.userid) {
-                        if (req.session.userid.split('/')[1] != domain.id) { req.session = null; res.redirect(domain.url + getQueryPortion(req)); return; } // Check if the session is for the correct domain
-                        var user = obj.users[req.session.userid];
-                        var logoutcontrols = { name: user.name };
-                        var extras = (req.query.key != null) ? ('&key=' + encodeURIComponent(req.query.key)) : '';
-                        if ((domain.ldap == null) && (domain.sspi == null) && (obj.args.user == null) && (obj.args.nousers != true)) { logoutcontrols.logoutUrl = (domain.url + 'logout?' + Math.random() + extras); } // If a default user is in use or no user mode, don't display the logout button
-                        render(req, res, getRenderPage('terms', req, domain), getRenderArgs({ terms: encodeURIComponent(data).split('\'').join('\\\''), logoutControls: encodeURIComponent(JSON.stringify(logoutcontrols)).replace(/'/g, '%27') }, req, domain));
-                    } else {
-                        render(req, res, getRenderPage('terms', req, domain), getRenderArgs({ terms: encodeURIComponent(data).split('\'').join('\\\''), logoutControls: encodeURIComponent('{}') }, req, domain));
-                    }
-                });
-            } else {
-                // Send the default terms
-                parent.debug('web', 'handleTermsRequest: sending default terms');
-                res.set({ 'Cache-Control': 'no-store' });
-                if (req.session && req.session.userid) {
-                    if (req.session.userid.split('/')[1] != domain.id) { req.session = null; res.redirect(domain.url + getQueryPortion(req)); return; } // Check if the session is for the correct domain
-                    var user = obj.users[req.session.userid];
-                    var logoutcontrols = { name: user.name };
-                    var extras = (req.query.key != null) ? ('&key=' + encodeURIComponent(req.query.key)) : '';
-                    if ((domain.ldap == null) && (domain.sspi == null) && (obj.args.user == null) && (obj.args.nousers != true)) { logoutcontrols.logoutUrl = (domain.url + 'logout?' + Math.random() + extras); } // If a default user is in use or no user mode, don't display the logout button
-                    render(req, res, getRenderPage('terms', req, domain), getRenderArgs({ logoutControls: encodeURIComponent(JSON.stringify(logoutcontrols)).replace(/'/g, '%27') }, req, domain));
-                } else {
-                    render(req, res, getRenderPage('terms', req, domain), getRenderArgs({ logoutControls: encodeURIComponent('{}') }, req, domain));
-                }
-            }
-        }
-    }
 
     // Render the messenger application.
     function handleMessengerRequest(req, res) {
@@ -4172,43 +4083,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return Buffer.from(rootcert, 'base64').toString('base64');
     }
 
-    // Returns the mesh server root certificate
-    function handleRootCertRequest(req, res) {
-        const domain = getDomain(req);
-        if (domain == null) { parent.debug('web', 'handleRootCertRequest: no domain'); res.sendStatus(404); return; }
-        if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
-        if ((obj.userAllowedIp != null) && (checkIpAddressEx(req, res, obj.userAllowedIp, false) === false)) { parent.debug('web', 'handleRootCertRequest: invalid ip'); return; } // Check server-wide IP filter only.
-        parent.debug('web', 'handleRootCertRequest()');
-        setContentDispositionHeader(res, 'application/octet-stream', certificates.RootName + '.cer', null, 'rootcert.cer');
-        res.send(Buffer.from(getRootCertBase64(), 'base64'));
-    }
 
-    // Return a customised mainifest.json for PWA
-    function handleManifestRequest(req, res){
-        const domain = checkUserIpAddress(req, res);
-        if (domain == null) { parent.debug('web', 'handleManifestRequest: no domain'); res.sendStatus(404); return; }
-        if ((domain.pwa != null) && (domain.pwa.disabled == true)) { parent.debug('web', 'handleManifestRequest: PWA disabled'); res.sendStatus(404); return; }
-        const pwa = (domain.pwa != null) ? domain.pwa : {};
-        parent.debug('web', 'handleManifestRequest()');
-        var manifest = {
-            "name": (pwa.name != null) ? pwa.name : ((domain.title != null) ? domain.title : 'MeshCentral Next'),
-            "short_name": (pwa.short_name != null) ? pwa.short_name : ((domain.title != null) ? domain.title : 'MeshCentral Next'),
-            "description": "Open source web based, remote computer management.",
-            "scope": ".",
-            "start_url": "/",
-            "display": (pwa.display != null) ? pwa.display : "fullscreen",
-            "orientation": (pwa.orientation != null) ? pwa.orientation : "any",
-            "theme_color": (pwa.themecolor != null) ? pwa.themecolor : "#ffffff",
-            "background_color": (pwa.backgroundcolor != null) ? pwa.backgroundcolor : "#ffffff",
-            "icons": (pwa.icons != null) ? pwa.icons : [{
-                "src": "pwalogo.png",
-                "sizes": "512x512",
-                "type": "image/png"
-            }],
-            "shortcuts": pwa.shortcuts
-        };
-        res.json(manifest);
-    }
 
     // Handle user public file downloads
     function handleDownloadUserFiles(req, res) {
@@ -4457,51 +4332,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         });
     }
 
-    // Handle welcome image request
-    function handleWelcomeImageRequest(req, res) {
-        const domain = checkUserIpAddress(req, res);
-        if (domain == null) { return; }
-
-        //res.set({ 'Cache-Control': 'max-age=86400' }); // 1 day
-        if (domain.welcomepicture) {
-            if ((parent.configurationFiles != null) && (parent.configurationFiles[domain.welcomepicture] != null)) {
-                // Use the welcome image in the database
-                res.set({ 'Content-Type': domain.welcomepicture.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg' });
-                res.send(parent.configurationFiles[domain.welcomepicture]);
-                return;
-            }
-
-            // Use the configured logo picture
-            try { res.sendFile(obj.common.joinPath(obj.parent.datapath, domain.welcomepicture)); return; } catch (ex) { }
-        }
-
-        var imagefile = 'images/mainwelcome.jpg';
-        if (domain.sitestyle >= 2) { imagefile = 'images/login/back.png'; }
-        if (domain.webpublicpath != null) {
-            obj.fs.exists(obj.path.join(domain.webpublicpath, imagefile), function (exists) {
-                if (exists) {
-                    // Use the domain logo picture
-                    try { res.sendFile(obj.path.join(domain.webpublicpath, imagefile)); } catch (ex) { res.sendStatus(404); }
-                } else {
-                    // Use the default logo picture
-                    try { res.sendFile(obj.path.join(obj.parent.webPublicPath, imagefile)); } catch (ex) { res.sendStatus(404); }
-                }
-            });
-        } else if (parent.webPublicOverridePath) {
-            obj.fs.exists(obj.path.join(obj.parent.webPublicOverridePath, imagefile), function (exists) {
-                if (exists) {
-                    // Use the override logo picture
-                    try { res.sendFile(obj.path.join(obj.parent.webPublicOverridePath, imagefile)); } catch (ex) { res.sendStatus(404); }
-                } else {
-                    // Use the default logo picture
-                    try { res.sendFile(obj.path.join(obj.parent.webPublicPath, imagefile)); } catch (ex) { res.sendStatus(404); }
-                }
-            });
-        } else {
-            // Use the default logo picture
-            try { res.sendFile(obj.path.join(obj.parent.webPublicPath, imagefile)); } catch (ex) { res.sendStatus(404); }
-        }
-    }
 
     // Download a session recording
     function handleGetRecordings(req, res) {
@@ -7700,6 +7530,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
             if (parent.multiServer != null) { obj.app.ws('/meshserver.ashx', function (ws, req) { parent.multiServer.CreatePeerInServer(parent.multiServer, ws, req, obj.args.tlsoffload == null); }); }
             obj.app.get('/legacy', function (req, res) { req.__legacy = true; handleRootRequest(req, res, true) })
+            obj.routesmisc = require('./routes-misc.js').Create(obj, args, parent);
             for (var i in parent.config.domains) {
                 if ((parent.config.domains[i].dns != null) || (parent.config.domains[i].share != null)) { continue; } // This is a subdomain with a DNS name, no added HTTP bindings needed.
                 var domain = parent.config.domains[i];
@@ -7715,15 +7546,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.get(url + 'refresh.ashx', function (req, res) { res.sendStatus(200); });
                 if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.backup === true))) { obj.app.get(url + 'backup.zip', handleBackupRequest); }
                 if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.restore === true))) { obj.app.post(url + 'restoreserver.ashx', obj.bodyParser.urlencoded({ extended: false }), handleRestoreRequest); }
-                obj.app.get(url + 'terms', handleTermsRequest);
-                obj.app.get(url + 'xterm', handleXTermRequest);
+                obj.routesmisc.setupDomain(obj.app, domain, url, { checkUserIpAddress: checkUserIpAddress, getQueryPortion: getQueryPortion, render: render, getRenderPage: getRenderPage, getRenderArgs: getRenderArgs, EscapeHtml: EscapeHtml, getDomain: getDomain, checkIpAddressEx: checkIpAddressEx, setContentDispositionHeader: setContentDispositionHeader, getRootCertName: function () { return certificates.RootName; }, getRootCertBase64: getRootCertBase64 });
                 obj.app.get(url + 'login', handleRootRequest);
                 obj.app.post(url + 'login', obj.bodyParser.urlencoded({ extended: false }), handleRootPostRequest);
                 obj.app.get(url + 'loginpolicy', handleLoginPolicyRequest);
                 obj.app.post(url + 'tokenlogin', obj.bodyParser.urlencoded({ extended: false }), handleLoginRequest);
                 obj.app.get(url + 'logout', handleLogoutRequest);
-                obj.app.get(url + 'MeshServerRootCert.cer', handleRootCertRequest);
-                obj.app.get(url + 'manifest.json', handleManifestRequest);
                 obj.app.post(url + 'changepassword', obj.bodyParser.urlencoded({ extended: false }), handlePasswordChangeRequest);
                 obj.app.post(url + 'deleteaccount', obj.bodyParser.urlencoded({ extended: false }), handleDeleteAccountRequest);
                 obj.app.post(url + 'createaccount', obj.bodyParser.urlencoded({ extended: false }), handleCreateAccountRequest);
@@ -7797,8 +7625,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.get(url + 'loginlogo.png', handleLoginLogoRequest);
                 obj.app.get(url + 'pwalogo.png', handlePWALogoRequest);
                 obj.app.post(url + 'translations', obj.bodyParser.urlencoded({ extended: false }), handleTranslationsRequest);
-                obj.app.get(url + 'welcome.jpg', handleWelcomeImageRequest);
-                obj.app.get(url + 'welcome.png', handleWelcomeImageRequest);
                 obj.app.get(url + 'recordings.ashx', handleGetRecordings);
                 obj.app.ws(url + 'recordings.ashx', handleGetRecordingsWebSocket);
                 obj.app.get(url + 'player.htm', handlePlayerRequest);
