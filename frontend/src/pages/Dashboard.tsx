@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
-import { Activity, Boxes, Server, Shield, AlertTriangle, CheckCircle2 } from 'lucide-preact'
+import { tl } from '../i18n'
+import {Sparkles, ChevronRight, X,  Activity, Boxes, Server, Shield, AlertTriangle, CheckCircle2 } from 'lucide-preact'
 import type { Portal } from './Devices'
 import type { McGroup } from './Groups'
 import type { McUser } from './Users'
@@ -20,8 +21,25 @@ export function DashboardPage(props: { portal: Portal; groups: McGroup[]; users:
   const admins = props.users.filter(u => u.siteadmin === 0xFFFFFFFF).length
   const byGroup = props.groups.map(g => ({ g, devs: devices.filter(d => (d as any).groupId === g.id) }))
 
+  const [obDismissed, setObDismissed] = useState(() => localStorage.getItem('mc.onboard.dismissed') === '1')
+  const steps = [
+    { label: tl('onboard.step.groups', 'Create your first device group'), href: '#/groups' },
+    { label: tl('onboard.step.invite', 'Generate an agent invite link'), href: '#/groups' },
+    { label: tl('onboard.step.connect', 'Connect your first device'), href: '#/onboarding' },
+  ]
   return (
     <div class="grid gap-[var(--gap)]">
+      {!obDismissed && (
+        <div class="rounded-card border border-line bg-raised p-4 relative">
+          <button class="absolute right-2 top-2 p-1 rounded hover:bg-hover text-ink-dim" title={tl('common.dismiss', 'Dismiss')}
+            onClick={() => { localStorage.setItem('mc.onboard.dismissed', '1'); setObDismissed(true) }}><X size={14} /></button>
+          <div class="flex items-center gap-2 mb-1"><Sparkles size={16} class="text-accent-hi" /><span class="font-medium text-[14px]">{tl('onboard.title', 'Welcome to MeshCentral Next')}</span></div>
+          <div class="text-[12.5px] text-ink-dim mb-3">{tl('onboard.subtitle', 'Three steps to get your fleet online.')}</div>
+          <div class="flex flex-wrap gap-2">
+            {steps.map(s => <a key={s.label} href={s.href} class="px-3 py-1.5 rounded-md border border-line hover:bg-hover text-[12.5px] inline-flex items-center gap-1.5"><ChevronRight size={12} class="text-accent-hi" />{s.label}</a>)}
+          </div>
+        </div>
+      )}
       <div class="grid grid-cols-2 md:grid-cols-4 gap-[var(--gap)]">
         <Stat icon={Activity} label="Online" value={online} tone="text-ok" numTone="text-accent-hi" to="#/devices" />
         <Stat icon={Boxes} label="Devices" value={devices.length} tone="text-accent" numTone="text-accent" to="#/devices" />

@@ -53,4 +53,8 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 
 - [x] T-d file-browser columns resizable (SortHeader width handle, table-fixed, ellipsis)
 
-- [x] T-e popup window titles: Title Case + "<device> - <Window Title>" via FloatingWindow (single point)
+## P5 (PLANNED — inactive until Lawrence's explicit go)
+- [ ] P5 full l10n coverage: every string (toolbars, column titles, field labels, descriptions, all pages) via modular, independently-uploadable language files; admin-uploadable languages; zero hardcoded catalogs frontend+backend. Keep new UI text on the i18n module path (tl/t) so P5 retrofit stays mechanical.
+- [ ] T-g audit: ALL destructive actions (delete/remove/decommission: files, users, devices, groups, tokens, shares) use the shared in-app confirm modal — never browser-native confirm()
+- [ ] T-h 2FA enrollment QR code (client-side render) on Your-account flow AND setup-enforced prompt; otpauth URL kept as manual fallback
+- [ ] T-i state refresh after ALL SPA mutations (revoke/create/edit/delete/kick/... — shared mutation-complete -> refetch via web event bus); observed defect: API token Revoke does not refresh view
