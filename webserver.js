@@ -3491,8 +3491,63 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (obj.parent.config.settings && obj.parent.config.settings.webrtcconfig && (typeof obj.parent.config.settings.webrtcconfig == 'object')) { webRtcConfig = encodeURIComponent(JSON.stringify(obj.parent.config.settings.webrtcconfig)).replace(/'/g, '%27'); }
                 else if (args.webrtcconfig && (typeof args.webrtcconfig == 'object')) { webRtcConfig = encodeURIComponent(JSON.stringify(args.webrtcconfig)).replace(/'/g, '%27'); }
 
-                // P3h: legacy handlebars UI removed — the SPA is the only web UI.
-                dbGetFunc.res.redirect((domain.id !== '') ? ('/' + domain.id + '/m/') : '/m/');
+                if ((req.__legacy === true) || (req.path === '/legacy')) {
+                // Load default page style or new modern ui
+                var uiViewMode = 'default3'; // /legacy pins the modern handlebars app
+                var webstateJSON = JSON.parse(webstate);
+                if (req.query.sitestyle != null) {
+                    if (req.query.sitestyle == 3) { uiViewMode = 'default3'; }
+                } else if (webstateJSON && webstateJSON.uiViewMode == 3) {
+                    uiViewMode = 'default3';
+                } else if (domain.sitestyle == 3) {
+                    uiViewMode = 'default3';
+                }
+                // Refresh the session
+                render(dbGetFunc.req, dbGetFunc.res, getRenderPage(uiViewMode, dbGetFunc.req, domain), getRenderArgs({
+                    authCookie: authCookie,
+                    authRelayCookie: authRelayCookie,
+                    viewmode: viewmode,
+                    currentNode: currentNode,
+                    logoutControls: encodeURIComponent(JSON.stringify(logoutcontrols)).replace(/'/g, '%27'),
+                    domain: domain.id,
+                    debuglevel: parent.debugLevel,
+                    serverDnsName: obj.getWebServerName(domain, req),
+                    serverRedirPort: args.redirport,
+                    serverPublicPort: httpsPort,
+                    serverfeatures: serverFeatures,
+                    features: allFeatures.features,
+                    features2: allFeatures.features2,
+                    features3: allFeatures.features3,
+                    sessiontime: (args.sessiontime) ? args.sessiontime : 60,
+                    mpspass: args.mpspass,
+                    passRequirements: passRequirements,
+                    customui: customui,
+                    customFiles: customFiles,
+                    webcerthash: Buffer.from(obj.webCertificateFullHashs[domain.id], 'binary').toString('base64').replace(/\+/g, '@').replace(/\//g, '$'),
+                    footer: (domain.footer == null) ? '' : obj.common.replacePlaceholders(domain.footer, {
+                        'serverversion': obj.parent.currentVer,
+                        'servername': obj.getWebServerName(domain, req),
+                        'agentsessions': Object.keys(parent.webserver.wsagents).length,
+                        'connectedusers': Object.keys(parent.webserver.wssessions).length,
+                        'userssessions': Object.keys(parent.webserver.wssessions2).length,
+                        'relaysessions': parent.webserver.relaySessionCount,
+                        'relaycount': Object.keys(parent.webserver.wsrelays).length
+                    }),
+                    webstate: encodeURIComponent(webstate).replace(/'/g, '%27'),
+                    amtscanoptions: amtscanoptions,
+                    pluginHandler: (parent.pluginHandler == null) ? 'null' : parent.pluginHandler.prepExports(),
+                    webRelayPort: ((args.relaydns != null) ? ((typeof args.aliasport == 'number') ? args.aliasport : args.port) : ((parent.webrelayserver != null) ? ((typeof args.relayaliasport == 'number') ? args.relayaliasport : parent.webrelayserver.port) : 0)),
+                    webRelayDns: ((args.relaydns != null) ? args.relaydns[0] : ''),
+                    hidePowerTimeline: (domain.hidepowertimeline ? 'true' : 'false'),
+                    showNotesPanel: (domain.shownotespanel ? 'true' : 'false'),
+                    userSessionsSort: (domain.usersessionssort ? domain.usersessionssort : 'SessionId'),
+                    webrtcconfig: webRtcConfig,
+                    collapseGroups: (domain.collapsegroups ? 'true' : 'false')
+                }, dbGetFunc.req, domain, uiViewMode), user);                } else {
+                    // Authenticated root: the SPA (its assets stay mounted under /m/)
+                    try { dbGetFunc.res.set('Content-Type', 'text/html'); dbGetFunc.res.send(obj.fs.readFileSync(obj.path.join(__dirname, 'public', 'm', 'index.html'), 'utf8')) }
+                    catch (x) { dbGetFunc.res.redirect('/m/') }
+                }
             }
             xdbGetFunc.req = req;
             xdbGetFunc.res = res;
@@ -7643,6 +7698,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 parent.pluginHandler.callHook('hook_setupHttpHandlers', obj, parent);
             }
             if (parent.multiServer != null) { obj.app.ws('/meshserver.ashx', function (ws, req) { parent.multiServer.CreatePeerInServer(parent.multiServer, ws, req, obj.args.tlsoffload == null); }); }
+            obj.app.get('/legacy', function (req, res) { req.__legacy = true; handleRootRequest(req, res, true) })
             for (var i in parent.config.domains) {
                 if ((parent.config.domains[i].dns != null) || (parent.config.domains[i].share != null)) { continue; } // This is a subdomain with a DNS name, no added HTTP bindings needed.
                 var domain = parent.config.domains[i];
