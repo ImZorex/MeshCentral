@@ -155,3 +155,21 @@ jobs:
             exit 1
           fi
           echo "bundle freshness OK"
+
+  frontend-typecheck:
+    name: Frontend typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: tsc -b (no allowlist — every .tsx must type-check)
+        run: |
+          cd frontend
+          npm ci --no-audit --no-fund
+          node node_modules/typescript/bin/tsc -b
