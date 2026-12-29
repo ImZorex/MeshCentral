@@ -8,6 +8,8 @@ import {LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Downl
 import BrandMark from './BrandMark'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
+import { t, tl, getLang, setLang, onLangChange } from './i18n'
+import { Palette } from './Palette'
 import { DevicesPage, type Portal } from './pages/Devices'
 import { DashboardPage } from './pages/Dashboard'
 import { GroupsPage, type McGroup } from './pages/Groups'
@@ -42,6 +44,8 @@ export function App() {
   useEffect(() => { document.documentElement.dataset.density = density; localStorage.setItem('mc.density', density) }, [density])
 
   const route = useHashRoute('/dashboard')
+  const [, bumpLang] = useState(0)
+  useEffect(() => onLangChange(() => bumpLang(x => x + 1)), [])
   const [connected, setConnected] = useState(false)
   const [booting, setBooting] = useState(true) // session state not yet known — no login card flash
   const [devices, setDevices] = useState<McDevice[]>([])
@@ -145,7 +149,7 @@ export function App() {
             <a key={n.path} href={'#' + n.path}
               class={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-[13px] whitespace-nowrap transition-colors
                       ${route.startsWith(n.path) ? 'bg-hover text-ink font-medium' : 'text-ink-dim hover:bg-hover hover:text-ink'}`}>
-              <n.icon size={15} /> {n.label}
+              <n.icon size={15} /> {tl('nav.' + n.path.slice(1), n.label)}
             </a>
           ))}
           <div class="hidden md:block mt-auto px-2.5 pb-2 text-[10px] text-ink-dim select-none" title="Running build (git commit)">
@@ -167,6 +171,7 @@ export function App() {
             <span title={connected ? 'Connected' : booting ? 'Checking session…' : 'Not connected'} class={`p-1.5 ${connected ? 'text-ok' : booting ? 'text-ink-dim' : 'text-bad'}`}>
               {connected || booting ? <Plug size={16} /> : <Unplug size={16} />}
             </span>
+            <select title="Language" class="bg-transparent text-[11px] text-ink-dim outline-none cursor-pointer" value={getLang()} onInput={(e) => setLang((e.target as HTMLSelectElement).value as any)}><option value="en">EN</option><option value="zh-CN">中文</option></select>
             <button title="Density" onClick={() => setDensity(density === 'comfortable' ? 'compact' : 'comfortable')} class="p-1.5 rounded-md hover:bg-hover hover:text-ink">
               {density === 'comfortable' ? <Rows4 size={16} /> : <Rows3 size={16} />}
             </button>
@@ -210,6 +215,11 @@ export function App() {
             {!NAV.some(n => route.startsWith(n.path)) && !route.startsWith('/profile') && <div class="p-6 text-[13px] text-ink-dim">Page not found.</div>}
           </main>
         )}
+        <Palette pages={NAV.map(n => ({ path: n.path, labelKey: "nav." + n.path.slice(1) }))} devices={devices.map((d: any) => ({ id: d.id ?? d._id, name: d.name }))} actions={[
+          { labelKey: "act.toggleTheme", run: () => setTheme(theme === "dark" ? "light" : "dark") },
+          { labelKey: "act.toggleDensity", run: () => setDensity(density === "comfortable" ? "compact" : "comfortable") },
+          { labelKey: "act.logout", run: () => { location.href = "/logout" } },
+        ]} />
       </div>
 
       {toastMsg && (
