@@ -2094,6 +2094,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if (user.apitokens == null) break;
                 const keep = user.apitokens.filter((t) => t.id !== command.id);
                 if (keep.length !== user.apitokens.length) { user.apitokens = keep; db.SetUser(user); }
+                // T-i: echo the updated list so the SPA card refreshes on completion (mutation-complete push)
+                obj.send({ action: 'apitokens', tokens: keep.map((t) => { return { id: t.id, name: t.name, scopes: t.scopes, expires: t.expires, lastuse: t.lastuse, created: t.created } }) });
             } break;
             case 'listapitokens': {
                 // REST bearer tokens for THIS account (see rest-api.js). Only hashes are stored.
