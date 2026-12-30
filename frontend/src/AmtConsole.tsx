@@ -46,7 +46,9 @@ export function AmtConsole (props: Props) {
   const [err, setErr] = useState<string | null>(null)
   const [kvmPhase, setKvmPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
   const kvmPhaseRef = useRef<'idle' | 'connecting' | 'live'>('idle')
-  const kvmIntentRef = useRef(false) // true between a Connect click and the session's terminal close; cleared by user-initiated stopStream
+  const kvmIntentRef = useRef(false)
+  const hbTimer = useRef<any>(null)
+  const lastRx = useRef(0) // true between a Connect click and the session's terminal close; cleared by user-initiated stopStream
   const [kvmStatus, setKvmStatus] = useState<{ msg: string; bad: boolean } | null>(null)
   const [kvmPowerSel, setKvmPowerSel] = useState(10)
   const deskRef = useRef<HTMLDivElement | null>(null)
@@ -270,7 +272,25 @@ export function AmtConsole (props: Props) {
           setKvmStatus({ msg: 'Connected — keyboard and mouse active', bad: false })
           setTimeout(() => setKvmStatus(st2 => (st2 != null && st2.msg === 'Connected — keyboard and mouse active' ? null : st2)), 4000)
         }
-        if (st === 0 && kvmPhaseRef.current === 'connecting') setPhase('idle')
+        if (st === 0) { blackout(); if (kvmPhaseRef.current !== 'idle') { setPhase('idle'); if (kvmPhaseRef.current === 'live') setKvmStatus({ msg: 'Connection closed by device (state 0)', bad: true }) } }
+        // T-k heartbeat: AMT keepalive (protocol 1) rides every 2s; wrap socket traffic to
+        // timestamp RX, then poll at 1s: >8s silence while live = silent death -> black +
+        // stop, without waiting for a close frame that may never arrive (the 1005 class).
+        if (st === 3 && hbTimer.current == null) {
+          lastRx.current = Date.now()
+          hbTimer.current = setInterval(() => {
+            const sk: any = redirRef.current && (redirRef.current as any).socket
+            if (sk != null && sk.__tk !== 1) {
+              const prevM = sk.onmessage
+              sk.onmessage = function (e: any) { lastRx.current = Date.now(); if (typeof prevM === 'function') return prevM.call(sk, e) }
+              sk.__tk = 1
+            }
+            if (kvmPhaseRef.current === 'live' && Date.now() - lastRx.current > 8000) {
+              blackout(); stopStream()
+              setKvmStatus({ msg: 'Connection lost — no response to AMT keepalive (device silent > 8s)', bad: true })
+            }
+          }, 1000)
+        }
       }
       deskModRef.current = desk
       redirRef.current = w.CreateAmtRedirect(desk, '')
@@ -282,6 +302,8 @@ export function AmtConsole (props: Props) {
         sock.onclose = function (ev: any) {
           if (kvmIntentRef.current) {
             kvmIntentRef.current = false
+            blackout()
+            if (hbTimer.current != null) { clearInterval(hbTimer.current); hbTimer.current = null }
             setPhase('idle')
             // Actionable close text: noamtcreds = server never got credentials for this device; the
             // redir module's stopReasonString carries the ME's 0x14 auth status (Intel SDK TCPSessMgr).
@@ -302,9 +324,21 @@ export function AmtConsole (props: Props) {
     } catch (e: any) { setPhase('idle'); setKvmStatus({ msg: 'KVM: ' + String(e && e.message ? e.message : e), bad: true }) }
   }
 
+  // T-k: a dropped AMT remote desktop must show BLACK, not the last frozen frame —
+  // a still image looks live and is misleading. Fires on EVERY disconnect path:
+  // ws close, ME state-0, Disconnect button / pane close, keepalive-miss detector.
+  function blackout() {
+    const h = deskHostRef.current
+    if (h == null) return
+    const c = h.querySelector('canvas') as HTMLCanvasElement | null
+    if (c == null) return
+    try { const g = c.getContext('2d'); if (g != null) { g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height) } } catch { }
+  }
   function stopStream (noTerminate?: boolean) {
     const was = redirRef.current != null
+    if (hbTimer.current != null) { clearInterval(hbTimer.current); hbTimer.current = null }
     if (was) { kvmIntentRef.current = false; try { if (deskModRef.current != null) deskModRef.current.Stop(); else redirRef.current.Stop() } catch (e) { } }
+    if (was) blackout()
     deskModRef.current = null
     redirRef.current = null
     if (was) setPhase('idle')
