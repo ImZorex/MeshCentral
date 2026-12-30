@@ -138,7 +138,7 @@ export function RegistryPanel(props: { client: McClient; dev: { id: string; name
 
   const isWin = dev.agentId === 1 || /windows/i.test(dev.os ?? '')
   return (
-    <FloatingWindow name={dev.name} tool="registry" icon={Network} onClose={onClose} width="72vw" height="78vh"
+    <FloatingWindow devName={dev.name} tool="registry" icon={Network} onClose={onClose} width="72vw" height="78vh"
       header={<>
         {sel && (
           <span class="flex items-center gap-0.5 text-[12px] min-w-0 overflow-hidden">

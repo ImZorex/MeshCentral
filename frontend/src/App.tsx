@@ -219,7 +219,7 @@ export function App() {
             {!NAV.some(n => route.startsWith(n.path)) && !route.startsWith('/profile') && <div class="p-6 text-[13px] text-ink-dim">Page not found.</div>}
           </main>
         )}
-        {route.startsWith('/onboarding') && <FloatingWindow name="Welcome" tool="Getting Started" icon={Sparkles} width="68vw" height="82vh" onClose={() => { location.hash = '#/dashboard' }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
+        {route.startsWith('/onboarding') && <FloatingWindow devName="Welcome" tool="Getting Started" icon={Sparkles} width="68vw" height="82vh" onClose={() => { location.hash = '#/dashboard' }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
           {ConfirmGate()}
           <Palette pages={NAV.map(n => ({ path: n.path, labelKey: "nav." + n.path.slice(1) }))} devices={devices.map((d: any) => ({ id: d.id ?? d._id, name: d.name }))} actions={[
           { labelKey: "act.toggleTheme", run: () => setTheme(theme === "dark" ? "light" : "dark") },
