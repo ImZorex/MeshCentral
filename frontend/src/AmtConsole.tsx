@@ -47,6 +47,60 @@ export function AmtConsole (props: Props) {
   const statusRaw = useRef<any>(null)
   const [rdSet, setRdSet] = useState<any | null>(null)
   const [rdSave, setRdSave] = useState(0) // 0 idle, 1 saving, 2 ok, 3 fail
+  const [cfg, setCfg] = useState<any | null>(null)
+  const [cfgSave, setCfgSave] = useState(0)
+  function openCfg (row: string) {
+    if (row === 'Remote Desktop') return openRdSettings()
+    const v = statusRaw.current
+    if (v == null) return
+    let form: any = {}
+    if (row === 'Name & Domain') {
+      const gs = resp(v, 'AMT_GeneralSettings') ?? {}
+      form = { host: typeof gs.HostName === 'string' ? gs.HostName : '', domain: typeof gs.DnsSuffixOfDomainName === 'string' ? gs.DnsSuffixOfDomainName : '' }
+    } else if (row === 'Active Features') {
+      const rdr = resp(v, 'AMT_RedirectionService') ?? {}
+      const ksap = resp(v, 'CIM_KVMRedirectionSAP')
+      form = { listener: rdr.ListenerEnabled === 1 || rdr.ListenerEnabled === true,
+               kvm: ksap != null && (ksap.EnabledState === 6 || ksap.EnabledState === 2),
+               orig: { listener: rdr.ListenerEnabled === 1 || rdr.ListenerEnabled === true, kvm: ksap != null && (ksap.EnabledState === 6 || ksap.EnabledState === 2) } }
+    } else if (row === 'Power Policy') {
+      const list = Array.isArray(v?.AMT_SystemPowerScheme?.responses) ? v.AMT_SystemPowerScheme.responses : []
+      form = { schemes: list, cur: (list.find((s: any) => s?.IsCurrent === 1) ?? list[0])?.InstanceID ?? '' }
+    } else if (row === 'Date & Time') {
+      form = {}
+    }
+    setCfgSave(0); setCfg({ row, form })
+  }
+  function invoke (cls: string, method: string, args: any[], done?: (st: number) => void) {
+    const off = client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid || m.command !== 'wsmanMethod' || m.cls !== cls) return
+      off(); done != null ? done(m.status ?? 400) : setCfgSave(m.status === 200 ? 2 : 3)
+    })
+    setTimeout(() => { off(); if (done == null) setCfgSave(s => (s === 1 ? 3 : s)) }, 15000)
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanMethod', class: cls, method, args })
+  }
+  function saveCfg () {
+    if (cfg == null || cfgSave === 1) return
+    setCfgSave(1)
+    const { row, form } = cfg
+    if (row === 'Name & Domain') {
+      const off = client.on('amt', (m: any) => { if (m.nodeid !== props.nodeid || m.command !== 'wsmanSet') return; off(); setCfgSave(m.status === 200 ? 2 : 3); if (m.status === 200) setTimeout(() => { setCfg(null); loadStatus() }, 500) })
+      setTimeout(() => { off(); setCfgSave(s => (s === 1 ? 3 : s)) }, 15000)
+      client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanSet', class: 'AMT_GeneralSettings', settings: { HostName: String(form.host || ''), DnsSuffixOfDomainName: String(form.domain || '') } })
+    } else if (row === 'Active Features') {
+      let pending = 0, failed = false
+      const fin = (st: number) => { pending--; if (st !== 200) failed = true; if (pending <= 0) { setCfgSave(failed ? 3 : 2); if (!failed) setTimeout(() => { setCfg(null); loadStatus() }, 500) } }
+      if (form.listener !== form.orig.listener) { pending++; invoke('AMT_RedirectionService', 'RequestStateChange', [form.listener ? 2 : 32768], fin) }
+      if (form.kvm !== form.orig.kvm) { pending++; invoke('CIM_KVMRedirectionSAP', 'RequestStateChange', [form.kvm ? 2 : 32768], fin) }
+      if (pending === 0) { setCfgSave(2); setTimeout(() => setCfg(null), 400) }
+    } else if (row === 'Power Policy') {
+      invoke('AMT_SystemPowerScheme', 'SetPowerScheme', [String(form.cur)], (st) => { setCfgSave(st === 200 ? 2 : 3); if (st === 200) setTimeout(() => { setCfg(null); loadStatus() }, 500) })
+    } else if (row === 'Date & Time') {
+      const t = Math.floor(Date.now() / 1000)
+      invoke('AMT_TimeSynchronizationService', 'SetHighAccuracyTimeSynch', [0, t, t], (st) => { setCfgSave(st === 200 ? 2 : 3); if (st === 200) setTimeout(() => { setCfg(null); loadStatus() }, 500) })
+    }
+  }
+
   function openRdSettings() {
     const kvm = resp(statusRaw.current, 'IPS_KVMRedirectionSettingData')
     if (kvm == null) return
@@ -413,8 +467,8 @@ export function AmtConsole (props: Props) {
                 <table class="w-full text-[12px]">
                   <tbody>
                     {rows.map(([k, val]) => (
-                      <tr key={k}><td class="py-1 pr-4 text-ink-dim align-top whitespace-nowrap w-44">{k}</td><td class="py-1">{k === 'Remote Desktop' && statusRaw.current != null
-                        ? <><a class="cursor-pointer hover:underline" style={{ color: 'var(--accent-hi, #7dd3fc)' }} onClick={openRdSettings}>{val}</a> <button class="text-[11px] px-1.5 py-0.5 rounded border border-line hover:bg-hover" onClick={openRdSettings}>Configure…</button></>
+                      <tr key={k}><td class="py-1 pr-4 text-ink-dim align-top whitespace-nowrap w-44">{k}</td><td class="py-1">{CFG_ROWS[k] != null && statusRaw.current != null
+                        ? <a class="cursor-pointer hover:underline" style={{ color: 'var(--accent-hi, #7dd3fc)' }} onClick={() => openCfg(k)}>{val}</a>
                         : val}</td></tr>
                     ))}
                   </tbody>
@@ -519,10 +573,45 @@ export function AmtConsole (props: Props) {
         </div>
       </FloatingWindow>
     )}
+    {cfg != null && (
+      <FloatingWindow devName={props.devname ?? props.nodeid.slice(-8)} tool={cfg.row + ' Settings'} icon={Cpu} onClose={() => setCfg(null)} width="24rem" height="auto">
+        <div class="p-3 text-[12px] flex flex-col gap-2.5">
+          {cfg.row === 'Name & Domain' && (<>
+            <label class="flex items-center justify-between gap-2">Host name
+              <input class="w-44 rounded border border-line bg-surface px-1.5 py-0.5 text-ink" maxlength={64} value={cfg.form.host} onInput={(e: any) => setCfg({ ...cfg, form: { ...cfg.form, host: e.target.value } })} /></label>
+            <label class="flex items-center justify-between gap-2">Domain suffix
+              <input class="w-44 rounded border border-line bg-surface px-1.5 py-0.5 text-ink" maxlength={128} value={cfg.form.domain} onInput={(e: any) => setCfg({ ...cfg, form: { ...cfg.form, domain: e.target.value } })} /></label>
+            <div class="text-ink-dim text-[11px]">Sets the AMT-side name records only — the OS hostname is unchanged.</div></>)}
+          {cfg.row === 'Active Features' && (<>
+            <label class="flex items-center gap-2"><input type="checkbox" checked={cfg.form.listener} onChange={(e: any) => setCfg({ ...cfg, form: { ...cfg.form, listener: e.target.checked } })} /> Redirection port listener</label>
+            <label class="flex items-center gap-2"><input type="checkbox" checked={cfg.form.kvm} onChange={(e: any) => setCfg({ ...cfg, form: { ...cfg.form, kvm: e.target.checked } })} /> KVM redirection</label>
+            <div class="text-ink-dim text-[11px]">SOL / IDE-Redirect follow the redirection service state; changing these drops active redirection sessions.</div></>)}
+          {cfg.row === 'Power Policy' && (
+            <div class="flex flex-col gap-1.5">
+              {(cfg.form.schemes || []).map((s: any) => (
+                <label key={s?.InstanceID} class="flex items-center gap-2">
+                  <input type="radio" name="ppow" checked={cfg.form.cur === s?.InstanceID} onChange={() => setCfg({ ...cfg, form: { ...cfg.form, cur: s?.InstanceID } })} />
+                  <span>{String(s?.Description ?? s?.InstanceID ?? '?')}</span>
+                </label>))}
+              {(cfg.form.schemes || []).length === 0 && <div class="text-ink-dim">No power schemes reported by this ME.</div>}
+            </div>)}
+          {cfg.row === 'Date & Time' && (<>
+            <div>ME clock: <b>{(rows?.find(r => r[0] === 'Date & Time')?.[1]) ?? '…'}</b></div>
+            <div class="text-ink-dim text-[11px]">Sync writes the viewer's current time to the ME (SetHighAccuracyTimeSynch). NTP settings live in the AMT time service config.</div></>)}
+          {cfgSave === 3 && <div class="text-bad">Change rejected by the device (ME status error) — consent or privileges may be required.</div>}
+          <div class="flex justify-end gap-2 pt-1">
+            <button class="h-7 px-3 rounded border border-line hover:bg-hover" onClick={() => setCfg(null)}>Cancel</button>
+            <button class="h-7 px-3 rounded border border-accent text-accent-hi hover:bg-hover" disabled={cfgSave === 1} onClick={saveCfg}>{cfgSave === 1 ? 'Saving…' : cfgSave === 2 ? 'Saved' : cfg.row === 'Date & Time' ? 'Sync now' : 'OK'}</button>
+          </div>
+        </div>
+      </FloatingWindow>
+    )}
     </FloatingWindow>
   )
 }
 
+// T-n: System Status rows that open configuration windows (link pattern per Lawrence)
+const CFG_ROWS: Record<string, number> = { 'Remote Desktop': 1, 'Name & Domain': 1, 'Active Features': 1, 'Power Policy': 1, 'Date & Time': 1 }
 function resp (v: any, cls: string): any { return v != null && v[cls] != null && v[cls].status === 200 ? v[cls].response : null }
 
 function buildStatusRows (v: any, extra?: any): [string, string][] {
