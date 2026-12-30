@@ -133,6 +133,13 @@ export function AmtConsole (props: Props) {
   const lastRx = useRef(0) // true between a Connect click and the session's terminal close; cleared by user-initiated stopStream
   const [kvmStatus, setKvmStatus] = useState<{ msg: string; bad: boolean } | null>(null)
   const [kvmPowerSel, setKvmPowerSel] = useState(10)
+  // AMT KVM image encoding — commander's canonical encflags bitmask (NOT the classic
+  // UI's dead desktopsettings.encoding scheme): bit0 = advertise ZRLE(16) in SetEncodings
+  // (the module's useRLE), bit1 = 16bpp RGB565 vs 8bpp RGB332 (bpp). Negotiated ONLY at
+  // the RFB handshake, so a change on a live session bounces it (legacy parity).
+  const [kvmEnc, setKvmEnc] = useState<number>(() => { try { const v = parseInt(localStorage.getItem('_spaAmtKvmEnc') || '3', 10); return (v >= 0 && v <= 3) ? v : 3 } catch (e) { return 3 } })
+  const kvmEncRef = useRef(kvmEnc)
+  const kvmEncBounceRef = useRef<any>(null)
   const deskRef = useRef<HTMLDivElement | null>(null)
   const deskHostRef = useRef<HTMLDivElement | null>(null)
   const solRef = useRef<HTMLDivElement | null>(null)
@@ -344,6 +351,10 @@ export function AmtConsole (props: Props) {
     host.innerHTML = '<div style="width:100%;height:100%;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#000"><canvas id="' + id + '" style="max-width:100%;max-height:100%" tabindex="-1"></canvas></div>'
     try {
       const desk = w.CreateAmtRemoteDesktop(id, host)
+      // Image encoding must be applied BEFORE Start() — the module reads these at the
+      // RFB handshake (SetEncodings / SetPixelFormat). Defaults (useRLE=true, bpp=2)
+      // equal encflags 3 (RLE16), so value 3 is a byte-identical no-op vs today.
+      try { desk.useRLE = (kvmEncRef.current & 1) !== 0; desk.bpp = (kvmEncRef.current & 2) ? 2 : 1 } catch (e) { }
       desk.xxStateChange = function (st: number) {
         if (st === 3 && kvmPhaseRef.current !== 'live') {
           setPhase('live')
@@ -398,7 +409,13 @@ export function AmtConsole (props: Props) {
               'amt-audit-log-full-or-locked': 'ME audit log is full or the account is auth-locked: AMT pane → Audit Log → Clear (or wait out the lockout timer), then retry.',
             }
             const key = reason === 'noamtcreds' ? 'noamtcreds' : (stop !== '' && why[stop] != null ? stop : '')
-            setKvmStatus({ msg: key !== '' ? why[key] : 'Connection closed by server (' + (ev && ev.code != null ? ev.code : 'no code') + (reason !== '' ? ' — ' + reason.slice(0, 60) : '') + ')' + (stop !== '' ? ' [' + stop + ']' : ''), bad: true })
+            // The desktop module stamps the redir wrapper with AMT-capture disconnect codes
+            // (module.parent = wrapper in amt-redir-ws): 50000 = display capture failure,
+            // 50002 = framebuffer too large for the KVM buffer — both actionable via encoding.
+            const dcode = redirRef.current ? (redirRef.current as any).disconnectCode : null
+            const dhint = dcode === 50002 ? ' Display resolution too large for the AMT KVM buffer — try RLE8 (256 colors) or lower the resolution.'
+              : dcode === 50000 ? ' Intel AMT may be unable to capture the display — try RLE8 encoding; an unsupported GPU also causes this.' : ''
+            setKvmStatus({ msg: (key !== '' ? why[key] : 'Connection closed by server (' + (ev && ev.code != null ? ev.code : 'no code') + (reason !== '' ? ' — ' + reason.slice(0, 60) : '') + ')' + (stop !== '' ? ' [' + stop + ']' : '')) + (key === '' ? dhint : ''), bad: true })
           }
           if (typeof prev === 'function') { try { prev.apply(this, arguments) } catch (e) { } }
         }
@@ -416,6 +433,21 @@ export function AmtConsole (props: Props) {
     if (c == null) return
     try { const g = c.getContext('2d'); if (g != null) { g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height) } } catch { }
   }
+
+  function kvmEncChange (v: number) {
+    setKvmEnc(v); kvmEncRef.current = v
+    try { localStorage.setItem('_spaAmtKvmEnc', String(v)) } catch (e) { }
+    // Encoding is negotiated only in the RFB handshake — a change while a session is
+    // up (or coming up) bounces it, exactly like the legacy viewer did. stopStream()
+    // is the single disconnect funnel here, so blackout()/hbTimer cleanup from T-k
+    // cover this leg too; the deferred startKvm() re-arms everything fresh.
+    if (kvmPhaseRef.current !== 'idle') {
+      if (kvmEncBounceRef.current != null) clearTimeout(kvmEncBounceRef.current)
+      stopStream()
+      kvmEncBounceRef.current = setTimeout(() => { kvmEncBounceRef.current = null; startKvm() }, 50)
+    }
+  }
+  useEffect(() => () => { if (kvmEncBounceRef.current != null) { clearTimeout(kvmEncBounceRef.current); kvmEncBounceRef.current = null } }, [])
   function stopStream (noTerminate?: boolean) {
     const was = redirRef.current != null
     if (hbTimer.current != null) { clearInterval(hbTimer.current); hbTimer.current = null }
@@ -489,9 +521,13 @@ export function AmtConsole (props: Props) {
                 <button onClick={kvmFullscreen} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Toggle fullscreen">Fullscreen</button>
                 <button onClick={() => (kvmPhase === 'live' ? stopStream() : startKvm())} class={`h-6 px-2.5 rounded text-[11.5px] ${kvmPhase === 'live' ? 'border border-red-500/50 text-red-400 hover:bg-red-500/10' : 'bg-accent hover:bg-accent-h text-white'}`} title={kvmPhase === 'live' ? 'End the redirection session' : 'Start remote desktop session'}>{kvmPhase === 'live' ? 'Disconnect' : kvmPhase === 'connecting' ? 'Cancel' : 'Connect'}</button>
                 <span class="ml-auto flex items-center gap-1.5">
-                  <button onClick={() => setStorMenu(v => !v)} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
                   <span class="text-ink-dim inline-flex items-center gap-1" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission"><SlidersHorizontal size={13} /> Quality</span>
-                </span>
+                  <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmEnc} title="Image encoding — RLE/RAW and color depth, negotiated at connect; changing it mid-session reconnects the stream"
+                    onInput={(e: any) => kvmEncChange(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
+                    {[[1, 'RLE8, 256 colors'], [3, 'RLE16, 64k colors'], [0, 'RAW8, 256 colors'], [2, 'RAW16, 16k colors']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                  <button onClick={() => setStorMenu(v => !v)} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
+              </span>
               </div>
               <div class="relative flex-1">
                 {storMenu && (<>
