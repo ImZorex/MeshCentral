@@ -43,6 +43,35 @@ interface Props { client: any; nodeid: string; conn?: number; amtflags?: number;
 export function AmtConsole (props: Props) {
   const [pane, setPane] = useState<Pane>('status')
   const [rows, setRows] = useState<[string, string][] | null>(null)
+  // T-m: keep the raw batch for the Remote Desktop settings dialog + dialog/save state
+  const statusRaw = useRef<any>(null)
+  const [rdSet, setRdSet] = useState<any | null>(null)
+  const [rdSave, setRdSave] = useState(0) // 0 idle, 1 saving, 2 ok, 3 fail
+  function openRdSettings() {
+    const kvm = resp(statusRaw.current, 'IPS_KVMRedirectionSettingData')
+    if (kvm == null) return
+    setRdSave(0)
+    setRdSet({
+      DefaultScreen: typeof kvm.DefaultScreen === 'number' ? kvm.DefaultScreen : 0,
+      SessionTimeout: typeof kvm.SessionTimeout === 'number' ? kvm.SessionTimeout : 3,
+      OptInPolicy: kvm.OptInPolicy === true || kvm.OptInPolicy === 1,
+      OptInPolicyTimeout: typeof kvm.OptInPolicyTimeout === 'number' ? kvm.OptInPolicyTimeout : 300,
+      Is5900PortEnabled: kvm.Is5900PortEnabled === true || kvm.Is5900PortEnabled === 1,
+      ScreenBlanking: kvm.ScreenBlanking === true || kvm.ScreenBlanking === 1
+    })
+  }
+  function saveRdSettings() {
+    if (rdSet == null || rdSave === 1) return
+    setRdSave(1)
+    const off = client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid || m.command !== 'wsmanPutKvm') return
+      off()
+      setRdSave(m.status === 200 ? 2 : 3)
+      if (m.status === 200) { setTimeout(() => { setRdSet(null); loadStatus() }, 600) }
+    })
+    setTimeout(() => { off(); setRdSave(s => (s === 1 ? 3 : s)) }, 15000)
+    client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanPutKvm', settings: rdSet })
+  }
   const [err, setErr] = useState<string | null>(null)
   const [kvmPhase, setKvmPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
   const kvmPhaseRef = useRef<'idle' | 'connecting' | 'live'>('idle')
@@ -149,7 +178,7 @@ export function AmtConsole (props: Props) {
     const acc: any = {}
     const expect = STATUS_CLASSES.concat(STATUS_ENUMS)
     const done = () => {
-      if (expect.every(k => acc[k] != null)) { off(); clearTimeout(t); try { setRows(buildStatusRows(acc, { sysid: acc.__sysid, ver: acc.__ver })) } catch (e) { setErr('Status parse: ' + (e as any).message) } }
+      if (expect.every(k => acc[k] != null)) { off(); clearTimeout(t); statusRaw.current = acc; try { setRows(buildStatusRows(acc, { sysid: acc.__sysid, ver: acc.__ver })) } catch (e) { setErr('Status parse: ' + (e as any).message) } }
     }
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch') return
@@ -157,7 +186,7 @@ export function AmtConsole (props: Props) {
       if (m.entry != null) { acc[m.entry] = m.value; if (m.sysid != null) acc.__sysid = m.sysid; if (m.server != null) acc.__ver = m.server; done(); return }
       if (m.value != null) { for (const k in m.value) acc[k] = m.value[k]; done() }
     })
-    const t = setTimeout(() => { off(); if (Object.keys(acc).length > 0) { try { setRows(buildStatusRows(acc, { sysid: acc.__sysid, ver: acc.__ver })) } catch (e) { setErr('Status parse: ' + (e as any).message) } } else setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 75000)
+    const t = setTimeout(() => { off(); if (Object.keys(acc).length > 0) { statusRaw.current = acc; try { setRows(buildStatusRows(acc, { sysid: acc.__sysid, ver: acc.__ver })) } catch (e) { setErr('Status parse: ' + (e as any).message) } } else setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 75000)
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_CLASSES, enums: STATUS_ENUMS })
   }
 
@@ -384,7 +413,9 @@ export function AmtConsole (props: Props) {
                 <table class="w-full text-[12px]">
                   <tbody>
                     {rows.map(([k, val]) => (
-                      <tr key={k}><td class="py-1 pr-4 text-ink-dim align-top whitespace-nowrap w-44">{k}</td><td class="py-1">{val}</td></tr>
+                      <tr key={k}><td class="py-1 pr-4 text-ink-dim align-top whitespace-nowrap w-44">{k}</td><td class="py-1">{k === 'Remote Desktop' && statusRaw.current != null
+                        ? <><a class="cursor-pointer hover:underline" style={{ color: 'var(--accent-hi, #7dd3fc)' }} onClick={openRdSettings}>{val}</a> <button class="text-[11px] px-1.5 py-0.5 rounded border border-line hover:bg-hover" onClick={openRdSettings}>Configure…</button></>
+                        : val}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -465,6 +496,29 @@ export function AmtConsole (props: Props) {
           {pane === 'wsman' && client && <AmtStatePane client={client} nodeid={props.nodeid} />}
         </div>
       </div>
+    {rdSet != null && (
+      <FloatingWindow devName={props.devname ?? props.nodeid.slice(-8)} tool="Remote Desktop Settings" icon={Cpu} onClose={() => setRdSet(null)} width="22rem" height="auto">
+        <div class="p-3 text-[12px] flex flex-col gap-2.5">
+          <label class="flex items-center justify-between gap-2">Default display
+            <select class="h-6 rounded border border-line bg-surface px-1 text-ink" value={rdSet.DefaultScreen} onChange={(e: any) => setRdSet({ ...rdSet, DefaultScreen: +e.target.value })}>
+              <option value={0}>Primary display</option><option value={1}>Secondary display</option><option value={2}>Third display</option>
+            </select></label>
+          <label class="flex items-center justify-between gap-2">Session timeout (min)
+            <input type="number" min={1} max={65535} class="w-20 rounded border border-line bg-surface px-1.5 py-0.5 text-ink" value={rdSet.SessionTimeout} onInput={(e: any) => setRdSet({ ...rdSet, SessionTimeout: Math.max(1, Math.min(65535, +e.target.value || 3)) })} /></label>
+          <label class="flex items-center gap-2"><input type="checkbox" checked={rdSet.OptInPolicy} onChange={(e: any) => setRdSet({ ...rdSet, OptInPolicy: e.target.checked })} /> User consent (opt-in) required</label>
+          {rdSet.OptInPolicy && (
+            <label class="flex items-center justify-between gap-2 pl-6">Opt-in timeout (sec)
+              <input type="number" min={30} max={3600} class="w-20 rounded border border-line bg-surface px-1.5 py-0.5 text-ink" value={rdSet.OptInPolicyTimeout} onInput={(e: any) => setRdSet({ ...rdSet, OptInPolicyTimeout: Math.max(30, Math.min(3600, +e.target.value || 300)) })} /></label>)}
+          <label class="flex items-center gap-2"><input type="checkbox" checked={rdSet.Is5900PortEnabled} onChange={(e: any) => setRdSet({ ...rdSet, Is5900PortEnabled: e.target.checked })} /> VNC port 5900 (not recommended)</label>
+          <label class="flex items-center gap-2"><input type="checkbox" checked={rdSet.ScreenBlanking} onChange={(e: any) => setRdSet({ ...rdSet, ScreenBlanking: e.target.checked })} /> Screen blanking during redirection</label>
+          {rdSave === 3 && <div class="text-bad">Save failed — AMT rejected the change (status from device). Consent may be required.</div>}
+          <div class="flex justify-end gap-2 pt-1">
+            <button class="h-7 px-3 rounded border border-line hover:bg-hover" onClick={() => setRdSet(null)}>Cancel</button>
+            <button class="h-7 px-3 rounded border border-accent text-accent-hi hover:bg-hover" disabled={rdSave === 1} onClick={saveRdSettings}>{rdSave === 1 ? 'Saving…' : rdSave === 2 ? 'Saved' : 'OK'}</button>
+          </div>
+        </div>
+      </FloatingWindow>
+    )}
     </FloatingWindow>
   )
 }

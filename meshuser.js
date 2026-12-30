@@ -9492,6 +9492,28 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 catch (exT) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'redirTerminate', error: String(exT) })) }
                 break;
             }
+            case 'wsmanPutKvm': {
+                // T-m: AMT Remote Desktop settings editor — PUT of whitelisted
+                // IPS_KVMRedirectionSettingData scalars over the SAME CIRA wsman stack the
+                // read path (wsmanBatch) uses. Additive only; no redirection logic touched.
+                var kvmAllowed = ['DefaultScreen', 'SessionTimeout', 'OptInPolicy', 'OptInPolicyTimeout', 'Is5900PortEnabled', 'ScreenBlanking']
+                var kvmPut = {}
+                if (cmd.settings != null && typeof cmd.settings === 'object') {
+                    for (var kn in cmd.settings) {
+                        if (kvmAllowed.indexOf(kn) < 0) continue
+                        var kv = cmd.settings[kn]
+                        if (typeof kv === 'number' && Number.isInteger(kv) && kv >= 0 && kv <= 65535) kvmPut[kn] = kv
+                        else if (typeof kv === 'boolean') kvmPut[kn] = kv
+                        else if (typeof kv === 'string' && /^(true|false)$/.test(kv)) kvmPut[kn] = (kv === 'true')
+                    }
+                }
+                if (Object.keys(kvmPut).length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', error: 'no valid settings' })); break }
+                try {
+                    amt.Put('IPS_KVMRedirectionSettingData', kvmPut, function (o4, n4, res4, st4) {
+                        ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: st4 }))
+                    })
+                } catch (exK) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: 400 })) }
+            } break;
             case 'wsmanBatch': {
                 // System Status & phase-2 panes: one round-trip for many classes (sequential, CIRA-safe).
                 var batchAllowed = ['AMT_GeneralSettings', 'AMT_SetupAndConfigurationService', 'AMT_RedirectionService', 'IPS_KVMRedirectionSettingData', 'IPS_OptInService', 'CIM_ServiceAvailableToElement', 'CIM_ComputerSystem', 'CIM_ElementSettingData', 'CIM_ServiceTime', 'IPS_ScreenConfigurationService', 'CIM_KVMRedirectionSAP', 'AMT_EnvironmentDetectionSettingData']
