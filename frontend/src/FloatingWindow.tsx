@@ -7,7 +7,10 @@ let zTop = 40
 let spawnIdx = 0
 
 export function FloatingWindow(props: {
-  name: string
+  // T-j2 convention (single source of truth): devName = device/subject label,
+  // tool = feature name; title is composed ONLY here as 'devName - TitleCase(tool)'.
+  // Never build window titles inside panes.
+  devName: string
   tool: string
   icon?: any
   onClose: () => void
@@ -53,7 +56,7 @@ export function FloatingWindow(props: {
       <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0 select-none" style={{ cursor: 'move' }}
         onMouseDown={dragStart}>
         {Icon ? <Icon size={14} class="text-accent-hi" /> : null}
-        <span class="font-medium">{props.name} - {titleCase(props.tool)}</span>
+        <span class="font-medium">{props.devName} - {titleCase(props.tool)}</span>
         <span class="ml-auto flex items-center gap-2">{props.header}
           <button class="p-1 rounded hover:bg-hover" title="Close" onClick={props.onClose}><XIcon /></button>
         </span>

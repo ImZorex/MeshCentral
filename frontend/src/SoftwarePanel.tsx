@@ -60,7 +60,7 @@ export function SoftwarePanel(props: { client: McClient; dev: { id: string; name
     .sort((x, y) => x.name.localeCompare(y.name))
 
   return (
-    <FloatingWindow name={dev.name} tool="installed software" icon={Package} onClose={onClose} width="64vw" height="74vh"
+    <FloatingWindow devName={dev.name} tool="installed software" icon={Package} onClose={onClose} width="64vw" height="74vh"
       header={<>
         <input value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} placeholder="Filter…  (name, publisher)"
           class="h-7 w-64 px-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent" />

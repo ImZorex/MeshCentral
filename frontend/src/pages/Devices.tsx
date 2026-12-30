@@ -470,8 +470,8 @@ function ToolWin({ w, portal, onClose }: { w: Win; portal: Portal; onClose: () =
     case 'terminal': return <TerminalWindow dev={w.dev} portal={portal} onClose={onClose} />
     case 'files': return <FileWindow dev={w.dev} portal={portal} onClose={onClose} />
     case 'registry': return client && <RegistryPanel client={client} dev={{ id: w.dev.id, name: w.dev.name, agentId: w.dev.agentId, os: w.dev.os }} toast={portal.toast} onClose={onClose} />
-    case 'services': return client && <ServicesPanel client={client} nodeid={w.dev.id} toast={portal.toast} onClose={onClose} />
-    case 'console': return client && <ConsolePanel client={client} nodeid={w.dev.id} toast={portal.toast} onClose={onClose} />
+    case 'services': return client && <ServicesPanel client={client} nodeid={w.dev.id} devname={w.dev.name} toast={portal.toast} onClose={onClose} />
+    case 'console': return client && <ConsolePanel client={client} nodeid={w.dev.id} devname={w.dev.name} toast={portal.toast} onClose={onClose} />
     case 'software': return client && <SoftwarePanel client={client} dev={{ id: w.dev.id, name: w.dev.name }} toast={portal.toast} onClose={onClose} />
     case 'sessions': return <SessionsPanel client={client} nodeid={w.dev.id} name={w.dev.name} onClose={onClose} />
     case 'amt': return client && <AmtConsole client={client} devname={w.dev.name} nodeid={w.dev.id} amtflags={w.dev.amtflags} toast={portal.toast} onClose={onClose} />
@@ -509,7 +509,7 @@ function DesktopWindow(props: { dev: McDevice; wid: number; portal: Portal; onCl
   }, [props.dev.id])
 
   return (
-    <FloatingWindow name={props.dev.name} tool="agent remote desktop" icon={MonitorPlay} onClose={props.onClose}
+    <FloatingWindow devName={props.dev.name} tool="agent remote desktop" icon={MonitorPlay} onClose={props.onClose}
       width="49vw" height="52vh"
       noMenu
       header={<>
@@ -554,7 +554,7 @@ function TerminalWindow(props: { dev: McDevice; portal: Portal; onClose: () => v
     return () => { handle.current?.dispose(); handle.current = null }
   }, [props.dev.id])
   return (
-    <FloatingWindow name={props.dev.name} tool="agent terminal" icon={Terminal} onClose={props.onClose} width="64vw" height="62vh">
+    <FloatingWindow devName={props.dev.name} tool="agent terminal" icon={Terminal} onClose={props.onClose} width="64vw" height="62vh">
       <div ref={holder} class="flex-1 min-h-0" />
     </FloatingWindow>
   )
@@ -687,7 +687,7 @@ function FileWindow(props: { dev: McDevice; portal: Portal; onClose: () => void 
     setMenu({ x: e.clientX, y: e.clientY, f })
   }
   return (
-    <FloatingWindow name={props.dev.name} tool="File Explorer" icon={Files} onClose={props.onClose} width="49vw" height="52vh"
+    <FloatingWindow devName={props.dev.name} tool="File Explorer" icon={Files} onClose={props.onClose} width="49vw" height="52vh"
       noMenu
       header={<>{fileBusy && <span class="text-accent-hi text-[12px]">{fileBusy}</span>}{clip && <span class="text-[11px] text-ink-dim ml-2">{clip.op === 'cut' ? '✂' : '⧉'} {clip.names.length} item(s)</span>}</>}>
       <div class="flex items-center gap-1.5 px-2 py-1.5 border-b border-line text-[12px] shrink-0" onContextMenu={(e: any) => e.preventDefault()}>
@@ -1148,7 +1148,7 @@ function SessionsPanel({ client, nodeid, name, onClose }: { client: any; nodeid:
     return () => { off(); clearTimeout(t) }
   }, [nodeid])
   return (
-    <FloatingWindow name={name} tool="user sessions" icon={Users} onClose={onClose} width="34rem" height="50vh">
+    <FloatingWindow devName={name} tool="user sessions" icon={Users} onClose={onClose} width="34rem" height="50vh">
       <div class="flex-1 overflow-auto p-3">
         {rows === null ? <div class="text-[13px] text-ink-dim py-4">Querying agent…</div> : (
           <table class="w-full text-[12px]">

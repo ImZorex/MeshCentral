@@ -8,7 +8,7 @@ import type { McClient } from './mcclient'
 
 type Svc = { name: string; display_name?: string; description?: string; serviceType?: string; status?: { state?: string; start_type?: string } }
 
-export function ServicesPanel(props: { client: McClient; nodeid: string; toast: (s: string) => void; onClose: () => void }) {
+export function ServicesPanel(props: { client: McClient; nodeid: string; devname?: string; toast: (s: string) => void; onClose: () => void }) {
   const { client, nodeid, toast } = props
   const [svcs, setSvcs] = useState<Svc[] | null>(null)
   const [filter, setFilter] = useState('')
@@ -44,7 +44,7 @@ export function ServicesPanel(props: { client: McClient; nodeid: string; toast: 
       || stateOf(s).toLowerCase().includes(filter.toLowerCase())), [svcs, filter])
 
   return (
-    <FloatingWindow name="Services" tool={props.nodeid.slice(-8)} icon={RefreshCw} onClose={props.onClose} width="56rem" height="80vh"
+    <FloatingWindow devName={props.devname ?? props.nodeid.slice(-8)} tool="services" icon={RefreshCw} onClose={props.onClose} width="56rem" height="80vh"
       header={<>
         <input value={filter} onInput={(e) => setFilter((e.target as HTMLInputElement).value)} placeholder="Filter…"
           class="w-52 h-7 px-2 rounded-md bg-raised border border-line text-[12px] focus:outline-none focus:border-accent" />
