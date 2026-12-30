@@ -821,10 +821,10 @@ function DetailPane(props: {
     setEditing(false); setEName(dev.name); setETags(dev.tags ?? ''); setEDesc(dev.desc ?? ''); setLastSeen(null)
     if (!client) return
     const off = client.on('lastconnect', (m: any) => {
-      if (m.nodeid === dev.id) { if (!m.noinfo && m.time) setLastSeen(new Date(m.time).toLocaleString() + (m.addr ? ' · ' + m.addr : '')); off() }
+      if (m.nodeid === dev.id) { if (!m.noinfo && m.time) setLastSeen(new Date(m.time).toLocaleString() + (m.addr ? ' · ' + m.addr : '')) }
     })
     client.send({ action: 'lastconnect', nodeid: dev.id })
-    setTimeout(() => off(), 8000)
+    // T-i: server PUSHES lastconnect updates — killing the listener after 8s froze the row
     return off
   }, [dev.id])
   function saveEdit() {

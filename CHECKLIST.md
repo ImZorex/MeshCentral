@@ -55,3 +55,4 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 
 - [x] T-e popup window titles: Title Case + "<device> - <Window Title>" via FloatingWindow (single point)
 - [x] T-h 2FA enrollment QR (client-side qrcode.min.js in Profile setup block, URL fallback kept) + force2factor probe auto-opens enrollment
+- [x] T-i named repro fixed: API-tokens revoke refresh (page-scoped listener rule: unmount-unsubscribe + 15s refetch; server revoke now echoes updated list); same-class fix Devices lastconnect row; 33 timeout-kill sites audited — 31 verified request-scoped (responseid/one-shot), Users/Groups/Policies/Shares mutation paths use props.refresh()/interval pattern

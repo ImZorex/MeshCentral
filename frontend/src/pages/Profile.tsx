@@ -116,10 +116,12 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
   const [tkNew, setTkNew] = useState<string | null>(null)
   useEffect(() => {
     if (!client) return
+    // T-i: page-scoped listener must live with the page (Policies pattern) — the old
+    // 8s kill made late revoke/create replies land on a dead listener (stale card).
     const off = client.on('apitokens', (m: any) => { if (Array.isArray(m.tokens)) setToks(m.tokens) })
     client.send({ action: 'listapitokens' })
-    setTimeout(() => off(), 8000)
-    return () => off()
+    const t = setInterval(() => client.send({ action: 'listapitokens' }), 15000)
+    return () => { off(); clearInterval(t) }
   }, [client])
   function createToken() {
     if (!client || !tkName.trim() || !tkScopes.length) return
