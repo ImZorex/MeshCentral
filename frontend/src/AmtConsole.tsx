@@ -7,14 +7,13 @@ import { askConfirm } from './confirm'
 import { FloatingWindow } from './FloatingWindow'
 import { ShieldCheck, OctagonX, Cpu, HardDrive, SlidersHorizontal } from 'lucide-preact'
 
-type Pane = 'status' | 'kvm' | 'sol' | 'storage' | 'hw' | 'evlog' | 'audit' | 'net' | 'presence' | 'users' | 'subs' | 'alarms' | 'wsman'
+type Pane = 'status' | 'kvm' | 'sol'  | 'hw' | 'evlog' | 'audit' | 'net' | 'presence' | 'users' | 'subs' | 'alarms' | 'wsman'
 
 const MENU: [Pane, string][] = [
   ['status', 'System Status'],
   ['kvm', 'Remote Desktop'],
   ['sol', 'Serial over LAN'],
-  ['storage', 'Redirection Storage'],
-  ['hw', 'Hardware Information'],
+    ['hw', 'Hardware Information'],
   ['evlog', 'Event Log'],
   ['audit', 'Audit Log'],
   ['net', 'Network / Internet / Security'],
@@ -142,6 +141,7 @@ export function AmtConsole (props: Props) {
   const [solPhase, setSolPhaseState] = useState<'idle' | 'connecting' | 'live'>('idle')
   const storWsRef = useRef<any>(null)
   const [storState, setStorState] = useState<'closed' | 'open' | 'mounted'>('closed')
+  const [storMenu, setStorMenu] = useState(false)
   const [storImages, setStorImages] = useState<{ cdrom: string[], floppy: string[] } | null>(null)
   const [storNote, setStorNote] = useState<string>('')
   const meRef = useRef<string>('')
@@ -223,8 +223,7 @@ export function AmtConsole (props: Props) {
     if (pane === 'status') loadStatus()
     if (pane !== 'kvm') { const h = deskHostRef.current; if (h != null) h.innerHTML = '' }
     if (pane !== 'sol' && solPhaseRef.current !== 'idle') { try { solRedirRef.current && solRedirRef.current.Stop() } catch { } solRedirRef.current = null; if (solRef.current) solRef.current.innerHTML = ''; setSolPhase('idle'); if (solPrevKeysRef.current) { document.onkeyup = solPrevKeysRef.current.ku; document.onkeydown = solPrevKeysRef.current.kd; document.onkeypress = solPrevKeysRef.current.kp; solPrevKeysRef.current = null } }
-    if (pane !== 'storage' && storWsRef.current != null) { try { storWsRef.current.close() } catch { } storWsRef.current = null; setStorState('closed') }
-    return () => { stopStream() }
+    return () => { stopStream(); try { storWsRef.current && storWsRef.current.close() } catch { } storWsRef.current = null }
   }, [pane, props.nodeid])
 
   function loadStatus () {
@@ -490,11 +489,34 @@ export function AmtConsole (props: Props) {
                 <button onClick={kvmFullscreen} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Toggle fullscreen">Fullscreen</button>
                 <button onClick={() => (kvmPhase === 'live' ? stopStream() : startKvm())} class={`h-6 px-2.5 rounded text-[11.5px] ${kvmPhase === 'live' ? 'border border-red-500/50 text-red-400 hover:bg-red-500/10' : 'bg-accent hover:bg-accent-h text-white'}`} title={kvmPhase === 'live' ? 'End the redirection session' : 'Start remote desktop session'}>{kvmPhase === 'live' ? 'Disconnect' : kvmPhase === 'connecting' ? 'Cancel' : 'Connect'}</button>
                 <span class="ml-auto flex items-center gap-1.5">
-                  <button onClick={() => setPane('storage')} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
+                  <button onClick={() => setStorMenu(v => !v)} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
                   <span class="text-ink-dim inline-flex items-center gap-1" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission"><SlidersHorizontal size={13} /> Quality</span>
                 </span>
               </div>
               <div class="relative flex-1">
+                {storMenu && (<>
+                  <div class="fixed inset-0 z-40" onClick={() => setStorMenu(false)} />
+                  <div class="absolute right-1 top-1 z-50 w-96 rounded-card border border-line bg-surface shadow-2xl p-2 text-[12px]" ref={storSelRef}>
+                    <div class="flex items-center gap-2 mb-2">
+                      <button onClick={() => (storState === 'closed' ? openStor() : closeStor())}
+                        class={`h-6 px-2.5 rounded border ${storState === 'closed' ? 'border-line hover:bg-hover' : 'border-bad/50 text-bad hover:bg-bad/10'}`}>
+                        {storState === 'closed' ? 'Connect' : 'Disconnect'}</button>
+                      {storState !== 'closed' && <button onClick={storMount} class="h-6 px-2.5 rounded border border-line hover:bg-hover">Mount</button>}
+                      {storState !== 'closed' && <button onClick={() => { const ws = storWsRef.current; if (ws) ws.send(JSON.stringify({ action: 'start' })) }} class="h-6 px-2.5 rounded border border-line hover:bg-hover">Refresh</button>}
+                    </div>
+                    <div class="text-ink-dim mb-1.5">{storState === 'mounted' ? 'Media mounted - AMT sees it as a virtual drive' : storState === 'open' ? 'Connected - pick image(s) and Mount' : 'Idle (images live in your server Files folder)'}</div>
+                    {storState !== 'closed' && storImages && (
+                      <div class="grid gap-2 max-w-md">
+                        <label class="grid gap-1">CD-ROM image<select data-stor="cd" class="h-6 rounded border border-line bg-raised px-1 text-[12px]"><option value=''>None</option>{storImages.cdrom.map((v: string) => <option value={v}>{decodeURIComponent(v)}</option>)}</select></label>
+                        <label class="grid gap-1">Floppy image<select data-stor="fl" class="h-6 rounded border border-line bg-raised px-1 text-[12px]"><option value=''>None</option>{storImages.floppy.map((v: string) => <option value={v}>{decodeURIComponent(v)}</option>)}</select></label>
+                        <label class="grid gap-1">Session start<select data-stor="st" class="h-6 rounded border border-line bg-raised px-1 text-[12px]"><option value="0">On next boot</option><option value="1">Current session</option></select></label>
+                      </div>
+                    )}
+                    <div class="mt-3"><input type="file" accept=".iso,.img" multiple class="text-[11px]" onChange={(e: any) => storUpload(e.target.files)} /></div>
+                    <div class="mt-2 text-[11px] text-ink-dim max-w-lg">To boot from the mounted CD, use Power - Reset with boot override (AMT one-time CD boot), then the virtual media answers the boot reads.</div>
+                    {storNote !== '' && <div class="mt-1 text-[11px] text-warn">{storNote}</div>}
+                  </div>
+                </>)}
                 <div ref={deskHostRef} class="absolute inset-0" />
                                 {kvmPhase === 'connecting' && (
                   <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
@@ -515,28 +537,6 @@ export function AmtConsole (props: Props) {
                 <span class="ml-auto text-ink-dim" title="Serial over LAN (BIOS-level text console). The terminal takes over the keyboard while connected.">AMT SOL</span>
               </div>
               <div ref={solRef} class="flex-1 min-h-0 bg-black" />
-            </div>
-          )}
-          {pane === 'storage' && (
-            <div class="p-2 text-[12px]" ref={storSelRef}>
-              <div class="flex items-center gap-2 mb-2">
-                <button onClick={() => (storState === 'closed' ? openStor() : closeStor())}
-                  class={`h-6 px-2.5 rounded border ${storState === 'closed' ? 'border-line hover:bg-hover' : 'border-bad/50 text-bad hover:bg-bad/10'}`}>
-                  {storState === 'closed' ? 'Connect' : 'Disconnect'}</button>
-                {storState !== 'closed' && <button onClick={storMount} class="h-6 px-2.5 rounded border border-line hover:bg-hover">Mount</button>}
-                {storState !== 'closed' && <button onClick={() => { const ws = storWsRef.current; if (ws) ws.send(JSON.stringify({ action: 'start' })) }} class="h-6 px-2.5 rounded border border-line hover:bg-hover">Refresh</button>}
-                <span class="text-ink-dim">{storState === 'mounted' ? 'Media mounted - AMT sees it as a virtual drive' : storState === 'open' ? 'Connected - pick image(s) and Mount' : 'Idle (images live in your server Files folder)'}</span>
-              </div>
-              {storState !== 'closed' && storImages && (
-                <div class="grid gap-2 max-w-md">
-                  <label class="grid gap-1">CD-ROM image<select data-stor="cd" class="h-6 rounded border border-line bg-raised px-1 text-[12px]"><option value=''>None</option>{storImages.cdrom.map((v: string) => <option value={v}>{decodeURIComponent(v)}</option>)}</select></label>
-                  <label class="grid gap-1">Floppy image<select data-stor="fl" class="h-6 rounded border border-line bg-raised px-1 text-[12px]"><option value=''>None</option>{storImages.floppy.map((v: string) => <option value={v}>{decodeURIComponent(v)}</option>)}</select></label>
-                  <label class="grid gap-1">Session start<select data-stor="st" class="h-6 rounded border border-line bg-raised px-1 text-[12px]"><option value="0">On next boot</option><option value="1">Current session</option></select></label>
-                </div>
-              )}
-              <div class="mt-3"><input type="file" accept=".iso,.img" multiple class="text-[11px]" onChange={(e: any) => storUpload(e.target.files)} /></div>
-              <div class="mt-2 text-[11px] text-ink-dim max-w-lg">To boot from the mounted CD, use Power - Reset with boot override (AMT one-time CD boot), then the virtual media answers the boot reads.</div>
-              {storNote !== '' && <div class="mt-1 text-[11px] text-warn">{storNote}</div>}
             </div>
           )}
           {pane === 'hw' && client && <EnumPane client={client} nodeid={props.nodeid} classes={PANE_ENUMS.hw} />}
