@@ -9506,8 +9506,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     else if (typeof sv === 'number' && Number.isInteger(sv) && sv >= 0 && sv <= 65535) sPut[sn] = sv
                 }
                 if (Object.keys(sPut).length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', error: 'no valid settings' })); break }
-                try { amt.Put(sCls, sPut, function (o5, n5, res5, st5) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: st5 })) }) }
-                catch (exS) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: 400 })) }
+                try { amt.Get(sCls, function (oH, nH, resH, stH) {
+                    // T-q: GET full instance, patch whitelisted keys, PUT whole (commander parity)
+                    if (stH !== 200) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: stH, stage: 'get' })); return }
+                    var instH = null
+                    try { var bh = (resH != null && resH.Body != null) ? resH.Body : resH; instH = bh != null ? bh[sCls] : null } catch (exQ) { instH = null }
+                    if (instH == null) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: 502, stage: 'parse' })); return }
+                    if (Array.isArray(instH)) instH = instH[0]
+                    for (var kh in sPut) { instH[kh] = sPut[kh] }
+                    try { amt.Put(sCls, instH, function (o5, n5, res5, st5) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: st5, stage: 'put' })) }) }
+                    catch (exS2) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: 400, stage: 'put-ex' })) }
+                }) }
+                catch (exS) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: 400, stage: 'get-ex' })) }
             } break;
             case 'wsmanMethod': {
                 // T-n: whitelisted wsman method invokes for the settings windows.
@@ -9538,10 +9548,19 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 }
                 if (Object.keys(kvmPut).length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', error: 'no valid settings' })); break }
                 try {
-                    amt.Put('IPS_KVMRedirectionSettingData', kvmPut, function (o4, n4, res4, st4) {
-                        ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: st4 }))
+                    amt.Get('IPS_KVMRedirectionSettingData', function (oG, nG, resG, stG) {
+                        // T-q: PUT the FULL modified instance (commander parity) — a partial
+                        // body was the leading rejection candidate across all editor dialogs.
+                        if (stG !== 200) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: stG, stage: 'get' })); return }
+                        var instG = null
+                        try { var bg = (resG != null && resG.Body != null) ? resG.Body : resG; instG = bg != null ? bg.IPS_KVMRedirectionSettingData : null } catch (exP) { instG = null }
+                        if (instG == null) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: 502, stage: 'parse' })); return }
+                        if (Array.isArray(instG)) instG = instG[0]
+                        for (var kk in kvmPut) { instG[kk] = kvmPut[kk] }
+                        try { amt.Put('IPS_KVMRedirectionSettingData', instG, function (o4, n4, res4, st4) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: st4, stage: 'put' })) }) }
+                        catch (exK2) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: 400, stage: 'put-ex' })) }
                     })
-                } catch (exK) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: 400 })) }
+                } catch (exK) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: 400, stage: 'get-ex' })) }
             } break;
             case 'wsmanBatch': {
                 // System Status & phase-2 panes: one round-trip for many classes (sequential, CIRA-safe).

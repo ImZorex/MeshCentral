@@ -48,6 +48,7 @@ export function AmtConsole (props: Props) {
   const [rdSave, setRdSave] = useState(0) // 0 idle, 1 saving, 2 ok, 3 fail
   const [cfg, setCfg] = useState<any | null>(null)
   const [cfgSave, setCfgSave] = useState(0)
+  const [wErr, setWErr] = useState('')
   function openCfg (row: string) {
     if (row === 'Remote Desktop') return openRdSettings()
     const v = statusRaw.current
@@ -73,7 +74,7 @@ export function AmtConsole (props: Props) {
   function invoke (cls: string, method: string, args: any[], done?: (st: number) => void) {
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'wsmanMethod' || m.cls !== cls) return
-      off(); done != null ? done(m.status ?? 400) : setCfgSave(m.status === 200 ? 2 : 3)
+      off(); if (m.status !== 200) setWErr('ME status ' + m.status + (m.stage ? ' at ' + m.stage : '') + (m.error ? ' (' + m.error + ')' : '')); done != null ? done(m.status ?? 400) : setCfgSave(m.status === 200 ? 2 : 3)
     })
     setTimeout(() => { off(); if (done == null) setCfgSave(s => (s === 1 ? 3 : s)) }, 15000)
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanMethod', class: cls, method, args })
@@ -83,7 +84,7 @@ export function AmtConsole (props: Props) {
     setCfgSave(1)
     const { row, form } = cfg
     if (row === 'Name & Domain') {
-      const off = client.on('amt', (m: any) => { if (m.nodeid !== props.nodeid || m.command !== 'wsmanSet') return; off(); setCfgSave(m.status === 200 ? 2 : 3); if (m.status === 200) setTimeout(() => { setCfg(null); loadStatus() }, 500) })
+      const off = client.on('amt', (m: any) => { if (m.nodeid !== props.nodeid || m.command !== 'wsmanSet') return; off(); if (m.status !== 200) setWErr('ME status ' + m.status + (m.stage ? ' at ' + m.stage : '') + (m.error ? ' (' + m.error + ')' : '')); setCfgSave(m.status === 200 ? 2 : 3); if (m.status === 200) setTimeout(() => { setCfg(null); loadStatus() }, 500) })
       setTimeout(() => { off(); setCfgSave(s => (s === 1 ? 3 : s)) }, 15000)
       client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanSet', class: 'AMT_GeneralSettings', settings: { HostName: String(form.host || ''), DnsSuffixOfDomainName: String(form.domain || '') } })
     } else if (row === 'Active Features') {
@@ -119,7 +120,7 @@ export function AmtConsole (props: Props) {
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'wsmanPutKvm') return
       off()
-      setRdSave(m.status === 200 ? 2 : 3)
+      setRdSave(m.status === 200 ? 2 : 3); if (m.status !== 200) setWErr('ME status ' + m.status + (m.stage ? ' at ' + m.stage : '') + (m.error ? ' (' + m.error + ')' : ''))
       if (m.status === 200) { setTimeout(() => { setRdSet(null); loadStatus() }, 600) }
     })
     setTimeout(() => { off(); setRdSave(s => (s === 1 ? 3 : s)) }, 15000)
@@ -601,7 +602,7 @@ export function AmtConsole (props: Props) {
               <input type="number" min={30} max={3600} class="w-20 rounded border border-line bg-surface px-1.5 py-0.5 text-ink" value={rdSet.OptInPolicyTimeout} onInput={(e: any) => setRdSet({ ...rdSet, OptInPolicyTimeout: Math.max(30, Math.min(3600, +e.target.value || 300)) })} /></label>)}
           <label class="flex items-center gap-2"><input type="checkbox" checked={rdSet.Is5900PortEnabled} onChange={(e: any) => setRdSet({ ...rdSet, Is5900PortEnabled: e.target.checked })} /> VNC port 5900 (not recommended)</label>
           <label class="flex items-center gap-2"><input type="checkbox" checked={rdSet.ScreenBlanking} onChange={(e: any) => setRdSet({ ...rdSet, ScreenBlanking: e.target.checked })} /> Screen blanking during redirection</label>
-          {rdSave === 3 && <div class="text-bad">Save failed — AMT rejected the change (status from device). Consent may be required.</div>}
+          {rdSave === 3 && <div class="text-bad">Save failed — {wErr || 'AMT rejected the change (status from device). Consent may be required.'}</div>}
           <div class="flex justify-end gap-2 pt-1">
             <button class="h-7 px-3 rounded border border-line hover:bg-hover" onClick={() => setRdSet(null)}>Cancel</button>
             <button class="h-7 px-3 rounded border border-accent text-accent-hi hover:bg-hover" disabled={rdSave === 1} onClick={saveRdSettings}>{rdSave === 1 ? 'Saving…' : rdSave === 2 ? 'Saved' : 'OK'}</button>
@@ -634,7 +635,7 @@ export function AmtConsole (props: Props) {
           {cfg.row === 'Date & Time' && (<>
             <div>ME clock: <b>{(rows?.find(r => r[0] === 'Date & Time')?.[1]) ?? '…'}</b></div>
             <div class="text-ink-dim text-[11px]">Sync writes the viewer's current time to the ME (SetHighAccuracyTimeSynch). NTP settings live in the AMT time service config.</div></>)}
-          {cfgSave === 3 && <div class="text-bad">Change rejected by the device (ME status error) — consent or privileges may be required.</div>}
+          {cfgSave === 3 && <div class="text-bad">Change rejected — {wErr || 'no status from device'}.</div>}
           <div class="flex justify-end gap-2 pt-1">
             <button class="h-7 px-3 rounded border border-line hover:bg-hover" onClick={() => setCfg(null)}>Cancel</button>
             <button class="h-7 px-3 rounded border border-accent text-accent-hi hover:bg-hover" disabled={cfgSave === 1} onClick={saveCfg}>{cfgSave === 1 ? 'Saving…' : cfgSave === 2 ? 'Saved' : cfg.row === 'Date & Time' ? 'Sync now' : 'OK'}</button>
