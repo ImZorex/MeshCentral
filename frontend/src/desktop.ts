@@ -41,5 +41,16 @@ export async function openAgentDesktop(client: McClient, nodeid: string, canvasI
   // (the module saves & later restores any pre-existing handlers — Stop() ungrabs).
   desk.m.GrabMouseInput()
   desk.m.GrabKeyInput()
-  return { stop: () => { try { desk.Stop() } catch { /* already closed */ } }, m: desk.m }
+  // Task 2 root cause: a static screen means ZERO payload on the redirection stream;
+  // after ~3 min of silence the agent tears the CIRA channel down (channel-close from
+  // agent side observed on the wire; browser then sees ws 1005, no close frame).
+  // Keep the channel non-silent with the shipped ctrl-channel RTT probe every 10s
+  // (same {ctrlChannel:102938,type:'rtt'} message agent-redir-ws itself speaks; the
+  // agent answers it, so BOTH directions carry traffic). The module's own latency
+  // prober self-disables at construction (latency.current === -1), so nothing kept
+  // the wire alive on a frozen screen.
+  const ka = setInterval(() => {
+    try { desk.sendCtrlMsg(JSON.stringify({ ctrlChannel: 102938, type: 'rtt', time: Date.now() })) } catch { /* not open yet */ }
+  }, 10000)
+  return { stop: () => { clearInterval(ka); try { desk.Stop() } catch { /* already closed */ } }, m: desk.m }
 }
