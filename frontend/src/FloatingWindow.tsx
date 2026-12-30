@@ -1,10 +1,17 @@
-import { useRef, useState } from 'preact/hooks'
+import { useRef, useState, useEffect } from 'preact/hooks'
 
 // Floating tool windows: draggable by the title bar, resizable from the corner,
 // click-to-raise z-order, cascading spawn positions. Multiple instances allowed
 // (same tool on several devices, or different tools side by side).
 let zTop = 40
 let spawnIdx = 0
+// T-j3b: page-level minimize dock. Windows animate to a bottom-right chip
+// (title + restore); stack = bottom row, newest at the LEFT end. Mounted registry so
+// every window re-renders its slot when any window minimizes/restores.
+let uid = 0
+const dock: { id: number; t: number }[] = []
+const subs = new Set<() => void>()
+const bump = () => subs.forEach(f => f())
 
 export function FloatingWindow(props: {
   // T-j2 convention (single source of truth): devName = device/subject label,
@@ -21,9 +28,21 @@ export function FloatingWindow(props: {
   children?: any
 }) {
   const el = useRef<HTMLDivElement | null>(null)
-  // T-j3: uniform minimize for every popup (collapse to title bar; body stays MOUNTED so
-  // terminal/desktop/file streams survive minimize). One control here = all nine windows.
+  // T-j3/j3b: uniform minimize — animates to a floating bottom-right chip; body stays
+  // MOUNTED (display:none) so terminal/desktop/file WS streams survive minimize.
+  const idRef = useRef(++uid)
   const [min, setMin] = useState(false)
+  const [anim, setAnim] = useState(false)
+  const [, setTick] = useState(0)
+  useEffect(() => { const f = () => setTick(x => x + 1); subs.add(f); return () => { subs.delete(f); const i = dock.findIndex(d => d.id === idRef.current); if (i >= 0) { dock.splice(i, 1); bump() } } }, [])
+  function toggleMin() {
+    setAnim(true)
+    if (!min) { dock.push({ id: idRef.current, t: Date.now() }); raise() }
+    else { const i = dock.findIndex(d => d.id === idRef.current); if (i >= 0) dock.splice(i, 1) }
+    bump(); setMin(!min)
+    setTimeout(() => setAnim(false), 260)
+  }
+  const rank = min ? Math.max(0, dock.length - 1 - dock.findIndex(d => d.id === idRef.current)) : 0
   const pos = useRef<number | null>(null)
   if (pos.current === null) pos.current = spawnIdx++ % 7
   const P = pos.current
@@ -32,6 +51,7 @@ export function FloatingWindow(props: {
     if (el.current) el.current.style.zIndex = String(++zTop)
   }
   function dragStart(e: any) {
+    if (min) return
     if ((e.target as HTMLElement).closest('button,select,input')) return
     const w = el.current
     if (!w) return
@@ -53,16 +73,21 @@ export function FloatingWindow(props: {
     <div ref={el} class="fixed rounded-card border border-line bg-surface shadow-2xl flex flex-col overflow-hidden"
       {...(props.noMenu ? { onContextMenu: (e: any) => e.preventDefault() } : {})}
       onMouseDown={raise}
-      style={{ top: `calc(7vh + ${P * 3.2}vh)`, left: `calc(6vw + ${P * 3.2}vw)`,
-        width: props.width ?? '60vw', height: min ? 'auto' : (props.height ?? '70vh'),
-        resize: 'both', minWidth: '420px', minHeight: '220px', maxWidth: '96vw', maxHeight: '92vh', zIndex: zTop }}>
-      <div class="h-10 px-3 flex items-center gap-2 border-b border-line bg-raised text-[13px] shrink-0 select-none" style={{ cursor: 'move' }}
-        onMouseDown={dragStart}>
+      style={min
+        ? { top: `${window.innerHeight - 48 - rank * 44}px`, left: `${window.innerWidth - 268}px`,
+            width: '256px', height: '36px', resize: 'none', zIndex: zTop,
+            transition: anim ? 'top .25s ease, left .25s ease, width .25s ease, height .25s ease' : 'none' }
+        : { top: `calc(7vh + ${P * 3.2}vh)`, left: `calc(6vw + ${P * 3.2}vw)`,
+            width: props.width ?? '60vw', height: props.height ?? '70vh',
+            resize: 'both', minWidth: '420px', minHeight: '220px', maxWidth: '96vw', maxHeight: '92vh', zIndex: zTop,
+            transition: anim ? 'top .25s ease, left .25s ease, width .25s ease, height .25s ease' : 'none' }}>
+      <div class={`px-3 flex items-center gap-2 bg-raised text-[13px] shrink-0 select-none ${min ? 'h-9' : 'h-10 border-b border-line'}`} style={{ cursor: min ? 'pointer' : 'move' }}
+        onMouseDown={dragStart} onDblClick={min ? toggleMin : undefined}>
         {Icon ? <Icon size={14} class="text-accent-hi" /> : null}
-        <span class="font-medium">{props.devName} - {titleCase(props.tool)}</span>
-        <span class="ml-auto flex items-center gap-2">{props.header}
-          <button class="p-1 rounded hover:bg-hover" title={min ? 'Restore' : 'Minimize'} onClick={() => setMin(!min)}>{min ? <RSquareIcon /> : <MIcon />}</button>
-          <button class="p-1 rounded hover:bg-hover" title="Close" onClick={props.onClose}><XIcon /></button>
+        <span class="font-medium truncate flex-1 min-w-0">{props.devName} - {titleCase(props.tool)}</span>
+        <span class="ml-auto flex items-center gap-2">{!min && props.header}
+          <button class="p-1 rounded hover:bg-hover" title={min ? 'Restore' : 'Minimize'} onClick={toggleMin}>{min ? <RSquareIcon /> : <MIcon />}</button>
+          {!min && <button class="p-1 rounded hover:bg-hover" title="Close" onClick={props.onClose}><XIcon /></button>}
         </span>
       </div>
       <div class="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ display: min ? 'none' : 'flex' }}>
