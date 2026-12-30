@@ -20,7 +20,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 
 ## P2 — Backend modernization
 - [~] REST API v1 + scoped expiring bearer tokens + OpenAPI — BUILT on feat/rest-api-tokens @22fb2d77 (pushed, PR withheld per hold); openapi.json generation + 401/403 gates verified live; socket-mint E2E probe unfinished
-- [ ] webserver.js route-group extraction (file still monolithic, 8.9K lines)
+- [x] webserver.js route-group extraction — COMPLETE 2026-12-30: 4 slices (#138 misc-static→routes-misc.js, #147 account-forms→routes-account.js, #149 agent-provisioning→routes-agent.js, #153 login→routes-login.js); webserver.js 9.0K→~6.1K lines (−32%), all handlers verbatim, byte-identical parity per slice, 9/9 CI each. Device-ops left in place by coordinator ruling (no fracturing for line count).
 - [ ] structured logging / optional OTel traces (no logformat/OTEL refs)
 - [~] cookie hardening: httpOnly ✓, sameSite configurable default 'lax' ✓; secure-by-default-on-https audit open
 
