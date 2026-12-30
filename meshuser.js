@@ -9492,6 +9492,35 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 catch (exT) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'redirTerminate', error: String(exT) })) }
                 break;
             }
+            case 'wsmanSet': {
+                // T-n: whitelisted PUTs for System Status editor windows (additive; same stack/auth).
+                var setAllowed = { 'AMT_GeneralSettings': ['HostName', 'DnsSuffixOfDomainName'] }
+                var sCls = cmd.class
+                var sIn = (cmd.settings != null && typeof cmd.settings === 'object') ? cmd.settings : {}
+                var sOk = setAllowed[sCls]; var sPut = {}
+                if (sOk == null) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', error: 'class not allowed' })); break }
+                for (var sn in sIn) {
+                    if (sOk.indexOf(sn) < 0) continue
+                    var sv = sIn[sn]
+                    if (typeof sv === 'string' && sv.length <= 255 && /^[A-Za-z0-9._\- ]*$/.test(sv)) sPut[sn] = sv
+                    else if (typeof sv === 'number' && Number.isInteger(sv) && sv >= 0 && sv <= 65535) sPut[sn] = sv
+                }
+                if (Object.keys(sPut).length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', error: 'no valid settings' })); break }
+                try { amt.Put(sCls, sPut, function (o5, n5, res5, st5) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: st5 })) }) }
+                catch (exS) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: 400 })) }
+            } break;
+            case 'wsmanMethod': {
+                // T-n: whitelisted wsman method invokes for the settings windows.
+                var mA = cmd.class, mN = cmd.method, mG = Array.isArray(cmd.args) ? cmd.args : []
+                var mArgs = null
+                if (mA === 'AMT_RedirectionService' && mN === 'RequestStateChange' && typeof mG[0] === 'number' && (mG[0] === 2 || mG[0] === 3 || mG[0] === 32768)) mArgs = { RequestedState: mG[0], TimeoutPeriod: 65535 }
+                else if (mA === 'CIM_KVMRedirectionSAP' && mN === 'RequestStateChange' && typeof mG[0] === 'number' && (mG[0] === 2 || mG[0] === 3 || mG[0] === 32768)) mArgs = { RequestedState: mG[0], TimeoutPeriod: 65535 }
+                else if (mA === 'AMT_TimeSynchronizationService' && mN === 'SetHighAccuracyTimeSynch' && typeof mG[0] === 'number' && typeof mG[1] === 'number' && typeof mG[2] === 'number') mArgs = { Ta0: mG[0], Tm1: mG[1], Tm2: mG[2] }
+                else if (mA === 'AMT_SystemPowerScheme' && mN === 'SetPowerScheme' && typeof mG[0] === 'string' && mG[0].length <= 255) mArgs = { InstanceID: mG[0] }
+                if (mArgs == null) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanMethod', error: 'method/args not allowed' })); break }
+                try { amt.Exec(mA, mN, mArgs, function (o6, n6, res6, st6) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanMethod', cls: mA, status: st6 })) }) }
+                catch (exM) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanMethod', cls: mA, status: 400 })) }
+            } break;
             case 'wsmanPutKvm': {
                 // T-m: AMT Remote Desktop settings editor — PUT of whitelisted
                 // IPS_KVMRedirectionSettingData scalars over the SAME CIRA wsman stack the
