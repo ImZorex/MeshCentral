@@ -1,8 +1,19 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { PwInput } from '../pw'
 import { UserCircle, KeyRound, ShieldCheck, QrCode, Trash2, Save, KeySquare } from 'lucide-preact'
 import type { Portal } from './Devices'
 import { Card, inp, btn, btnGhost } from '../ui'
+
+function loadQrLib(): Promise<any> {
+  return new Promise(res => {
+    const w = window as any
+    if (w.QRCode) return res(w.QRCode)
+    const sc = document.createElement('script'); sc.src = '/scripts/qrcode.min.js'
+    sc.onload = () => res((window as any).QRCode); sc.onerror = () => res(null)
+    document.head.appendChild(sc)
+  })
+}
+
 
 // Self-service account page: display name, email, password, two-factor enrollment.
 // All verbs here act on the CURRENT session user (server enforces ownership).
@@ -16,6 +27,17 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
   const [newpw, setNewpw] = useState('')
   const [newpw2, setNewpw2] = useState('')
   const [otp, setOtp] = useState<{ state: 'off' | 'setup' | 'on'; secret?: string; url?: string; code?: string }>({ state: 'off' })
+  const qrRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (otp.state !== 'setup' || !otp.url) return
+    let alive = true
+    loadQrLib().then(QR => {
+      if (!alive || QR == null || qrRef.current == null) { if (qrRef.current) qrRef.current.style.display = 'none'; return }
+      qrRef.current.innerHTML = ''
+      try { new QR(qrRef.current, { text: otp.url, width: 168, height: 168, correctLevel: (QR.CorrectLevel && QR.CorrectLevel.M) || 0 }) } catch (x) { qrRef.current.style.display = 'none' }
+    })
+    return () => { alive = false }
+  }, [otp.state, otp.url])
 
   useEffect(() => {
     const u = props.self
@@ -65,6 +87,18 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
     client.send({ action: 'otpauth-setup', secret: otp.secret, code: parseInt(otp.code) })
     setTimeout(() => off(), 10000)
   }
+  // T-h: setup-enforced 2FA path — if force2factor is pending for this account, the
+  // server refuses non-account-security commands; probe once and auto-open enrollment.
+  useEffect(() => {
+    if (!client) return
+    let got = false
+    const off = client.on('enumusers', (m: any) => {
+      if (m.responseid === '2fachk' && m.result === 'Two-factor authentication required') { got = true; off(); start2fa() }
+    })
+    client.send({ action: 'enumusers', responseid: '2fachk' })
+    setTimeout(() => { if (!got) off() }, 4000)
+    return () => off()
+  }, [client])
   function disable2fa() {
     if (!client) return
     const off = client.on('otpauth-clear', () => { setOtp({ state: 'off' }); toast('Two-factor authentication removed'); off() })
@@ -150,6 +184,8 @@ export function ProfilePage(props: { portal: Portal; selfId?: string; self?: { n
           <div class="flex justify-end"><button onClick={start2fa} class={btn + " text-[13px] font-medium"}><QrCode size={14} /> Set up 2FA</button></div>
         </>)}
         {otp.state === 'setup' && (<>
+          <div ref={qrRef} class="mb-3 flex justify-center rounded-md border border-line bg-white p-2 self-start" aria-label="Enrollment QR code" />
+          <div class="text-[11.5px] text-ink-dim mb-2">Scan with Google Authenticator / Authy / Microsoft Authenticator — the URL below is the manual fallback.</div>
           <div class="grid gap-1 text-[12px]">
             <span class="text-ink-dim">Scan this URL with your authenticator app, or enter the secret manually:</span>
             <input readonly value={otp.url ?? ''} class={inp + ' font-mono text-[12px] w-full'} onFocus={(e) => (e.target as HTMLInputElement).select()} />
