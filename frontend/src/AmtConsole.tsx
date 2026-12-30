@@ -511,11 +511,6 @@ export function AmtConsole (props: Props) {
           {pane === 'kvm' && (
             <div ref={deskRef} class="absolute inset-0 bg-black flex flex-col" onContextMenu={(e: any) => e.preventDefault()}>
               <div class="z-10 shrink-0 flex items-center gap-1.5 px-2 py-1 bg-raised border-b border-line text-[11.5px]">
-                <span class="text-ink-dim">Encoding:</span>
-                <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmEnc} title="Image encoding — RLE/RAW and color depth, negotiated at connect; changing it mid-session reconnects the stream"
-                  onInput={(e: any) => kvmEncChange(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
-                  {[[1, 'RLE8, 256 colors'], [3, 'RLE16, 64k colors'], [0, 'RAW8, 256 colors'], [2, 'RAW16, 16k colors']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
-                </select>
                 <span class="text-ink-dim">Power:</span>
                 <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmPowerSel}
                   onInput={(e: any) => setKvmPowerSel(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
@@ -526,9 +521,13 @@ export function AmtConsole (props: Props) {
                 <button onClick={kvmFullscreen} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Toggle fullscreen">Fullscreen</button>
                 <button onClick={() => (kvmPhase === 'live' ? stopStream() : startKvm())} class={`h-6 px-2.5 rounded text-[11.5px] ${kvmPhase === 'live' ? 'border border-red-500/50 text-red-400 hover:bg-red-500/10' : 'bg-accent hover:bg-accent-h text-white'}`} title={kvmPhase === 'live' ? 'End the redirection session' : 'Start remote desktop session'}>{kvmPhase === 'live' ? 'Disconnect' : kvmPhase === 'connecting' ? 'Cancel' : 'Connect'}</button>
                 <span class="ml-auto flex items-center gap-1.5">
-                  <button onClick={() => setStorMenu(v => !v)} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
                   <span class="text-ink-dim inline-flex items-center gap-1" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission"><SlidersHorizontal size={13} /> Quality</span>
-                </span>
+                  <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmEnc} title="Image encoding — RLE/RAW and color depth, negotiated at connect; changing it mid-session reconnects the stream"
+                    onInput={(e: any) => kvmEncChange(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
+                    {[[1, 'RLE8, 256 colors'], [3, 'RLE16, 64k colors'], [0, 'RAW8, 256 colors'], [2, 'RAW16, 16k colors']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                  <button onClick={() => setStorMenu(v => !v)} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
+              </span>
               </div>
               <div class="relative flex-1">
                 {storMenu && (<>
