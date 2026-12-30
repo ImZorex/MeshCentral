@@ -1089,7 +1089,7 @@
                     desktop.onStateChanged = onDesktopStateChange;
                     desktop.m.stopInput = (viewOnly == 1);
                     desktop.m.bpp = (desktopsettings.encoding == 1 || desktopsettings.encoding == 3) ? 1 : 2;
-                    desktop.m.useZRLE = (desktopsettings.encoding < 3);
+                    desktop.m.useRLE = (desktopsettings.encoding < 3);
                     desktop.m.showmouse = true;
                     desktop.m.onScreenSizeChange = function (o, x, y) { if (fullscreen) { QS('deskarea3').width = (x * fullscreenzoom) + 'px'; QS('deskarea3').height = (y * fullscreenzoom) + 'px'; } deskAdjust(); }
                     desktop.Start(desktopNode._id, 16994, '*', '*', 0);

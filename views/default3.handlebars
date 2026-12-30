@@ -6536,7 +6536,7 @@
                     //desk.debugmode = debugmode;
                     desk.onStateChanged = onMultiDesktopStateChange;
                     desk.m.bpp = 1;
-                    desk.m.useZRLE = true;
+                    desk.m.useRLE = true;
                     desk.m.showmouse = true;
                     desk.m.onKvmData = function (data) { console.log('KVM Data received in multi-desktop mode, this is not supported.'); }; // KVM Data Channel not supported in multi-desktop right now.
                     desk.m.onScreenSizeChange = mdeskAdjust; // Multi-Desktop Adjust
@@ -11156,7 +11156,7 @@
                     desktop.debugmode = debugmode;
                     desktop.onStateChanged = onDesktopStateChange;
                     desktop.m.bpp = (desktopsettings.encoding == 1 || desktopsettings.encoding == 3) ? 1 : 2;
-                    desktop.m.useZRLE = (desktopsettings.encoding < 3);
+                    desktop.m.useRLE = (desktopsettings.encoding < 3);
                     desktop.m.localKeyMap = desktopsettings.localkeymap;
                     desktop.m.ReverseMouseWheel = desktopsettings.kvmrmw;
                     desktop.m.showmouse = desktopsettings.showmouse;
