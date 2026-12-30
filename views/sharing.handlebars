@@ -546,7 +546,7 @@
                     desktop.onStateChanged = onDesktopStateChange;
                     desktop.m.stopInput = (viewOnly == 1);
                     desktop.m.bpp = (desktopsettings.encoding == 1 || desktopsettings.encoding == 3) ? 1 : 2;
-                    desktop.m.useZRLE = (desktopsettings.encoding < 3);
+                    desktop.m.useRLE = (desktopsettings.encoding < 3);
                     desktop.m.localKeyMap = desktopsettings.localkeymap;
                     desktop.m.showmouse = desktopsettings.showmouse;
                     desktop.m.onScreenSizeChange = deskAdjust;
