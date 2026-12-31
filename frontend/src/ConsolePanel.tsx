@@ -38,7 +38,7 @@ export function ConsolePanel(props: { client: McClient; nodeid: string; devname?
   useEffect(() => { if (boxRef.current) boxRef.current.scrollTop = boxRef.current.scrollHeight }, [lines])
 
   return (
-    <FloatingWindow devName={props.devname ?? props.nodeid.slice(-8)} icon={Terminal} tool="agent console" onClose={props.onClose} width="46rem" height="32rem"
+    <FloatingWindow devName={props.devname ?? props.nodeid.slice(-8)} icon={Terminal} tool="agent console" onClose={props.onClose} width="49vw" height="32rem"
       header={<>
         <button class="h-7 px-2 rounded-md border border-line hover:bg-hover text-[12px]" onClick={() => agentCtl(1, 'Agent disconnect')}>Disconnect</button>
         <button class="h-7 px-2 rounded-md border border-line hover:bg-hover text-[12px] text-bad" onClick={() => agentCtl(2, 'Agent restart')}>Restart</button>

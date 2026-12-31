@@ -554,7 +554,7 @@ function TerminalWindow(props: { dev: McDevice; portal: Portal; onClose: () => v
     return () => { handle.current?.dispose(); handle.current = null }
   }, [props.dev.id])
   return (
-    <FloatingWindow devName={props.dev.name} tool="agent terminal" icon={Terminal} onClose={props.onClose} width="64vw" height="62vh">
+    <FloatingWindow devName={props.dev.name} tool="agent terminal" icon={Terminal} onClose={props.onClose} width="46rem" height="32rem">
       <div ref={holder} class="flex-1 min-h-0" />
     </FloatingWindow>
   )
