@@ -9519,8 +9519,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     else if (typeof sv === 'number' && Number.isInteger(sv) && sv >= 0 && sv <= 65535) sPut[sn] = sv
                 }
                 if (Object.keys(sPut).length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', error: 'no valid settings' })); break }
-                try { amt.Get(sCls, function (oH, nH, resH, stH) {
+                var setStack = function (retried) { if (!retried || tls != 1) return amt; if (amtClearS == null) { try { var c2s = WsmanComm(node._id, 16992, user, pass, 0, null, ciraconn); c2s.xtlsFingerprint = 0; amtClearS = Amt(Wsman(c2s)); } catch (exs) { return amt } } return amtClearS };
+                var runH = function (stackH, retriedH) { stackH.Get(sCls, function (oH, nH, resH, stH) {
                     // T-q: GET full instance, patch whitelisted keys, PUT whole (commander parity)
+                    if (stH === 408 && tls == 1 && !retriedH) { runH(setStack(true), true); return }
                     if (stH !== 200) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: stH, stage: 'get' })); return }
                     var instH = null
                     try { var bh = (resH != null && resH.Body != null) ? resH.Body : resH; instH = (bh != null && bh[sCls] != null) ? bh[sCls] : bh } catch (exQ) { instH = null }
@@ -9528,10 +9530,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (Array.isArray(instH)) instH = instH[0]
                     instH = _amtUnwrap(instH)
                     for (var kh in sPut) { instH[kh] = sPut[kh] }
-                    try { amt.Put(sCls, instH, function (o5, n5, res5, st5) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: st5, stage: 'put' })) }) }
+                    try { stackH.Put(sCls, instH, function (o5, n5, res5, st5) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: st5, stage: 'put' })) }) }
                     catch (exS2) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: 400, stage: 'put-ex' })) }
-                }) }
-                catch (exS) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: 400, stage: 'get-ex' })) }
+                }) };
+                var amtClearS = null;
+                try { runH(setStack(false), false); } catch (exS) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanSet', status: 400, stage: 'get-ex' })) }
             } break;
             case 'wsmanMethod': {
                 // T-n: whitelisted wsman method invokes for the settings windows.
@@ -9562,9 +9565,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 }
                 if (Object.keys(kvmPut).length === 0) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', error: 'no valid settings' })); break }
                 try {
-                    amt.Get('IPS_KVMRedirectionSettingData', function (oG, nG, resG, stG) {
+                    var kvmStack = function (retried) { if (!retried || tls != 1) return amt; if (amtClearW == null) { try { var c2w = WsmanComm(node._id, 16992, user, pass, 0, null, ciraconn); c2w.xtlsFingerprint = 0; amtClearW = Amt(Wsman(c2w)); } catch (exw) { return amt } } return amtClearW };
+                    var runG = function (stackG, retriedG) { stackG.Get('IPS_KVMRedirectionSettingData', function (oG, nG, resG, stG) {
                         // T-q: PUT the FULL modified instance (commander parity) — a partial
                         // body was the leading rejection candidate across all editor dialogs.
+                        if (stG === 408 && tls == 1 && !retriedG) { runG(kvmStack(true), true); return }
                         if (stG !== 200) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: stG, stage: 'get' })); return }
                         var instG = null
                         try { var bg = (resG != null && resG.Body != null) ? resG.Body : resG; instG = (bg != null && bg.IPS_KVMRedirectionSettingData != null) ? bg.IPS_KVMRedirectionSettingData : bg } catch (exP) { instG = null }
@@ -9572,9 +9577,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (Array.isArray(instG)) instG = instG[0]
                         instG = _amtUnwrap(instG)
                         for (var kk in kvmPut) { instG[kk] = kvmPut[kk] }
-                        try { amt.Put('IPS_KVMRedirectionSettingData', instG, function (o4, n4, res4, st4) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: st4, stage: 'put' })) }) }
+                        try { stackG.Put('IPS_KVMRedirectionSettingData', instG, function (o4, n4, res4, st4) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: st4, stage: 'put' })) }) }
                         catch (exK2) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: 400, stage: 'put-ex' })) }
-                    })
+                    }) };
+                    var amtClearW = null; runG(kvmStack(false), false);
                 } catch (exK) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanPutKvm', status: 400, stage: 'get-ex' })) }
             } break;
             case 'wsmanBatch': {
