@@ -74,7 +74,7 @@ export function AmtConsole (props: Props) {
   function invoke (cls: string, method: string, args: any[], done?: (st: number) => void) {
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'wsmanMethod' || m.cls !== cls) return
-      off(); if (m.status !== 200) setWErr('ME status ' + m.status + (m.stage ? ' at ' + m.stage : '') + (m.error ? ' (' + m.error + ')' : '')); done != null ? done(m.status ?? 400) : setCfgSave(m.status === 200 ? 2 : 3)
+      off(); if (m.status !== 200) setWErr((m.stage === 'extract' ? 'local extract, not ME: ' : 'ME status ') + m.status + (m.stage ? ' @' + m.stage : '') + (m.keys ? ' keys=' + m.keys : '')); done != null ? done(m.status ?? 400) : setCfgSave(m.status === 200 ? 2 : 3)
     })
     setTimeout(() => { off(); if (done == null) setCfgSave(s => (s === 1 ? 3 : s)) }, 15000)
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanMethod', class: cls, method, args })
@@ -84,7 +84,7 @@ export function AmtConsole (props: Props) {
     setCfgSave(1)
     const { row, form } = cfg
     if (row === 'Name & Domain') {
-      const off = client.on('amt', (m: any) => { if (m.nodeid !== props.nodeid || m.command !== 'wsmanSet') return; off(); if (m.status !== 200) setWErr('ME status ' + m.status + (m.stage ? ' at ' + m.stage : '') + (m.error ? ' (' + m.error + ')' : '')); setCfgSave(m.status === 200 ? 2 : 3); if (m.status === 200) setTimeout(() => { setCfg(null); loadStatus() }, 500) })
+      const off = client.on('amt', (m: any) => { if (m.nodeid !== props.nodeid || m.command !== 'wsmanSet') return; off(); if (m.status !== 200) setWErr((m.stage === 'extract' ? 'local extract, not ME: ' : 'ME status ') + m.status + (m.stage ? ' @' + m.stage : '') + (m.keys ? ' keys=' + m.keys : '')); setCfgSave(m.status === 200 ? 2 : 3); if (m.status === 200) setTimeout(() => { setCfg(null); loadStatus() }, 500) })
       setTimeout(() => { off(); setCfgSave(s => (s === 1 ? 3 : s)) }, 15000)
       client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanSet', class: 'AMT_GeneralSettings', settings: { HostName: String(form.host || ''), DnsSuffixOfDomainName: String(form.domain || '') } })
     } else if (row === 'Active Features') {
@@ -120,7 +120,7 @@ export function AmtConsole (props: Props) {
     const off = client.on('amt', (m: any) => {
       if (m.nodeid !== props.nodeid || m.command !== 'wsmanPutKvm') return
       off()
-      setRdSave(m.status === 200 ? 2 : 3); if (m.status !== 200) setWErr('ME status ' + m.status + (m.stage ? ' at ' + m.stage : '') + (m.error ? ' (' + m.error + ')' : ''))
+      setRdSave(m.status === 200 ? 2 : 3); if (m.status !== 200) setWErr((m.stage === 'extract' ? 'local extract, not ME: ' : 'ME status ') + m.status + (m.stage ? ' @' + m.stage : '') + (m.keys ? ' keys=' + m.keys : ''))
       if (m.status === 200) { setTimeout(() => { setRdSet(null); loadStatus() }, 600) }
     })
     setTimeout(() => { off(); setRdSave(s => (s === 1 ? 3 : s)) }, 15000)
