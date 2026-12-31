@@ -159,6 +159,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.filespath = parent.filespath;
     obj.db = db;
     obj.app = obj.express();
+    if (parent.jsonlog != null) obj.app.use(parent.jsonlog.middleware); // Request-correlation context (JSON log mode only; no header changes)
     if (obj.args.agentport) { obj.agentapp = obj.express(); }
     if (args.compression === true) {
         obj.app.use(require('compression')({ filter: function (req, res) {
