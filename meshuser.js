@@ -572,6 +572,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             const allFeatures = parent.getDomainUserFeatures(domain, user, req);
             var serverinfo = { 
                 domain: domain.id,
+                gitsha: (function () { if (parent.parent.gitCommit === undefined) { try { parent.parent.gitCommit = require('child_process').execSync('git rev-parse --short HEAD', { cwd: __dirname, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() } catch (exg) { parent.parent.gitCommit = null } } return parent.parent.gitCommit })(),
                 name: domain.dns ? domain.dns : parent.certificates.CommonName,
                 mpsname: parent.certificates.AmtMpsName,
                 mpsport: mpsport,
