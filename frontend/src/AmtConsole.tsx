@@ -154,6 +154,7 @@ export function AmtConsole (props: Props) {
   const storWsRef = useRef<any>(null)
   const [storState, setStorState] = useState<'closed' | 'open' | 'mounted'>('closed')
   const [storMenu, setStorMenu] = useState(false)
+  const [encMenu, setEncMenu] = useState(false)
   const [storImages, setStorImages] = useState<{ cdrom: string[], floppy: string[] } | null>(null)
   const [storNote, setStorNote] = useState<string>('')
   const meRef = useRef<string>('')
@@ -591,21 +592,23 @@ export function AmtConsole (props: Props) {
                 <button onClick={kvmFullscreen} class="h-6 px-2 rounded border border-line hover:bg-hover" title="Toggle fullscreen">Fullscreen</button>
                 <button onClick={() => (kvmPhase === 'live' ? stopStream() : startKvm())} class={`h-6 px-2.5 rounded text-[11.5px] ${kvmPhase === 'live' ? 'border border-red-500/50 text-red-400 hover:bg-red-500/10' : 'bg-accent hover:bg-accent-h text-white'}`} title={kvmPhase === 'live' ? 'End the redirection session' : 'Start remote desktop session'}>{kvmPhase === 'live' ? 'Disconnect' : kvmPhase === 'connecting' ? 'Cancel' : 'Connect'}</button>
                 <span class="ml-auto flex items-center gap-1.5">
-                  <span class="text-ink-dim inline-flex items-center gap-1" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission"><SlidersHorizontal size={13} /> Quality</span>
-                  <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={(() => { const ch = kvmEncChoices(); return ch.some(o => o[0] === kvmEnc) ? kvmEnc : (kvmEnc & 3) })()} title="Image encoding — pixel format + RLE/compression negotiated at connect; extended modes appear once firmware capabilities are read; changing it mid-session reconnects the stream"
-                    onInput={(e: any) => kvmEncChange(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
-                    {kvmEncChoices().map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                  {kvmEncCaps().decim > 0 && (<>
-                    <span class="text-ink-dim">Decimate:</span>
-                    <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmDec} title="2:1 framebuffer decimation (inband KVM extension) — Auto enables above Full HD; changing mid-session reconnects"
-                      onInput={(e: any) => kvmDecChange(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
-                      {[[0, 'Firmware default'], [1, 'Disable'], [2, 'Auto'], [3, 'Enable']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
-                    </select></>)}
-                  <button onClick={() => setStorMenu(v => !v)} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
+                  <button onClick={() => { setStorMenu(false); setEncMenu(v => !v) }} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Image quality & encoding"><SlidersHorizontal size={13} />Quality<span class="text-ink-dim">{(() => { const ch = kvmEncChoices(); const f = ch.find((o: any) => o[0] === kvmEnc); return f ? ' - ' + f[1] : '' })()}</span></button>
+                  <button onClick={() => { setEncMenu(false); setStorMenu(v => !v) }} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
               </span>
               </div>
               <div class="relative flex-1">
+                {encMenu && (<>
+                  <div class="fixed inset-0 z-40" onClick={() => setEncMenu(false)} />
+                  <div class="absolute right-1 top-1 z-50 w-80 rounded-card border border-line bg-surface shadow-2xl p-2 text-[12px]">
+                    <div class="grid gap-1 mb-2">
+                      <label class="grid gap-1">Image encoding<select class="h-6 rounded border border-line bg-raised px-1 text-[12px]" value={(() => { const ch = kvmEncChoices(); return ch.some((o: any) => o[0] === kvmEnc) ? String(kvmEnc) : String(ch[0][0]) })()}
+                        onInput={(e: any) => kvmEncChange(Number(e.target.value))}>{kvmEncChoices().map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}</select></label>
+                      {kvmEncCaps().decim > 0 && <label class="grid gap-1">Decimate (2:1 framebuffer)<select class="h-6 rounded border border-line bg-raised px-1 text-[12px]" value={kvmDec}
+                        onInput={(e: any) => kvmDecChange(Number(e.target.value))}>{[[0, 'Firmware default'], [1, 'Disable'], [2, 'Auto'], [3, 'Enable']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}</select></label>}
+                    </div>
+                    <div class="text-[11px] text-ink-dim">JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in agent relay). RAW/GRAY/ZRLE trade bandwidth for fidelity live.</div>
+                  </div>
+                </>)}
                 {storMenu && (<>
                   <div class="fixed inset-0 z-40" onClick={() => setStorMenu(false)} />
                   <div class="absolute right-1 top-1 z-50 w-96 rounded-card border border-line bg-surface shadow-2xl p-2 text-[12px]" ref={storSelRef}>
