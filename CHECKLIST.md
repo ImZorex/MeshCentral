@@ -72,3 +72,4 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] T-q culprit: 502@parse was OUR local extract label, not an ME fault — batch-parity extraction + unwrap + self-reporting keys; consent theory doubly dead.
 - [x] T-u 404 page: SPA-native NotFound (drifting-node SVG constellation, theme-token colors, zero assets/deps), wired as router fallback for unknown hash routes; dashboard + history.back actions; route echo in mono chip.
 - [x] HOTFIX encoding-caps-on-KVM: kvm mount fires a caps-only wsman batch (STATUS_ENUMS) when statusRaw null; encTick state bump rehydrates caps-gated choices reactively; toolbar never blocks. Root cause per a385a6d0: caps read a ref only populated by the status pane visit.
+- [x] Quality -> toolbar button + anchored right-most expander (same primitive as Mount Storage): encoding list + Decimate + firmware-note; buttons mutually exclusive; current pick echoed in the button label.
