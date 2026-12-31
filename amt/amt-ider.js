@@ -33,7 +33,7 @@ module.exports.CreateAmtIderSession = function (parent, db, ws, req, args, domai
     const amtMeshRedirModule = require('./amt-redir-mesh.js');
     const amtMeshIderModule = require('./amt-ider-module.js');
 
-    //console.log('New Server IDER session from ' + user.name);
+    try { parent.parent.debug('webrelay', 'New Server IDER session from ' + ((user != null) ? user.name : 'unknown')); } catch (e) { }
 
     var obj = {};
     obj.user = user;
@@ -42,8 +42,13 @@ module.exports.CreateAmtIderSession = function (parent, db, ws, req, args, domai
 
     // Disconnect this user
     obj.close = function (arg) {
-        if ((arg == 1) || (arg == null)) { try { ws.close(); parent.parent.debug(1, 'Soft disconnect'); } catch (e) { console.log(e); } } // Soft close, close the websocket
+        // FIX (zombie IDER sessions): the 'error' handler calls close(0) which matched NEITHER branch
+        // here or upstream, so the ws never closed and the session's closure graph leaked forever
+        // (root of the post-101 zombie slots). 0 now behaves like the soft close + full cleanup.
         if (arg == 2) { try { ws._socket._parent.end(); parent.parent.debug(1, 'Hard disconnect'); } catch (e) { console.log(e); } } // Hard close, close the TCP socket
+        else { try { ws.close(); } catch (e) { } try { if (arg == null || arg == 1) { parent.parent.debug(1, 'Soft disconnect'); } else { parent.parent.debug(1, 'IDER session cleanup (error/guard)'); } } catch (e) { } }
+        if (obj.ider != null) { try { obj.ider.Stop(); } catch (e) { } delete obj.ider; }
+        if (obj.startGuard != null) { clearTimeout(obj.startGuard); delete obj.startGuard; }
     };
 
     try {
@@ -59,9 +64,16 @@ module.exports.CreateAmtIderSession = function (parent, db, ws, req, args, domai
 
         // If the web socket is closed
         ws.on('close', function (req) {
+            if (obj.startGuard != null) { clearTimeout(obj.startGuard); delete obj.startGuard; }
             // Close the IDER session
             if (obj.ider) { obj.ider.Stop(); delete obj.ider; }
         });
+
+        // Guard (zombie reaper): an IDER session that never reaches Start() within 60s is a dead
+        // socket (pre-101 auth zombie, half-open transport, or abandoned dialog) — close it, which
+        // now reliably frees every held resource via the fixed obj.close().
+        obj.startGuard = setTimeout(function () { if (obj.ider == null) { obj.close(0); } }, 60000);
+        if (obj.startGuard.unref != null) obj.startGuard.unref();
 
         // We are all set, start receiving data
         ws._socket.resume();
@@ -152,6 +164,7 @@ module.exports.CreateAmtIderSession = function (parent, db, ws, req, args, domai
 
                     // Start the IDER session
                     obj.ider.Start(req.query.host, req.query.port, req.query.tls);
+                    if (obj.startGuard != null) { clearTimeout(obj.startGuard); delete obj.startGuard; }
                 }
 
                 break;
