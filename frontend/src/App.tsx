@@ -220,7 +220,7 @@ export function App() {
             {route.startsWith('/profile') && <ProfilePage portal={portal} selfId={selfIdRef.current} self={users.find(u => u.id === selfIdRef.current)} />}
             {route.startsWith('/server') && <ServerPage portal={portal} serverinfo={serverInfo} />}
             {route.startsWith('/downloads') && <DownloadsPage groups={groups} />}
-            {!NAV.some(n => route.startsWith(n.path)) && !route.startsWith('/profile') && <div class="p-6 text-[13px] text-ink-dim">Page not found.</div>}
+            {/* 'Page not found.' fallback div removed: NotFoundPage (route gate above) is the single 404 surface — the div double-rendered beside it (Lawrence: stray bottom-left label) */}
           </main>
         )}
         {route.startsWith('/onboarding') && <FloatingWindow devName="Welcome" tool="Getting Started" icon={Sparkles} width="68vw" height="82vh" onClose={() => { location.hash = '#/dashboard' }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
