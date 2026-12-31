@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useStaleBundle } from './useStaleBundle'
 
 declare const __GIT_SHA__: string
 import { PwInput } from './pw'
@@ -58,6 +59,8 @@ export function App() {
   const [serverName, setServerName] = useState('')
   const [serverInfo, setServerInfo] = useState<any>({})
   const [toastMsg, setToastMsg] = useState<string | null>(null)
+  const [staleDismissed, setStaleDismissed] = useState(false)
+  const staleBundle = useStaleBundle(connected).stale
   const clientRef = useRef<McClient | null>(null)
   const gotData = useRef(false)
   const selfIdRef = useRef<string | undefined>(undefined)
@@ -230,6 +233,13 @@ export function App() {
         ]} />
       </div>
 
+      {staleBundle && !staleDismissed && (
+        <div class="fixed right-4 top-4 z-50 flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-2 text-xs text-ink shadow-lg" role="status">
+          <span>New version available — this tab is running an old build.</span>
+          <button class="rounded border border-line bg-hover px-2 py-0.5 hover:text-ink" onClick={() => location.reload()}>Reload</button>
+          <button class="px-1 text-ink-dim hover:text-ink" title="Dismiss" onClick={() => setStaleDismissed(true)}>✕</button>
+        </div>
+      )}
       {toastMsg && (
         <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 rounded-md border border-line bg-raised px-4 py-2 text-[13px] shadow-lg">{toastMsg}</div>
       )}
