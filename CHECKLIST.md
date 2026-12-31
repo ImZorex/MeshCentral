@@ -76,3 +76,4 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] no-CIRA fastfail ALREADY shipped in preamble (#86-era): writes answer instantly with clear error when tunnel down; 408 therefore means tunnel-UP-but-ME-pending. Slice narrowed to client copy: pass through the server error string in dialog echoes (was showing undefined status).
 - [x] T-q ROOT CAUGHT (legacy-axis directive): wsmanBatch carries the #88 stale-TLS 408->16992 clear-retry; the new write GET/PUT legs did not -> EliteBook (tls=1, stale TLS side) reads fine but EVERY write 408s at get. Both cases now run stack->retry-on-clear exactly like batch.
 - [x] Staleness guard: 30s + visibilitychange poll of /m/index.html bundle name vs running bundle; dismissible chip, manual reload only, never auto-reloads during live sessions
+- [x] T-p: __GIT_SHA__ build-time literal removed (vite define + App.tsx); About row reads serverinfo.gitsha (server lazy git rev-parse, cached); rebuilds byte-stable
