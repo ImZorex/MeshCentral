@@ -9380,6 +9380,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     function getRandomPassword() { return Buffer.from(parent.crypto.randomBytes(9), 'binary').toString('base64').split('/').join('@'); }
 
+    obj.wsmanHeal = null;
+    function getWsmanHeal() { if (obj.wsmanHeal == null) obj.wsmanHeal = require('./wsmanheal.js').Create({ threshold: 2 }); return obj.wsmanHeal; }
+
     function handleAmtCommand(cmd, node) {
         if (cmd == null) return;
         var wscomm = null;
@@ -9600,6 +9603,23 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', error: 'no valid classes requested' })); break;
                 }
                 var batchOut = {};
+                // AMT wsman self-heal (post-ME-reboot poison): on this connection the callback can
+                // NEVER fire (stale-boot digest/nonce context pends forever; KVMR side unaffected, tunnel
+                // looks alive) — the symptom a server bounce used to cure. Watchdog each class; classify
+                // outcomes per wsmanheal policy; past threshold drop-and-redial the ONE CIRA connection.
+                var healConn = (typeof ciraconn != 'undefined' && ciraconn != null) ? ciraconn : wscomm;
+                var healFired = false, healTimer = null;
+                var healGen = 0; // invocation generation: a late callback from an already-timed-out request must not double-advance the batch
+                var healClassify = function (done, genAt) {
+                    return function (oX, nX, resX, stX) {
+                        if (genAt !== healGen) return; // superseded by its watchdog or by the next class
+                        if (healTimer != null) { clearTimeout(healTimer); healTimer = null; }
+                        var live = (stX === 200);                    // 200 and ordinary 400s prove a live ME: reset
+                        var r = getWsmanHeal().note(healConn, live ? true : (stX === 401 || stX === 408) ? false : true);
+                        if (r.crossed && !healFired) { healFired = true; try { healConn.close(); } catch (exH) { } console.log('AMT wsman self-heal: dropped CIRA wsman channel for ' + cmd.nodeid + ' after ' + r.count + ' consecutive poison responses'); }
+                        done(oX, nX, resX, stX);
+                    }
+                };
                 var batchSysId = (node.intelamt != null && typeof node.intelamt.uuid == 'string') ? node.intelamt.uuid : null;
                 var batchVer = (node.intelamt != null && typeof node.intelamt.ver == 'string') ? node.intelamt.ver : null;
                 // intelamt.tls can be stale (16993 actually closed on CCM units) — same one-shot cleartext
@@ -9611,12 +9631,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     return amtClear;
                 };
                 var batchNext = function () {
+                    if (healFired) { // Stale-boot channel: redial issued; fail the rest fast (status 503) so the pane renders now, not after the next bounce
+                        for (var hix in batchList) batchOut[batchList[hix]] = { status: 503 };
+                        for (var hjx in batchEnumList) batchOut[batchEnumList[hjx]] = { status: 503 };
+                        try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', value: batchOut, sysid: batchSysId, server: batchVer, healed: 1 })) } catch (ex5) { }
+                        return;
+                    }
                     if (batchList.length === 0) {
                         var fin = function () {
                             if (batchEnumList.length === 0) { if (cmd.all !== 1) { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', value: batchOut })); return } ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', done: 1 })); return }
                             var ename = batchEnumList.shift();
                             try {
-                                var erun = function (stack, retried) { try { stack.Enum(ename, function (o2, n2, res2, st2) { if (st2 == 408 && tls == 1 && !retried) { erun(getStack(), true); return } batchOut[ename] = { status: st2, responses: res2 }; try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: ename, value: batchOut[ename], sysid: batchSysId, server: batchVer })) } catch (ex7) { } fin() }); } catch (ex9) { batchOut[ename] = { status: 400 }; fin() } }; erun(amt, false);
+                                var erun = function (stack, retried) { try { var gE = ++healGen; if (healTimer != null) { clearTimeout(healTimer); } healTimer = setTimeout(function () { healTimer = null; ++healGen; if (healFired) return; var r2 = getWsmanHeal().note(healConn, false); if (r2.crossed) { healFired = true; try { healConn.close(); } catch (exT2) { } console.log('AMT wsman self-heal: redialing CIRA wsman channel for ' + cmd.nodeid + ' after ' + r2.count + ' consecutive wsman timeouts'); } batchOut[ename] = { status: 408 }; fin(); }, 20000); stack.Enum(ename, healClassify(function (o2, n2, res2, st2) { if (st2 == 408 && tls == 1 && !retried) { erun(getStack(), true); return } batchOut[ename] = { status: st2, responses: res2 }; try { ws.send(JSON.stringify({ action: 'amt', nodeid: cmd.nodeid, command: 'wsmanBatch', entry: ename, value: batchOut[ename], sysid: batchSysId, server: batchVer })) } catch (ex7) { } fin() }, gE)); } catch (ex9) { batchOut[ename] = { status: 400 }; fin() } }; erun(amt, false);
                             } catch (ex3) { batchOut[ename] = { status: 400 }; fin() }
                         };
                         fin(); return;
@@ -9633,10 +9659,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     };
                     var run = function (stack, retried) {
                         try {
-                            stack.Get(cname, function (o, n, res, st) {
+                            var gG = ++healGen; if (healTimer != null) { clearTimeout(healTimer); } healTimer = setTimeout(function () { healTimer = null; ++healGen; if (healFired) return; var r = getWsmanHeal().note(healConn, false); if (r.crossed) { healFired = true; try { healConn.close(); } catch (exT) { } console.log('AMT wsman self-heal: redialing CIRA wsman channel for ' + cmd.nodeid + ' after ' + r.count + ' consecutive wsman timeouts'); } emit(408, null); }, 20000);
+                            stack.Get(cname, healClassify(function (o, n, res, st) {
                                 if (st == 408 && tls == 1 && !retried) { run(getStack(), true); return }   // stale tls flag → cleartext retry (#88 parity)
                                 emit(st, res)
-                            });
+                            }, gG));
                         } catch (ex4) { batchOut[cname] = { status: 400 }; batchNext() }
                     };
                     run(amt, false);
