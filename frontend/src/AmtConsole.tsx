@@ -44,6 +44,7 @@ export function AmtConsole (props: Props) {
   const [rows, setRows] = useState<[string, string][] | null>(null)
   // T-m: keep the raw batch for the Remote Desktop settings dialog + dialog/save state
   const statusRaw = useRef<any>(null)
+  const [encTick, setEncTick] = useState(0)
   const [rdSet, setRdSet] = useState<any | null>(null)
   const [rdSave, setRdSave] = useState(0) // 0 idle, 1 saving, 2 ok, 3 fail
   const [cfg, setCfg] = useState<any | null>(null)
@@ -232,6 +233,7 @@ export function AmtConsole (props: Props) {
   useEffect(() => {
     stopStream()
     if (pane === 'status') loadStatus()
+    if (pane === 'kvm' && statusRaw.current == null) loadEncCaps()
     if (pane !== 'kvm') { const h = deskHostRef.current; if (h != null) h.innerHTML = '' }
     if (pane !== 'sol' && solPhaseRef.current !== 'idle') { try { solRedirRef.current && solRedirRef.current.Stop() } catch { } solRedirRef.current = null; if (solRef.current) solRef.current.innerHTML = ''; setSolPhase('idle'); if (solPrevKeysRef.current) { document.onkeyup = solPrevKeysRef.current.ku; document.onkeydown = solPrevKeysRef.current.kd; document.onkeypress = solPrevKeysRef.current.kp; solPrevKeysRef.current = null } }
     return () => { stopStream(); try { storWsRef.current && storWsRef.current.close() } catch { } storWsRef.current = null }
@@ -253,6 +255,22 @@ export function AmtConsole (props: Props) {
     const t = setTimeout(() => { off(); if (Object.keys(acc).length > 0) { statusRaw.current = acc; try { setRows(buildStatusRows(acc, { sysid: acc.__sysid, ver: acc.__ver })) } catch (e) { setErr('Status parse: ' + (e as any).message) } } else setErr(e => e ?? 'No AMT reply — the device has no live CIRA connection') }, 75000)
     client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_CLASSES, enums: STATUS_ENUMS })
   }
+
+  // HOTFIX (Lawrence repro: straight-to-KVM flow): caps-gated encoding options
+  // depended on the status pane having been visited; fetch just the KVM enums
+  // on kvm mount and hydrate reactively, never blocking toolbar render.
+  function loadEncCaps () {
+    const acc: any = {}
+    const done = () => { if (acc.IPS_KVMRedirectionSettingData == null) return; off(); clearTimeout(t); statusRaw.current = acc; setEncTick(x => x + 1) }
+    const off = client != null ? client.on('amt', (m: any) => {
+      if (m.nodeid !== props.nodeid || m.command !== 'wsmanBatch') return
+      if (m.entry != null) { acc[m.entry] = m.value; done() }
+      else if (m.value != null) { for (const k2 in m.value) acc[k2] = m.value[k2]; done() }
+    }) : null
+    const t = setTimeout(() => { off != null && off() }, 15000)
+    client != null && client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_ENUMS })
+  }
+
 
 
 
@@ -485,6 +503,7 @@ export function AmtConsole (props: Props) {
     [1, 'RLE8, 256 Colors'], [3, 'RLE16, 64k Colors'],
     [0, 'RAW8, 256 Colors'], [2, 'RAW16, 16k Colors']
   ]
+  void encTick
   function kvmEncChoices () {
     const c = kvmEncCaps()
     return KVM_ENC_OPTIONS.filter(([, , g, z]) => (!g || c.gray) && (!z || c.zlib))
