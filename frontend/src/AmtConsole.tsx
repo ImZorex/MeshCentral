@@ -269,7 +269,7 @@ export function AmtConsole (props: Props) {
       else if (m.value != null) { for (const k2 in m.value) acc[k2] = m.value[k2]; done() }
     }) : null
     const t = setTimeout(() => { off != null && off() }, 15000)
-    client != null && client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: STATUS_ENUMS })
+    client != null && client.send({ action: 'amt', nodeid: props.nodeid, mode: 2, command: 'wsmanBatch', classes: ['IPS_KVMRedirectionSettingData'], getonly: 1 })
   }
 
 
