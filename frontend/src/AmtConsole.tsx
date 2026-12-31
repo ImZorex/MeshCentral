@@ -138,9 +138,12 @@ export function AmtConsole (props: Props) {
   // UI's dead desktopsettings.encoding scheme): bit0 = advertise ZRLE(16) in SetEncodings
   // (the module's useRLE), bit1 = 16bpp RGB565 vs 8bpp RGB332 (bpp). Negotiated ONLY at
   // the RFB handshake, so a change on a live session bounces it (legacy parity).
-  const [kvmEnc, setKvmEnc] = useState<number>(() => { try { const v = parseInt(localStorage.getItem('_spaAmtKvmEnc') || '3', 10); return (v >= 0 && v <= 3) ? v : 3 } catch (e) { return 3 } })
+  const [kvmEnc, setKvmEnc] = useState<number>(() => { try { const v = parseInt(localStorage.getItem('_spaAmtKvmEnc') || '3', 10); return (v >= 0 && v <= 31) ? v : 3 } catch (e) { return 3 } })
   const kvmEncRef = useRef(kvmEnc)
   const kvmEncBounceRef = useRef<any>(null)
+  // Phase 2: decimation (inband KVM-ext cmd2): 0 = don't set (firmware default), 1 = disable, 2 = auto, 3 = enable
+  const [kvmDec, setKvmDec] = useState<number>(() => { try { const v = parseInt(localStorage.getItem('_spaAmtKvmDec') || '0', 10); return (v >= 0 && v <= 3) ? v : 0 } catch (e) { return 0 } })
+  const kvmDecRef = useRef(kvmDec)
   const deskRef = useRef<HTMLDivElement | null>(null)
   const deskHostRef = useRef<HTMLDivElement | null>(null)
   const solRef = useRef<HTMLDivElement | null>(null)
@@ -355,7 +358,19 @@ export function AmtConsole (props: Props) {
       // Image encoding must be applied BEFORE Start() — the module reads these at the
       // RFB handshake (SetEncodings / SetPixelFormat). Defaults (useRLE=true, bpp=2)
       // equal encflags 3 (RLE16), so value 3 is a byte-identical no-op vs today.
-      try { desk.useRLE = (kvmEncRef.current & 1) !== 0; desk.bpp = (kvmEncRef.current & 2) ? 2 : 1 } catch (e) { }
+      try {
+        const cp = kvmEncCaps()
+        const f = kvmEncRef.current & (1 | 2 | (cp.gray ? 4 | 16 : 0) | (cp.zlib ? 8 : 0))
+        desk.useRLE = (f & 1) !== 0; desk.bpp = (f & 2) ? 2 : 1
+        desk.graymode = (f & 4) !== 0 && cp.gray
+        desk.lowcolor = (f & 16) !== 0 && cp.gray
+        desk.useZLib = (f & 8) !== 0 && cp.zlib
+        desk.decimationMode = kvmDecRef.current
+        // The module only emits inband ext cmd2/cmd4 at handshake when kvmExtChanged is a
+        // function (commander always wires it; classic UI never does — the zlib/decimation
+        // gap). Set it on ext-capable firmware only, so v15-era wires stay byte-identical.
+        if (cp.zlib || cp.decim > 0) desk.kvmExtChanged = function () { }
+      } catch (e) { }
       desk.xxStateChange = function (st: number) {
         if (st === 3 && kvmPhaseRef.current !== 'live') {
           setPhase('live')
@@ -449,6 +464,41 @@ export function AmtConsole (props: Props) {
     }
   }
   useEffect(() => () => { if (kvmEncBounceRef.current != null) { clearTimeout(kvmEncBounceRef.current); kvmEncBounceRef.current = null } }, [])
+
+  // Phase 2: firmware capability flags from IPS_KVMRedirectionSettingData (wsman, status
+  // pane). ZRLE options need ZlibControlSupported; 4/8-bit gray needs
+  // GrayscalePixelFormatSupported; the decimation control shows only when
+  // InitialDecimationModeForLowRes > 0. Before status resolves, base-4 only is shown.
+  function kvmEncCaps (): { gray: boolean, zlib: boolean, decim: number } {
+    const k = resp(statusRaw.current, 'IPS_KVMRedirectionSettingData') || {}
+    return {
+      gray: k.GrayscalePixelFormatSupported === true || k.GrayscalePixelFormatSupported === 1,
+      zlib: k.ZlibControlSupported === true || k.ZlibControlSupported === 1,
+      decim: typeof k.InitialDecimationModeForLowRes === 'number' ? k.InitialDecimationModeForLowRes : 0
+    }
+  }
+  // Ladder, lowest bandwidth first (labels mirror commander.htm's extended option set).
+  const KVM_ENC_OPTIONS: [number, string, 'gray'?, 'zlib'?][] = [
+    [29, 'ZRLE4G, 16 Grays', 'gray', 'zlib'], [13, 'ZRLE8G, 256 Grays', 'gray', 'zlib'],
+    [21, 'RLE4G, 16 Grays', 'gray'], [5, 'RLE8G, 256 Grays', 'gray'],
+    [9, 'ZRLE8, Compressed Color', , 'zlib'], [11, 'ZRLE16, Compressed Color', , 'zlib'],
+    [1, 'RLE8, 256 Colors'], [3, 'RLE16, 64k Colors'],
+    [0, 'RAW8, 256 Colors'], [2, 'RAW16, 16k Colors']
+  ]
+  function kvmEncChoices () {
+    const c = kvmEncCaps()
+    return KVM_ENC_OPTIONS.filter(([, , g, z]) => (!g || c.gray) && (!z || c.zlib))
+  }
+  function kvmDecChange (v: number) {
+    setKvmDec(v); kvmDecRef.current = v
+    try { localStorage.setItem('_spaAmtKvmDec', String(v)) } catch (e) { }
+    // ext cmd2 rides the same handshake — bounce like the encoding.
+    if (kvmPhaseRef.current !== 'idle') {
+      if (kvmEncBounceRef.current != null) clearTimeout(kvmEncBounceRef.current)
+      stopStream()
+      kvmEncBounceRef.current = setTimeout(() => { kvmEncBounceRef.current = null; startKvm() }, 50)
+    }
+  }
   function stopStream (noTerminate?: boolean) {
     const was = redirRef.current != null
     if (hbTimer.current != null) { clearInterval(hbTimer.current); hbTimer.current = null }
@@ -523,10 +573,16 @@ export function AmtConsole (props: Props) {
                 <button onClick={() => (kvmPhase === 'live' ? stopStream() : startKvm())} class={`h-6 px-2.5 rounded text-[11.5px] ${kvmPhase === 'live' ? 'border border-red-500/50 text-red-400 hover:bg-red-500/10' : 'bg-accent hover:bg-accent-h text-white'}`} title={kvmPhase === 'live' ? 'End the redirection session' : 'Start remote desktop session'}>{kvmPhase === 'live' ? 'Disconnect' : kvmPhase === 'connecting' ? 'Cancel' : 'Connect'}</button>
                 <span class="ml-auto flex items-center gap-1.5">
                   <span class="text-ink-dim inline-flex items-center gap-1" title="JPEG quality is fixed by the ME firmware in this redirection stack (no SetQuality verb in amt-desktop-0.0.2 / AMT 20.x) — not a UI omission"><SlidersHorizontal size={13} /> Quality</span>
-                  <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmEnc} title="Image encoding — RLE/RAW and color depth, negotiated at connect; changing it mid-session reconnects the stream"
+                  <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={(() => { const ch = kvmEncChoices(); return ch.some(o => o[0] === kvmEnc) ? kvmEnc : (kvmEnc & 3) })()} title="Image encoding — pixel format + RLE/compression negotiated at connect; extended modes appear once firmware capabilities are read; changing it mid-session reconnects the stream"
                     onInput={(e: any) => kvmEncChange(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
-                    {[[1, 'RLE8, 256 colors'], [3, 'RLE16, 64k colors'], [0, 'RAW8, 256 colors'], [2, 'RAW16, 16k colors']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
+                    {kvmEncChoices().map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
                   </select>
+                  {kvmEncCaps().decim > 0 && (<>
+                    <span class="text-ink-dim">Decimate:</span>
+                    <select class="h-6 rounded border border-line bg-surface text-[11.5px] px-1" value={kvmDec} title="2:1 framebuffer decimation (inband KVM extension) — Auto enables above Full HD; changing mid-session reconnects"
+                      onInput={(e: any) => kvmDecChange(Number(e.target.value))} onMouseDown={(e: any) => e.stopPropagation()}>
+                      {[[0, 'Firmware default'], [1, 'Disable'], [2, 'Auto'], [3, 'Enable']].map(([v, l]: any) => <option key={v} value={v}>{l}</option>)}
+                    </select></>)}
                   <button onClick={() => setStorMenu(v => !v)} class="h-6 px-2 rounded border border-line hover:bg-hover inline-flex items-center gap-1" title="Redirect a disk image (IDE-R) to this device"><HardDrive size={13} /> Mount Storage</button>
               </span>
               </div>
