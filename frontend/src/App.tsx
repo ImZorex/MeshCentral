@@ -8,6 +8,7 @@ import {LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Downl
 import BrandMark from './BrandMark'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
+import { NotFoundPage } from './pages/NotFound'
 import { FloatingWindow } from './FloatingWindow'
 import { tl, getLang, setLang, onLangChange } from './i18n'
 import { ConfirmGate } from './confirmGate'
@@ -213,6 +214,7 @@ export function App() {
             
             
             {route.startsWith('/settings') && <SettingsPage portal={portal} />}
+            {!['/dashboard','/devices','/downloads','/events','/groups','/policies','/profile','/server','/sessions','/settings','/shares','/users','/onboarding','/assistant','/news'].some(p => route.startsWith(p)) && <NotFoundPage route={route} />}
             {route.startsWith('/profile') && <ProfilePage portal={portal} selfId={selfIdRef.current} self={users.find(u => u.id === selfIdRef.current)} />}
             {route.startsWith('/server') && <ServerPage portal={portal} serverinfo={serverInfo} />}
             {route.startsWith('/downloads') && <DownloadsPage groups={groups} />}
