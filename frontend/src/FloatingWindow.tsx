@@ -25,6 +25,8 @@ export function FloatingWindow(props: {
   width?: string
   height?: string
   noMenu?: boolean
+  // T-x: launch centered (computes the cascade slot once; drag/resize unaffected)
+  center?: boolean
   children?: any
 }) {
   const el = useRef<HTMLDivElement | null>(null)
@@ -77,7 +79,7 @@ export function FloatingWindow(props: {
         ? { top: `${window.innerHeight - 48 - rank * 44}px`, left: `${window.innerWidth - 268}px`,
             width: '256px', height: '36px', resize: 'none', zIndex: zTop,
             transition: anim ? 'top .25s ease, left .25s ease, width .25s ease, height .25s ease' : 'none' }
-        : { top: `calc(7vh + ${P * 3.2}vh)`, left: `calc(6vw + ${P * 3.2}vw)`,
+        : { top: props.center ? `calc((100vh - ${props.height ?? '70vh'}) / 2)` : `calc(7vh + ${P * 3.2}vh)`, left: props.center ? `calc((100vw - ${props.width ?? '60vw'}) / 2)` : `calc(6vw + ${P * 3.2}vw)`,
             width: props.width ?? '60vw', height: props.height ?? '70vh',
             resize: 'both', minWidth: '420px', minHeight: '220px', maxWidth: '96vw', maxHeight: '92vh', zIndex: zTop,
             transition: anim ? 'top .25s ease, left .25s ease, width .25s ease, height .25s ease' : 'none' }}>

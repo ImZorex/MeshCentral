@@ -63,9 +63,25 @@ export function OnboardingPage(props: { portal: Portal; groups: { id: string; na
       : <span class={'flex items-center justify-center w-6 h-6 rounded-full text-[12px] font-semibold ' + (st === 'now' ? 'bg-accent text-white' : 'bg-raised text-ink-dim border border-line')}>{n + 1}</span>
   }
 
+  // T-x: the current step index for the progress rail (stepOf semantics match the badges)
+  const rail = [0, 1, 2, 3].map(n => stepOf(n + 1))
+
   return (
-    <div class="grid gap-[var(--gap)] max-w-3xl">
+    <div class="grid gap-[var(--gap)] max-w-3xl ob-wiz">
+      <style>{`
+        @keyframes wizIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+        .ob-wiz > * { opacity: 0; animation: wizIn .5s cubic-bezier(.22,1,.36,1) forwards; }
+        .ob-wiz > *:nth-child(1) { animation-delay: 40ms } .ob-wiz > *:nth-child(2) { animation-delay: 90ms }
+        .ob-wiz > *:nth-child(3) { animation-delay: 170ms } .ob-wiz > *:nth-child(4) { animation-delay: 250ms }
+        .ob-wiz > *:nth-child(5) { animation-delay: 330ms } .ob-wiz > *:nth-child(6) { animation-delay: 410ms }
+      `}</style>
       <div class="flex items-center gap-2 text-[13px] text-ink-dim"><Sparkles size={15} class="text-accent-hi" /> Get your first device managed in three steps.</div>
+
+      {/* T-x: live progress rail — fills segment by segment as steps complete */}
+      <div class="ob-rail flex items-center gap-1.5" aria-label="wizard progress">
+        {rail.map((st, i) => <i key={i} class={'block h-1 flex-1 rounded-full transition-colors duration-500 ' + (st === 'done' ? 'bg-accent' : st === 'now' ? 'bg-accent/40 animate-pulse' : 'bg-line')} />)}
+        <span class="text-[11px] text-ink-dim ml-2 tabular-nums">{Math.min(step, 4)} / 4</span>
+      </div>
 
       <Card title="1 · Create a device group" icon={<UsersRound size={14} class="text-accent-hi" />}>
         <div class="flex items-center gap-2">
