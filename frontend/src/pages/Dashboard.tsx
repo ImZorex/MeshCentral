@@ -5,7 +5,7 @@ import type { Portal } from './Devices'
 import type { McGroup } from './Groups'
 import type { McUser } from './Users'
 
-export function DashboardPage(props: { portal: Portal; groups: McGroup[]; users: McUser[] }) {
+export function DashboardPage(props: { portal: Portal; groups: McGroup[]; users: McUser[]; onWizard?: () => void }) {
   const { client, devices } = props.portal
   const [events, setEvents] = useState<any[] | null>(null)
 
@@ -27,7 +27,7 @@ export function DashboardPage(props: { portal: Portal; groups: McGroup[]; users:
         <div class="flex items-center gap-2 mb-1"><Sparkles size={16} class="text-accent-hi" /><span class="font-medium text-[14px]">{tl('onboard.title', 'Welcome to MeshCentral Next')}</span></div>
         <div class="text-[12.5px] text-ink-dim mb-3">{tl('onboard.subtitle', 'A guided welcome window covers groups, invite links and connecting your first device.')}</div>
         <div class="flex flex-wrap gap-2">
-          <a href="#/onboarding" class="px-3 py-1.5 rounded-md border border-accent text-accent-hi hover:bg-hover text-[12.5px] inline-flex items-center gap-1.5"><RadioTower size={13} />{tl('onboard.step.connect', 'Add your first device')}</a>
+          <button onClick={() => props.onWizard ? props.onWizard() : (location.hash = '#/onboarding')} class="px-3 py-1.5 rounded-md border border-accent text-accent-hi hover:bg-hover text-[12.5px] inline-flex items-center gap-1.5"><RadioTower size={13} />{tl('onboard.step.connect', 'Add your first device')}</button>
         </div>
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-[var(--gap)]">

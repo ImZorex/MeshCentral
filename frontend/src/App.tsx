@@ -48,6 +48,9 @@ export function App() {
   useEffect(() => { document.documentElement.dataset.density = density; localStorage.setItem('mc.density', density) }, [density])
 
   const route = useHashRoute('/dashboard')
+  // T-x: the Getting Started card opens the wizard in-place (no route hop); the
+  // #/onboarding hash route keeps working for direct links — both feed one window.
+  const [wizard, setWizard] = useState(false)
   const [, bumpLang] = useState(0)
   useEffect(() => onLangChange(() => bumpLang(x => x + 1)), [])
   const [connected, setConnected] = useState(false)
@@ -203,7 +206,7 @@ export function App() {
         {connected && (
           <main class="p-[var(--pad-card)]">
             {route.startsWith('/devices') && <DevicesPage portal={portal} groups={groups} />}
-            {route.startsWith('/dashboard') && <DashboardPage portal={portal} groups={groups} users={users} />}
+            {route.startsWith('/dashboard') && <DashboardPage portal={portal} groups={groups} users={users} onWizard={() => setWizard(true)} />}
             {route.startsWith('/groups') && <GroupsPage portal={portal} groups={groups} devices={devices} users={users} refresh={refreshGroups} />}
             {route.startsWith('/users') && <UsersPage portal={portal} users={usersWithGroups} groups={groups} refresh={refreshUsers} />}
             {route.startsWith('/events') && <EventsPage portal={portal} users={users} />}
@@ -223,7 +226,7 @@ export function App() {
             {/* 'Page not found.' fallback div removed: NotFoundPage (route gate above) is the single 404 surface — the div double-rendered beside it (Lawrence: stray bottom-left label) */}
           </main>
         )}
-        {route.startsWith('/onboarding') && <FloatingWindow devName="Welcome" tool="Getting Started" icon={Sparkles} width="68vw" height="82vh" onClose={() => { location.hash = '#/dashboard' }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
+        {(wizard || route.startsWith('/onboarding')) && <FloatingWindow center devName="Welcome" tool="Getting Started" icon={Sparkles} width="68vw" height="82vh" onClose={() => { if (route.startsWith('/onboarding')) location.hash = '#/dashboard'; setWizard(false) }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
           {ConfirmGate()}
           <Palette pages={NAV.map(n => ({ path: n.path, labelKey: "nav." + n.path.slice(1) }))} devices={devices.map((d: any) => ({ id: d.id ?? d._id, name: d.name }))} actions={[
           { labelKey: "act.toggleTheme", run: () => setTheme(theme === "dark" ? "light" : "dark") },
