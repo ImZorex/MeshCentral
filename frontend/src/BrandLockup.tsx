@@ -9,7 +9,7 @@
 // fill floods in behind it (1.8-3.3s). Theme: strokes/fills ride currentColor + token classes.
 export default function BrandLockup(p: { class?: string }) {
   return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 232" class={'w-full text-accent-hi ' + (p.class ?? '')} role="img" aria-label="MeshCentral Next">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 66 720 90" class={'w-full text-accent-hi ' + (p.class ?? '')} role="img" aria-label="MeshCentral Next">
       <defs>
         <clipPath id="mcWipeA"><rect x="0" y="0" width="0" height="232">
           <animate attributeName="width" from="0" to="720" dur="1.9s" begin="0.1s" fill="freeze" calcMode="spline" keySplines="0.25 0.1 0.25 1" /></rect></clipPath>
