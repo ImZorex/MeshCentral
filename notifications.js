@@ -20,6 +20,7 @@ server-level Telegram/Discord/push fan-out, SPA admin UI.
 
 const https = require('https');
 const http = require('http');
+const crypto = require('crypto');
 const urlmod = require('url');
 
 module.exports.Create = function (parent, options, transport) {
@@ -30,9 +31,16 @@ module.exports.Create = function (parent, options, transport) {
     function logline(level, msg) { try { if (parent && typeof parent.debug == 'function') parent.debug('webhook', level, msg); } catch (ex) { /* never break events */ } }
     function audit(hook, action, detail) {
         hook.auditCount = (hook.auditCount || 0) + 1;
-        // Slice-2 will route through a dedicated, recursion-guarded audit emit. For now: debug only,
-        // never via DispatchEvent, so webhook outcomes cannot feed the webhook pipeline.
         logline(action, hook.name + (detail ? (': ' + detail) : ''));
+        // S2: persisted audit line (etype 'webhook') — recursion-guarded inside emit(). 'sent' rows
+        // batch by default (only first success after a failure) unless AuditSent:true per hook.
+        if (action === 'sent') {
+            if (!hook.auditSent && hook.lastOk) return;
+            hook.lastOk = true;
+        } else { hook.lastOk = false; }
+        try {
+            if (typeof parent.DispatchEvent == 'function') parent.DispatchEvent(['*', 'server'], api, { etype: 'webhook', action: action, hook: hook.name, host: hook.host ? hook.host : undefined, msg: hook.name + ': ' + action + (detail ? (' — ' + detail) : ''), nolog: (action === 'sent' && !hook.auditSent) ? 1 : undefined });
+        } catch (ex) { logline('error', 'audit: ' + (ex.message || ex)); }
     }
 
     for (const raw of hooks) {
@@ -42,6 +50,8 @@ module.exports.Create = function (parent, options, transport) {
             type: (['generic', 'slack', 'teams'].indexOf(src.type) >= 0) ? src.type : 'generic',
             url: null, enabled: (src.enabled === true), disabled: false, failCount: 0,
             events: Array.isArray(src.events) ? src.events : null,   // null = all; entries: 'node', 'user', 'authok', 'authfail', action names, wildcards 'node:*' unsupported in S1
+            secret: (typeof src.secret == 'string' && src.secret.length > 0) ? src.secret : null, auditSent: (src.auditsent === true),
+            secret: (typeof src.secret == 'string' && src.secret.length > 0) ? src.secret : null, auditSent: (src.auditsent === true),
             groups: Array.isArray(src.groups) ? src.groups : null,   // null = all; match against storeEvent.ids prefixes
             queue: [], sending: false, queuesize: (typeof src.queuesize == 'number') ? src.queuesize : api.queueMax
         };
@@ -79,7 +89,10 @@ module.exports.Create = function (parent, options, transport) {
         let done = false;
         try {
             const data = Buffer.from(JSON.stringify(body));
-            const req = (hook.secure ? https : http).request({ host: hook.host, port: hook.port, path: hook.path, method: 'POST', timeout: 10000, headers: { 'Content-Type': 'application/json', 'Content-Length': data.length, 'User-Agent': 'MeshCentral-Webhooks/1' } }, function (res) {
+            const headers = { 'Content-Type': 'application/json', 'Content-Length': data.length, 'User-Agent': 'MeshCentral-Webhooks/1' };
+            const sig = api.signBody(hook, data);
+            if (sig != null) headers['X-MeshCentral-Signature'] = sig;
+            const req = (hook.secure ? https : http).request({ host: hook.host, port: hook.port, path: hook.path, method: 'POST', timeout: 10000, headers: headers }, function (res) {
                 if (done) return; done = true;
                 res.resume();
                 cb(null, res.statusCode);
@@ -119,6 +132,15 @@ module.exports.Create = function (parent, options, transport) {
             }
         } catch (ex) { logline('error', 'emit: ' + (ex.message || ex)); }
     };
-    api.stats = function () { return { hooks: api.hooks.map(h => ({ name: h.name, type: h.type, host: h.host ? h.host : null, enabled: h.enabled && !h.disabled, queued: h.queue.length })), sent: api.sent, failed: api.failed, disabled: api.disabled }; };
+    api.testHook = function (hook) {
+        const body = payload(hook, { etype: 'webhook', action: 'test', msg: 'MeshCentral webhook test from ' + (hook.name), time: new Date() });
+        hook.queue.push({ body: body, attempt: 0 });
+        setImmediate(pump, hook);
+    };
+    api.signBody = function (hook, data) {
+        if (hook.secret == null) return null;
+        return 'sha256=' + crypto.createHmac('sha256', hook.secret).update(data).digest('hex');
+    };
+    api.stats = function () { return { hooks: api.hooks.map(h => ({ name: h.name, type: h.type, host: h.host ? h.host : null, enabled: h.enabled && !h.disabled, queued: h.queue.length, signed: h.secret != null, signed: h.secret != null })), sent: api.sent, failed: api.failed, disabled: api.disabled }; };
     return api;
 };
