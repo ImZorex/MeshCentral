@@ -27,6 +27,8 @@ export function FloatingWindow(props: {
   noMenu?: boolean
   // T-x: launch centered (computes the cascade slot once; drag/resize unaffected)
   center?: boolean
+  // T-xb: modal splash mode — centered, title-bar-free, undraggable, overlay-blocking
+  modal?: boolean
   children?: any
 }) {
   const el = useRef<HTMLDivElement | null>(null)
@@ -71,6 +73,19 @@ export function FloatingWindow(props: {
   const Icon = props.icon
   // T-e: Title Case the window-title half and present all popups as '<device name> - <Window Title>'
   const titleCase = (s: string) => s.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+  // T-xb: modal mode — centered, no title bar, no drag handlers at all, app-dimming
+  // click-blocking overlay beneath. Only chrome is a floating X in the body corner.
+  if (props.modal) return (
+    <>
+      <div class="fixed inset-0" style={{ background: 'rgba(0,0,0,.45)', zIndex: zTop }} />
+      <div ref={el} class="fixed rounded-card border border-line bg-surface shadow-2xl flex flex-col overflow-hidden"
+        style={{ top: `calc((100vh - ${props.height ?? '70vh'}) / 2)`, left: `calc((100vw - ${props.width ?? '60vw'}) / 2)`,
+          width: props.width ?? '60vw', height: props.height ?? '70vh', maxWidth: '94vw', maxHeight: '90vh', zIndex: 9999 }}>
+        <button class="absolute top-3 right-3 p-1.5 rounded-md hover:bg-hover text-ink-dim z-10" title="Close" onClick={props.onClose}><XIcon /></button>
+        <div class="flex-1 min-h-0 overflow-auto p-[var(--pad-card)]">{props.children}</div>
+      </div>
+    </>
+  )
   return (
     <div ref={el} class="fixed rounded-card border border-line bg-surface shadow-2xl flex flex-col overflow-hidden"
       {...(props.noMenu ? { onContextMenu: (e: any) => e.preventDefault() } : {})}

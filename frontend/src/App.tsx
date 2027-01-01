@@ -226,7 +226,7 @@ export function App() {
             {/* 'Page not found.' fallback div removed: NotFoundPage (route gate above) is the single 404 surface — the div double-rendered beside it (Lawrence: stray bottom-left label) */}
           </main>
         )}
-        {(wizard || route.startsWith('/onboarding')) && <FloatingWindow center devName="Welcome" tool="Getting Started" icon={Sparkles} width="68vw" height="82vh" onClose={() => { if (route.startsWith('/onboarding')) location.hash = '#/dashboard'; setWizard(false) }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
+        {(wizard || route.startsWith('/onboarding')) && <FloatingWindow modal devName="Welcome" tool="Getting Started" icon={Sparkles} width="60vw" height="78vh" onClose={() => { if (route.startsWith('/onboarding')) location.hash = '#/dashboard'; setWizard(false) }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
           {ConfirmGate()}
           <Palette pages={NAV.map(n => ({ path: n.path, labelKey: "nav." + n.path.slice(1) }))} devices={devices.map((d: any) => ({ id: d.id ?? d._id, name: d.name }))} actions={[
           { labelKey: "act.toggleTheme", run: () => setTheme(theme === "dark" ? "light" : "dark") },
