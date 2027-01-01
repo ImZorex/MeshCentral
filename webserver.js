@@ -2635,6 +2635,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 });
                 return;
             }
+            // SPA-promote-to-root: logged-out root serves the SPA shell (its login carries the animated lockup).
+            // The classic login remains reachable by pinning the UI: GET /legacy (req.__legacy) — same auth surface either way.
+            if ((req.__legacy !== true) && (domain.rootredirect == null)) {
+                try { res.set('Content-Type', 'text/html'); res.send(obj.fs.readFileSync(obj.path.join(__dirname, 'public', 'm', 'index.html'), 'utf8')); return; } catch (x) { }
+            }
             handleRootRequestLogin(req, res, domain, '', passRequirements);
         }
     }
