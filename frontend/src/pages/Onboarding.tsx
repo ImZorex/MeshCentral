@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Sparkles, UsersRound, Link2, RadioTower, PartyPopper, Copy, Check } from 'lucide-preact'
+import { UsersRound, Link2, RadioTower, PartyPopper, Copy, Check } from 'lucide-preact'
 import type { Portal } from './Devices'
 import { Card, btn, btnGhost } from '../ui'
 
@@ -74,8 +74,23 @@ export function OnboardingPage(props: { portal: Portal; groups: { id: string; na
         .ob-wiz > *:nth-child(1) { animation-delay: 40ms } .ob-wiz > *:nth-child(2) { animation-delay: 90ms }
         .ob-wiz > *:nth-child(3) { animation-delay: 170ms } .ob-wiz > *:nth-child(4) { animation-delay: 250ms }
         .ob-wiz > *:nth-child(5) { animation-delay: 330ms } .ob-wiz > *:nth-child(6) { animation-delay: 410ms }
+        @keyframes obFly { from { transform: translate(10px, 10px) scale(.55) rotate(8deg); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+        @keyframes obTrail { from { stroke-dashoffset: 0; opacity: .7; } to { stroke-dashoffset: -14; opacity: 0; } }
+        .ob-fly { animation: obFly 1s cubic-bezier(.22,1,.36,1) .15s both; }
+        .ob-fly .trail { animation: obTrail 1.1s ease-out .35s both; }
       `}</style>
-      <div class="flex items-center gap-2 text-[13px] text-ink-dim"><Sparkles size={15} class="text-accent-hi" /> Get your first device managed in three steps.</div>
+      <div class="flex flex-col items-center gap-1.5 pt-1 pb-1">
+        <div class="flex items-center gap-3">
+          <svg class="ob-fly text-accent-hi" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="trail" d="M2.5 21.5 L8 16" stroke-dasharray="4 3" />
+            <path class="trail" d="M5 21 L10.5 15.5" stroke-dasharray="4 3" />
+            <path d="M21 3 L10.8 13.2" />
+            <path d="M21 3 L14.6 21 L10.8 13.2 L3 9.4 Z" />
+          </svg>
+          <span class="text-[22px] font-semibold tracking-tight">Getting Started</span>
+        </div>
+        <div class="text-[12.5px] text-ink-dim">Create a group, invite your first device, watch it come online.</div>
+      </div>
 
       {/* T-x: live progress rail — fills segment by segment as steps complete */}
       <div class="ob-rail flex items-center gap-1.5" aria-label="wizard progress">

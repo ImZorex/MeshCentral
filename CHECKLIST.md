@@ -80,3 +80,4 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] T-p: __GIT_SHA__ build-time literal removed (vite define + App.tsx); About row reads serverinfo.gitsha (server lazy git rev-parse, cached); rebuilds byte-stable
 - [x] T-t SPA hardening: webider socket reclaims stale refs (no more silent snapback wedge), explicit 'refused before hello' note on zero-frame 1006, 30s ping keepalive (AmtConsole.tsx)
 - [x] T-x Onboarding: Getting Started card opens animated centered wizard popup (no route hop; FloatingWindow center prop); progress rail + staggered step entrance; #/onboarding hash still works (App/Dashboard/Onboarding/FloatingWindow)
+- [x] T-xb Onboarding splash goes MODAL: FloatingWindow 'modal' mode (centered, no title bar, no drag, dim overlay, body-corner X); centered paper-plane header w/ one-shot take-off + trail; pad-card inset; rail/steps/#182 anims intact
