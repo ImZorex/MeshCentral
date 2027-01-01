@@ -78,3 +78,4 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [x] ME-reboot SELF-HEAL: per-ciraconn poison counter (wsmanheal.js, threshold 2 consecutive timeout/401) -> drop-and-redial the ONE CIRA conn + fail-rest-fast 503; the bounce-no-more cure (root cause: stale-boot digest/channel state — other lane's controlled experiment)
 - [x] Staleness guard: 30s + visibilitychange poll of /m/index.html bundle name vs running bundle; dismissible chip, manual reload only, never auto-reloads during live sessions
 - [x] T-p: __GIT_SHA__ build-time literal removed (vite define + App.tsx); About row reads serverinfo.gitsha (server lazy git rev-parse, cached); rebuilds byte-stable
+- [x] T-t SPA hardening: webider socket reclaims stale refs (no more silent snapback wedge), explicit 'refused before hello' note on zero-frame 1006, 30s ping keepalive (AmtConsole.tsx)

@@ -172,13 +172,18 @@ export function AmtConsole (props: Props) {
   const storSelRef = useRef<HTMLDivElement | null>(null)
   function storWsUrl() { return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/webider.ashx?host=' + props.nodeid + '&port=16994&tls=0&serverauth=1' }
   function openStor() {
-    if (storWsRef.current != null) return
+    // T-t hardening: never early-return on a lingering socket. A half-dead previous
+    // attempt (onclose never fired, e.g. auth-rejected upgrade) would otherwise wedge
+    // the dialog in 'pre-connect' forever - the snapback Lawrence saw. Reclaim it.
+    if (storWsRef.current != null) { try { storWsRef.current.onclose = null; storWsRef.current.close() } catch { } storWsRef.current = null }
     setStorNote(''); setStorImages(null)
     try {
       const ws = new WebSocket(storWsUrl())
       storWsRef.current = ws
+      let gotFrame = false
       ws.onopen = () => { setStorState('open'); ws.send(JSON.stringify({ action: 'start' })) }
       ws.onmessage = (ev: any) => {
+        gotFrame = true
         let m: any = null; try { m = JSON.parse(String(ev.data)) } catch { return }
         if (m.action === 'dialog') {
           // String-level extraction (no DOM sink: the html comes off the socket, and we
@@ -199,8 +204,18 @@ export function AmtConsole (props: Props) {
         if (m.action === 'state') { setStorState(Number(m.state) > 0 ? 'mounted' : 'open') }
         if (m.action === 'error') { setStorNote('IDER error code ' + m.code); setStorState('open') }
       }
-      ws.onclose = () => { storWsRef.current = null; setStorState('closed') }
+      ws.onclose = (ev: any) => {
+        if ((ws as any).__ping != null) { clearInterval((ws as any).__ping); (ws as any).__ping = null }
+        if (storWsRef.current === ws) storWsRef.current = null
+        // A 1006 that delivered ZERO frames means the server killed the socket before the
+        // IDER session ever started: expired login or a zombie session slot (see fork-notes
+        // t-t diagnosis). Say so - silent snapback with no clue was the actual field bug.
+        if (!gotFrame && (ev == null || ev.code === 1006)) { setStorNote('IDER refused before hello - session likely stale: reload the page (re-login) and retry.'); setStorState('open'); return }
+        setStorState('closed')
+      }
       ws.onerror = () => { setStorNote('WebIDER socket failed') }
+      // Keepalive: the handler answers {action:'ping'} -> keeps proxies/ME from idling the tunnel
+      (ws as any).__ping = setInterval(() => { try { if (ws.readyState === 1) ws.send(JSON.stringify({ action: 'ping' })) } catch { } }, 30000)
     } catch (e) { setStorNote('WebIDER unavailable: ' + String(e)) }
   }
   function closeStor() { try { storWsRef.current && storWsRef.current.close() } catch { } storWsRef.current = null; setStorState('closed') }
