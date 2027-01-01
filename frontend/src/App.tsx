@@ -4,7 +4,7 @@ import { useStaleBundle } from './useStaleBundle'
 import { PwInput } from './pw'
 import {LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
   Moon, Sun, Rows3, Rows4, Plug, Unplug, RefreshCw,
-  Activity, ShieldCheck, Share2, Sparkles} from 'lucide-preact'
+  Activity, ShieldCheck, Share2, Sparkles, MessageCircle} from 'lucide-preact'
 import BrandMark from './BrandMark'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
@@ -26,6 +26,8 @@ import { SettingsPage } from './pages/Settings'
 import { ProfilePage } from './pages/Profile'
 import { ServerPage } from './pages/Server'
 import { DownloadsPage } from './pages/Downloads'
+import { MessengerPage } from './messenger/MessengerPage'
+import { messenger } from './messenger/store'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -39,6 +41,7 @@ const NAV = [
   { path: '/settings', label: 'Settings', icon: Settings },
   { path: '/server', label: 'Server', icon: ServerIcon },
   { path: '/downloads', label: 'Downloads', icon: Download },
+  { path: '/messenger', label: 'Messenger', icon: MessageCircle },
 ]
 
 export function App() {
@@ -94,7 +97,7 @@ export function App() {
     c.on('nodes', (m) => { gotData.current = true; setDevices(normalizeDevices(m.nodes ?? {}, m.meshes ?? meshesRef.current)); setConnected(true); setBooting(false) })
     c.on('users', (m) => setUsers(normalizeUsers(m.users)))
     // Server-pushed user notifications (userbroadcast/notifyuser deliver {action:'msg',type:'notify'})
-    c.on('msg', (m: any) => { if (m.type === 'notify') toast((m.title ? m.title + ': ' : '') + String(m.value ?? '')) })
+    c.on('msg', (m: any) => { if (m.type === 'notify') { if (messenger.interceptNotify(m, selfIdRef.current ?? '')) return; toast((m.title ? m.title + ': ' : '') + String(m.value ?? '')) } })
     c.on('event', (m) => {
       const e = m.event
       if (!e) return
@@ -223,6 +226,7 @@ export function App() {
             {route.startsWith('/profile') && <ProfilePage portal={portal} selfId={selfIdRef.current} self={users.find(u => u.id === selfIdRef.current)} />}
             {route.startsWith('/server') && <ServerPage portal={portal} serverinfo={serverInfo} />}
             {route.startsWith('/downloads') && <DownloadsPage groups={groups} />}
+            {route.startsWith('/messenger') && <MessengerPage portal={portal} users={users} selfId={selfIdRef.current} isAdmin={(users.find(u => u.id === selfIdRef.current)?.siteadmin ?? 0) === 0xFFFFFFFF} />}
             {/* 'Page not found.' fallback div removed: NotFoundPage (route gate above) is the single 404 surface — the div double-rendered beside it (Lawrence: stray bottom-left label) */}
           </main>
         )}
