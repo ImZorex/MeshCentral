@@ -2196,6 +2196,12 @@ function applyHashPepper() {
                         obj.msgserver = require('./meshmessaging.js').CreateServer(obj);
                     }
 
+                    // Setup P4 notification hooks (server event -> webhook fan-out). Default-off: absent config = never created.
+                    if (Array.isArray(config.settings.webhooks) && config.settings.webhooks.length > 0) {
+                        obj.notifier = require('./notifications.js').Create(obj, { hooks: config.settings.webhooks });
+                        console.log('MeshCentral notification hooks: ' + config.settings.webhooks.length + ' hook(s) configured.'); console.log('NHSTATS', JSON.stringify(obj.notifier.stats()));
+                    }
+
                     // Setup web based push notifications
                     if ((typeof config.settings.webpush == 'object') && (typeof config.settings.webpush.email == 'string')) {
                         obj.webpush = require('web-push');
@@ -2650,6 +2656,8 @@ function applyHashPepper() {
             }
             storeEvent.ids = ids;
             obj.db.StoreEvent(storeEvent);
+            if (process.env.NHDBG) console.log('NHDBG dispatch etype=', storeEvent.etype, 'action=', storeEvent.action, 'notifier=', obj.notifier != null);
+            if (obj.notifier != null) { try { obj.notifier.emit(storeEvent); } catch (ex) { } }
         }
         const targets = []; // List of targets we dispatched the event to, we don't want to dispatch to the same target twice.
         for (var j in ids) {
