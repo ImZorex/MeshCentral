@@ -126,6 +126,9 @@ jobs:
 
   bundle-freshness:
     name: Bundle freshness gate
+    # On master pushes this role is served by auto-rebundle.yml (which COMMITS the fix
+    # instead of failing); keep the hard gate for PRs where a stale bundle must block merge.
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

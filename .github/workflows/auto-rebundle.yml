@@ -1,0 +1,84 @@
+name: Auto rebundle
+# Post-merge guard: if master's committed SPA bundle (public/m) diverges from a
+# deterministic rebuild at that exact SHA, cut and push the rebundle commit
+# itself. Retires the manual bounce-audit ritual for bundle churn.
+#
+# Safety properties (see PR body for full edge-case treatment):
+#  - Zero-churn law: when the rebuild is byte-identical (every frontend-clean
+#    merge), the job exits before any git write. No empty commits, ever.
+#  - Loop-free: commits pushed with the built-in GITHUB_TOKEN do not trigger
+#    on:push workflows, so a rebundle commit cannot re-fire this workflow.
+#  - Single-flight: concurrency group serializes runs on master; each run
+#    additionally re-checks that origin/master still equals the SHA it built
+#    before committing (a moved head is handled by its own run).
+#  - Never half-rebundled: the commit/push steps are gated on the build step
+#    succeeding (build failure stops the workflow before any git write), and
+#    a failed push leaves master untouched.
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-rebundle-master
+  cancel-in-progress: false
+
+jobs:
+  rebundle:
+    name: Commit rebundle if stale
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build bundle (deterministic since T-p #177)
+        run: |
+          cd frontend
+          npm ci --no-audit --no-fund
+          node node_modules/vite/bin/vite.js build
+
+      - name: Diff vs committed bundle (zero-churn gate)
+        id: diff
+        run: |
+          git add -A -- public/m
+          if git diff --cached --quiet -- public/m; then
+            echo "stale=false" >> "$GITHUB_OUTPUT"
+            echo "Bundle fresh at ${GITHUB_SHA:0:8} - no commit (zero-churn)."
+            exit 0
+          fi
+          echo "stale=true" >> "$GITHUB_OUTPUT"
+          echo "Bundle STALE at ${GITHUB_SHA:0:8}:"
+          git diff --cached --stat -- public/m
+
+      - name: Re-check master head (single-flight guard)
+        if: steps.diff.outputs.stale == 'true'
+        run: |
+          git fetch --quiet origin master
+          HEAD_NOW=$(git rev-parse origin/master)
+          if [ "$HEAD_NOW" != "$GITHUB_SHA" ]; then
+            echo "::notice::master moved to ${HEAD_NOW:0:8} during build; aborting this rebundle - its own push event covers it."
+            exit 1
+          fi
+
+      - name: Cut and push rebundle commit
+        if: steps.diff.outputs.stale == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "chore(spa): auto-rebundle public/m for ${GITHUB_SHA:0:8}" -m "Deterministic rebuild diverged from the committed bundle at ${GITHUB_SHA}. Produced by .github/workflows/auto-rebundle.yml (post-merge guard). [skip ci]"
+          if ! git push --quiet origin "HEAD:master"; then
+            echo "::error::push rejected (master moved or protected) - remote untouched; next push event or a workflow_dispatch backfill will rebundle."
+            exit 1
+          fi
+          echo "Rebundle commit pushed: $(git rev-parse --short HEAD) atop ${GITHUB_SHA:0:8}"
