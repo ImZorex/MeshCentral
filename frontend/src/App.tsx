@@ -6,6 +6,7 @@ import {LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Downl
   Moon, Sun, Rows3, Rows4, Plug, Unplug, RefreshCw,
   Activity, ShieldCheck, Share2, Sparkles, MessageCircle} from 'lucide-preact'
 import BrandMark from './BrandMark'
+import BrandLockup from './BrandLockup'
 import { McClient, normalizeDevices, normalizeUsers, type McDevice } from './mcclient'
 import { useHashRoute } from './router'
 import { NotFoundPage } from './pages/NotFound'
@@ -194,11 +195,10 @@ export function App() {
         </header>
 
         {!connected && !booting && (
-          <div class="max-w-sm mx-auto mt-24 p-6 rounded-card border border-line bg-surface grid gap-3">
-            <div class="flex items-center gap-2.5 justify-center">
-              <BrandMark size={30} class="text-accent-hi shrink-0" />
-              <div class="text-[15px] font-semibold">Mesh<span class="text-accent-hi">Central Next</span></div>
-            </div>
+          <div class="max-w-md w-full mx-auto mt-24 p-6 rounded-card border border-line bg-surface grid gap-3">
+            {/* T-y: animated brand lockup replaces the static mark+wordmark (one intro per visit —
+                the SMIL is freeze-at-end and this whole block remounts on each login-card appearance) */}
+            <BrandLockup class="mb-1" />
             <LoginForm onLogin={doLogin} />
           </div>
         )}
