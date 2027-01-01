@@ -2946,7 +2946,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             var maxCookieAge = domain.twofactorcookiedurationdays;
                             if (typeof maxCookieAge != 'number') { maxCookieAge = 30; }
                             const twoFactorCookie = obj.parent.encodeCookie({ userid: cookie.u, expire: maxCookieAge * 24 * 60 /*, ip: req.clientIp*/ }, obj.parent.loginCookieEncryptionKey);
-                            res.cookie('twofactor', twoFactorCookie, { maxAge: (maxCookieAge * 24 * 60 * 60 * 1000), httpOnly: true, sameSite: parent.config.settings.sessionsamesite, secure: true });
+                            res.cookie('twofactor', twoFactorCookie, { maxAge: (maxCookieAge * 24 * 60 * 60 * 1000), httpOnly: true, sameSite: obj.cookiePolicy.sameSite, secure: obj.cookiePolicy.secureForReq(req, obj.cookieOffload) });
                         }
                         var user = obj.users[cookie.u];
                         // Notify account login
@@ -5269,19 +5269,26 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // If args.sessionkey is a string, use it as a single key, but args.sessionkey can also be used as an array of keys.
         const keygrip = require('keygrip')((typeof obj.args.sessionkey == 'string') ? [obj.args.sessionkey] : obj.args.sessionkey, 'sha384', 'base64');
 
+        // P2 cookie secure-by-default: single policy for every Set-Cookie path (cookiepolicy.js)
+        obj.cookiePolicy = require('./cookiepolicy.js').Create(obj.args);
+        obj.cookieOffload = (obj.args.tlsoffload != null && obj.args.tlsoffload !== false);
+
         // Setup the cookie session
         const sessionOptions = {
             name: 'xid', // Recommended security practice to not use the default cookie name
             httpOnly: true,
             keys: keygrip,
-            secure: (obj.args.tlsoffload == null), // Use this cookie only over TLS (Check this: https://expressjs.com/en/guide/behind-proxies.html)
+            secure: (obj.cookiePolicy.mode !== false), // refined per request below; 'auto' = Secure iff browser-side transport is TLS://expressjs.com/en/guide/behind-proxies.html)
             sameSite: (obj.args.sessionsamesite ? obj.args.sessionsamesite : 'lax')
         }
         if (obj.args.sessiontime != null) { sessionOptions.maxAge = (obj.args.sessiontime * 60000); } // sessiontime is minutes
         obj.app.use(require('cookie-session')(sessionOptions));
         obj.app.use(function (request, response, next) { // Patch for passport 0.6.0 - https://github.com/jaredhanson/passport/issues/904
             // Behind a TLS offloader, mark the cookie Secure only on requests the proxy reports as HTTPS. Setting it on a plain request would throw.
-            if ((obj.args.sessionsecure === true) && (request.sessionOptions != null) && (request.protocol == 'https')) { request.sessionOptions.secure = true; }
+            if (request.sessionOptions != null) {
+                if (obj.args.sessionsecure === true) { if (request.protocol == 'https') request.sessionOptions.secure = true; } // legacy knob, unchanged
+                else request.sessionOptions.secure = obj.cookiePolicy.secureForReq(request, obj.cookieOffload);
+            }
             if (request.session && !request.session.regenerate) {
                 request.session.regenerate = function (cb) {
                     cb()
@@ -6041,7 +6048,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                                 var maxCookieAge = domain.twofactorcookiedurationdays;
                                                 if (typeof maxCookieAge != 'number') { maxCookieAge = 30; }
                                                 const twoFactorCookie = obj.parent.encodeCookie({ userid: userid, expire: maxCookieAge * 24 * 60 /*, ip: req.clientIp*/ }, obj.parent.loginCookieEncryptionKey);
-                                                res.cookie('twofactor', twoFactorCookie, { maxAge: (maxCookieAge * 24 * 60 * 60 * 1000), httpOnly: true, sameSite: parent.config.settings.sessionsamesite, secure: true });
+                                                res.cookie('twofactor', twoFactorCookie, { maxAge: (maxCookieAge * 24 * 60 * 60 * 1000), httpOnly: true, sameSite: obj.cookiePolicy.sameSite, secure: obj.cookiePolicy.secureForReq(req, obj.cookieOffload) });
                                             }
                                             obj.parent.authLog('https', 'Accepted Duo authentication for ' + userid + ' from ' + req.clientIp + ':' + req.connection.remotePort, { useragent: req.headers['user-agent'], sessionid: req.session.x });
                                             // Notify account login

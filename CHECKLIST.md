@@ -22,7 +22,7 @@ Merged-PR evidence in parens. Verified by code grep, not memory.
 - [~] REST API v1 + scoped expiring bearer tokens + OpenAPI — BUILT on feat/rest-api-tokens @22fb2d77 (pushed, PR withheld per hold); openapi.json generation + 401/403 gates verified live; socket-mint E2E probe unfinished
 - [x] webserver.js route-group extraction — COMPLETE 2026-12-30: 4 slices (#138 misc-static→routes-misc.js, #147 account-forms→routes-account.js, #149 agent-provisioning→routes-agent.js, #153 login→routes-login.js); webserver.js 9.0K→~6.1K lines (−32%), all handlers verbatim, byte-identical parity per slice, 9/9 CI each. Device-ops left in place by coordinator ruling (no fracturing for line count).
 - [x] structured logging / optional OTel traces — JSON-lines sink (Settings.LogFormat:'json') + AsyncLocalStorage request-correlation ids + supervisor-echo passthrough (root cause of early double-wrap: meshcentral.js pipes child stdout through console.log); optional @opentelemetry/api trace fields, no bundled dep; default text mode never loads the module; 8 node:test unit tests wired into CI smoke job; PR #167
-- [~] cookie hardening: httpOnly ✓, sameSite configurable default 'lax' ✓; secure-by-default-on-https audit open
+- [x] cookie hardening: httpOnly ✓, sameSite configurable default 'lax' ✓; secure-by-default policy PR (cookiepolicy.js: Secure follows browser-side TLS per request, Settings.CookieSecure true/false/auto escape hatch, twofactor sameSite unified) — audit matrix in PR body
 
 ## P3 — Interface revamp
 - [x] 3a shell + core pages; [x] 3b detail panes incl. KVM, terminal, files, registry, services, software

@@ -34,6 +34,7 @@ const SETTINGS = {
     logformat: [(v) => typeof v === 'string' && ['text', 'json'].indexOf(v.toLowerCase()) >= 0, 'Settings.logformat must be "text" or "json"'],
     logservicename: [isStr, 'Settings.logservicename must be a non-empty string'],
     opentelemetry: [isBool, 'Settings.opentelemetry must be true/false'],
+    cookiesecure: [(v) => typeof v === 'boolean' || (typeof v === 'string' && ['auto','true','false'].indexOf(v.toLowerCase()) >= 0), 'Settings.cookiesecure must be true, false, or "auto"'],
     domain: [isStr, 'Settings.domain must be a string'],
     domainfilter: [isBool, 'Settings.domainfilter must be true/false'],
     mdnsscan: [isBool, 'Settings.mdnsscan must be true/false'],
