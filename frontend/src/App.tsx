@@ -230,7 +230,7 @@ export function App() {
             {/* 'Page not found.' fallback div removed: NotFoundPage (route gate above) is the single 404 surface — the div double-rendered beside it (Lawrence: stray bottom-left label) */}
           </main>
         )}
-        {(wizard || route.startsWith('/onboarding')) && <FloatingWindow modal devName="Welcome" tool="Getting Started" icon={Sparkles} width="60vw" height="78vh" onClose={() => { if (route.startsWith('/onboarding')) location.hash = '#/dashboard'; setWizard(false) }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
+        {(wizard || route.startsWith('/onboarding')) && <FloatingWindow modal devName="Welcome" tool="Getting Started" icon={Sparkles} width="clamp(320px, 24vw, 460px)" height="54.6vh" onClose={() => { if (route.startsWith('/onboarding')) location.hash = '#/dashboard'; setWizard(false) }}><OnboardingPage portal={portal} groups={groups} devices={devices} /></FloatingWindow>}
           {ConfirmGate()}
           <Palette pages={NAV.map(n => ({ path: n.path, labelKey: "nav." + n.path.slice(1) }))} devices={devices.map((d: any) => ({ id: d.id ?? d._id, name: d.name }))} actions={[
           { labelKey: "act.toggleTheme", run: () => setTheme(theme === "dark" ? "light" : "dark") },
@@ -285,7 +285,7 @@ function LoginForm(props: { onLogin: (u: string, p: string) => Promise<boolean> 
       <PwInput cls="h-[var(--input-h)] px-3 pr-8 rounded-md bg-raised border border-line focus:outline-none focus:border-accent" value={p} setValue={setP} placeholder="password" autocomplete="current-password" />
       {locked && <div class="text-bad text-[12px]">Too many failed attempts. Locked — try again in {mmss(lockLeft)}.</div>}
       {!locked && err && <div class="text-bad text-[12px]">Login failed.{rl?.enabled && rl.attemptsRemaining != null && rl.attemptsRemaining < (rl.count ?? 0) ? ` ${rl.attemptsRemaining} of ${rl.count} attempts remaining in this ${rl.windowMinutes}-minute window.` : ''}</div>}
-      <button class="h-[var(--input-h)] mt-1.5 rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled={locked || busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      <button class="h-[var(--input-h)] mt-5 rounded-md bg-accent hover:bg-accent-hi text-white font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed" disabled={locked || busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
     </form>
   )
 }
