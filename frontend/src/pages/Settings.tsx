@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { askConfirm } from '../confirm'
-import { Save, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal, Globe } from 'lucide-preact'
+import { Save, Plug, Plus, Trash2, Power, Search, Mail, Shield, SlidersHorizontal, Globe, Webhook } from 'lucide-preact'
+import { tl } from '../i18n'
 import type { Portal } from './Devices'
 
 interface PluginDoc { _id: string; name?: string; description?: string; enabled?: boolean; version?: number }
 interface ScanHit { ip?: string; state?: number; ver?: string }
+interface HookRow { name: string; url: string; type: string; events: string; recipients: string; enabled: boolean; secret: string; stored: boolean; isNew: boolean }
+const HOOK_TYPES = ['generic', 'slack', 'teams', 'email', 'msg', 'push']
 
 // Server configuration lives here; read-only server state lives on the Server page.
 export function SettingsPage(props: { portal: Portal }) {
@@ -33,6 +36,10 @@ export function SettingsPage(props: { portal: Portal }) {
   const [scanRange, setScanRange] = useState('')
   const [scanResults, setScanResults] = useState<ScanHit[] | null>(null)
   const [scanning, setScanning] = useState(false)
+  const [hooks, setHooks] = useState<HookRow[]>([])
+  const [newHook, setNewHook] = useState({ name: '', type: 'generic', url: '' })
+  const [whBusy, setWhBusy] = useState(false)
+  const whRefetch = useRef(false)
 
   useEffect(() => {
     if (!client) return
@@ -42,6 +49,7 @@ export function SettingsPage(props: { portal: Portal }) {
         else props.portal.toast('Save failed: ' + (m.result ?? ''))
         offCfg()
       } else if (typeof m.data === 'string') {
+        if (whRefetch.current) { whRefetch.current = false; try { hydrateWh(JSON.parse(m.data)) } catch (x) { } }
         if (!loaded.current) {
           loaded.current = true; setCfgText(m.data); setOrig(m.data)
           try { hydrate(JSON.parse(m.data)) } catch (x) { }
@@ -56,10 +64,16 @@ export function SettingsPage(props: { portal: Portal }) {
       if (e.action === 'scanamtdevice' && e.results != null) { setScanResults(Object.values(e.results)); setScanning(false) }
     })
     const offCert = client.on('certinfo', (m: any) => { if (m.certificates) { setCerts(m.certificates); setLeActive(!!m.leActive) } })
+    const offWh = client.on('webhookadmin', (m: any) => {
+      setWhBusy(false)
+      if (m.ok) props.portal.toast(tl('webhook.applied', 'Hook applied — live, no restart'))
+      else props.portal.toast(tl('webhook.failed', 'Hook change rejected') + ': ' + (m.err ?? ''))
+      whRefetch.current = true; client.send({ action: 'serverconfig' })
+    })
     client.send({ action: 'serverconfig' })
     client.send({ action: 'plugins' })
     client.send({ action: 'certinfo' })
-    return () => { offCfg(); offPlug(); offErr(); offScan(); offCert() }
+    return () => { offCfg(); offPlug(); offErr(); offScan(); offCert(); offWh() }
   }, [client])
 
   function hydrate(j: any) {
@@ -75,6 +89,41 @@ export function SettingsPage(props: { portal: Portal }) {
     setScanRange(def.amtmanager?.deviceRelayScanRanges ?? '')
     origKeysRef.current = Object.keys(dom)
     setDomains(Object.keys(dom).map(k => ({ key: k, dns: dom[k]?.dns ?? '', newaccounts: dom[k]?.newaccounts !== false, agentinvitecodes: dom[k]?.agentinvitecodes === true })))
+    hydrateWh(j)
+  }
+
+  function hydrateWh(j: any) {
+    const st = j.Settings ?? j.settings ?? {}
+    const wl = Array.isArray(st.Webhooks) ? st.Webhooks : (Array.isArray(st.webhooks) ? st.webhooks : [])
+    setHooks(wl.filter((h: any) => h != null).map((h: any) => ({
+      name: String(h.Name ?? h.name ?? ''), url: String(h.Url ?? h.url ?? ''),
+      type: String(h.Type ?? h.type ?? 'generic'),
+      events: Array.isArray(h.Events ?? h.events) ? (h.Events ?? h.events).join(', ') : '',
+      recipients: Array.isArray(h.Recipients ?? h.recipients) ? (h.Recipients ?? h.recipients).join(', ') : '',
+      enabled: (h.Enabled ?? h.enabled ?? true) !== false,
+      secret: '', stored: (h.Secret ?? h.secret) != null && (h.Secret ?? h.secret) !== '', isNew: false,
+    })))
+  }
+
+  function sendHook(h: HookRow) {
+    if (!client || whBusy) return
+    const hook: any = { name: h.name.trim(), type: h.type, enabled: h.enabled }
+    if (h.url.trim()) hook.url = h.url.trim()
+    if (h.events.trim()) hook.events = h.events.split(',').map((x) => x.trim()).filter(Boolean)
+    if (h.recipients.trim()) hook.recipients = h.recipients.split(',').map((x) => x.trim()).filter(Boolean)
+    // Sentinel round-trip: blank secret on an existing hook means 'keep stored value' (never displayed, never leaked).
+    if (h.secret.trim()) hook.secret = h.secret.trim(); else if (!h.isNew) hook.secret = '__SECRETCARRY__'
+    setWhBusy(true)
+    client.send({ action: 'webhookadmin', op: h.isNew ? 'add' : 'edit', hook, responseid: 'spa-wh' })
+  }
+
+  function delHook(name: string) {
+    if (!client || whBusy) return
+    askConfirm({ title: tl('webhook.remove', 'Remove Hook'), body: tl('webhook.removeBody', 'Remove notification hook') + ' "' + name + '"?', danger: true, yesLabel: tl('webhook.remove', 'Remove Hook') }).then((ok) => {
+      if (!ok) return
+      setWhBusy(true)
+      client.send({ action: 'webhookadmin', op: 'delete', hook: { name }, responseid: 'spa-wh' })
+    })
   }
 
   function domainPatch() {
@@ -193,6 +242,40 @@ export function SettingsPage(props: { portal: Portal }) {
             ))}
           </div>
         )}
+      </Card>
+
+      <Card title={tl('webhook.title', 'Notification webhooks')} icon={<Webhook size={14} class="text-accent-hi" />}>
+        <div class="grid gap-2">
+          <div class="text-[12px] text-ink-dim">{tl('webhook.hint', 'Event hooks from Settings.Webhooks. Applied and hot-reloaded on save — no restart. Secrets are write-only: stored values are never displayed, blank keeps the current secret.')}</div>
+          {hooks.map((h, i) => (
+            <div key={h.name || i} class="rounded-md border border-line bg-raised/40 p-3 grid gap-2">
+              <div class="flex items-center gap-3">
+                <span class="w-44 font-mono text-[12px] truncate" title={h.name}>{h.name}</span>
+                <select class={inp + ' w-28'} value={h.type} onInput={(e) => setHooks(hooks.map((x, k) => k === i ? { ...x, type: (e.target as HTMLSelectElement).value } : x))}>
+                  {HOOK_TYPES.map((t) => <option value={t}>{t}</option>)}
+                </select>
+                <input class={inp + ' flex-1'} placeholder="https://…" value={h.url} onInput={(e) => setHooks(hooks.map((x, k) => k === i ? { ...x, url: (e.target as HTMLInputElement).value } : x))} />
+                <label class="flex items-center gap-2 text-[12px] text-ink-dim"><Toggle on={h.enabled} set={(v) => setHooks(hooks.map((x, k) => k === i ? { ...x, enabled: v } : x))} /> {tl('webhook.enabled', 'enabled')}</label>
+              </div>
+              <div class="flex items-center gap-3">
+                <input class={inp + ' flex-1'} placeholder={tl('webhook.eventsPh', 'events (comma list; blank = all)')} value={h.events} onInput={(e) => setHooks(hooks.map((x, k) => k === i ? { ...x, events: (e.target as HTMLInputElement).value } : x))} />
+                <input class={inp + ' flex-1'} placeholder={tl('webhook.recipPh', 'recipients (emails / device groups)')} value={h.recipients} onInput={(e) => setHooks(hooks.map((x, k) => k === i ? { ...x, recipients: (e.target as HTMLInputElement).value } : x))} />
+                <input class={inp + ' w-52'} type="password" autocomplete="new-password" placeholder={h.stored ? '••••••••' : tl('webhook.secretPh', 'signing secret (optional)')} value={h.secret} onInput={(e) => setHooks(hooks.map((x, k) => k === i ? { ...x, secret: (e.target as HTMLInputElement).value } : x))} />
+                <button disabled={whBusy || !h.name.trim()} onClick={() => sendHook(h)} class={btnGhost}><Save size={13} /> {tl('common.save', 'Save')}</button>
+                <button disabled={whBusy} title={tl('webhook.remove', 'Remove Hook')} class="p-1.5 rounded text-ink-dim hover:text-bad" onClick={() => delHook(h.name)}><Trash2 size={14} /></button>
+              </div>
+            </div>
+          ))}
+          <div class="flex items-center gap-2 pt-1 border-t border-line/40">
+            <input class={inp + ' w-44'} placeholder={tl('webhook.newName', 'new hook name')} value={newHook.name} onInput={(e) => setNewHook({ ...newHook, name: (e.target as HTMLInputElement).value })} />
+            <select class={inp + ' w-28'} value={newHook.type} onInput={(e) => setNewHook({ ...newHook, type: (e.target as HTMLSelectElement).value })}>
+              {HOOK_TYPES.map((t) => <option value={t}>{t}</option>)}
+            </select>
+            <input class={inp + ' flex-1'} placeholder="https://hooks.example.com/…" value={newHook.url} onInput={(e) => setNewHook({ ...newHook, url: (e.target as HTMLInputElement).value })} />
+            <button disabled={whBusy || !/^[A-Za-z0-9_.-]{1,48}$/.test(newHook.name.trim())} class={btnGhost}
+              onClick={() => { sendHook({ ...newHook, events: '', recipients: '', secret: '', stored: false, enabled: false, isNew: true }); setNewHook({ name: '', type: 'generic', url: '' }) }}><Plus size={13} /> {tl('webhook.add', 'Add hook')}</button>
+          </div>
+        </div>
       </Card>
 
       <div class="flex justify-end">
