@@ -3010,6 +3010,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     break;
                 }
             case 'addlocaldevice':
+                if ((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 4096) != 0)) { if (command.responseid != null) obj.send({ action: command.action, responseid: command.responseid, result: 'Permission denied' }); break; } // S-B: right 4096 blocks user-initiated device creation (agent self-registration unaffected)
                 {
                     var err = null;
                     // Perform input validation
@@ -3049,6 +3050,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     break;
                 }
             case 'addamtdevice':
+                if ((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 4096) != 0)) { if (command.responseid != null) obj.send({ action: command.action, responseid: command.responseid, result: 'Permission denied' }); break; } // S-B: right 4096 blocks user-initiated device creation (agent self-registration unaffected)
                 {
                     if (args.wanonly == true) return; // This is a WAN-only server, local Intel AMT computers can't be added
                     var err = null;
@@ -5412,11 +5414,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
             case 'plugin': {
-                if (parent.parent.pluginHandler == null) break; // If the plugin's are not supported, reject this command.
+                if (parent.parent.pluginHandler == null) break; // If the plugin's are not supported, reject this command
                 command.userid = user._id;
                 if (command.routeToNode === true) {
                     routeCommandToNode(command);
                 } else {
+                    // S-B floor for SERVER-SIDE plugin actions: node-routed calls keep relying on per-node rights; server actions require an explicit plugin ACL (registered permissions), else at least one site right, else a plugin-level .userCalls opt-in for self-scoped plugins.
+                    var plgOk = null;
+                    try {
+                        if (typeof parent.parent.pluginHandler.getPluginPermissions == 'function' && parent.parent.pluginHandler.getPluginPermissions(command.plugin) != null) { plgOk = (parent.parent.pluginHandler.checkPluginPermission(user, command.plugin, 'serveraction') === true); }
+                    } catch (ex) { plgOk = null; }
+                    if (plgOk == null) plgOk = ((user.siteadmin != null && user.siteadmin !== 0) || (parent.parent.pluginHandler.plugins[command.plugin] != null && parent.parent.pluginHandler.plugins[command.plugin].userCalls === true));
+                    if (plgOk !== true) { if (command.responseid != null) obj.send({ action: 'plugin', responseid: command.responseid, result: 'Permission denied' }); break; }
                     try {
                         parent.parent.pluginHandler.plugins[command.plugin].serveraction(command, obj, parent);
                     } catch (ex) { console.log('Error loading plugin handler (' + ex + ')'); }
@@ -6207,6 +6216,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
             case 'importamtdevices': {
+                if ((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 4096) != 0)) { if (command.responseid != null) obj.send({ action: command.action, responseid: command.responseid, result: 'Permission denied' }); break; } // S-B: right 4096 blocks user-initiated device creation (agent self-registration unaffected)
                 if ((command.amtdevices == null) || (command.meshid == null) || (typeof command.meshid != 'string') || (command.meshid.startsWith('mesh/' + domain.id + '/') == false)) return;
                 const mesh = parent.meshes[command.meshid];
                 if ((mesh == null) || (mesh.mtype != 1) || (parent.GetMeshRights(user, command.meshid) & MESHRIGHT_EDITMESH) == 0) return null; // This user must have mesh rights to edit the device group
@@ -7931,7 +7941,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             let idx = -1; for (let i = 0; i < list.length; i++) { if (getname(list[i]) === command.hook.name) { idx = i; break; } }
             if (op === 'add' && idx >= 0) { ack({ ok: false, err: 'hook exists: ' + command.hook.name }); return; }
             if (op === 'edit' && idx < 0) { ack({ ok: false, err: 'unknown hook: ' + command.hook.name }); return; }
-            if (idx >= 0) { const merged = Object.assign({}, list[idx], entry); if (entry.Secret == null) { } list[idx] = merged; }
+            if (idx >= 0) {
+                // S-B fix (#194 divergence): a masked read round-trips '__SECRETCARRY__' — never persist it; restore real bytes from disk, else from the running notifier.
+                if (entry.Secret == null || entry.Secret == '__SECRETCARRY__') {
+                    const o = (list[idx].Secret != null) ? list[idx].Secret : list[idx].secret;
+                    if (o != null && o != '__SECRETCARRY__') { entry.Secret = o; }
+                    else {
+                        let rs = null; try { const nt = parent.parent.notifier; if (nt != null && Array.isArray(nt.hooks)) { for (const h2 of nt.hooks) { if (h2.name === command.hook.name && h2.secret != null) rs = h2.secret; } } } catch (ex) { }
+                        if (rs != null) entry.Secret = rs; else delete entry.Secret;
+                    }
+                }
+                list[idx] = Object.assign({}, list[idx], entry);
+            }
             else list.push(entry);
         } else if (op === 'delete') {
             if (typeof command.hook != 'object' || command.hook == null || typeof command.hook.name !== 'string') { ack({ ok: false, err: 'name required' }); return; }
