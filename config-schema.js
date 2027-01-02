@@ -177,4 +177,15 @@ function validateConfig (config) {
     return rep
 }
 
-module.exports = { validateConfig }
+function maskWebhookSecrets (configJsonText) {
+    // P4 admin hygiene: replace every Settings.Webhooks[].Secret with the carry sentinel. Returns masked text (input untouched on any parse issue).
+    try {
+        const o = JSON.parse(configJsonText);
+        const s = o.Settings || o.settings; if (s == null) return configJsonText;
+        const wl = s.Webhooks || s.webhooks; if (!Array.isArray(wl)) return configJsonText;
+        for (const w of wl) { if (w != null && typeof w == 'object') { if (w.Secret != null) w.Secret = '__SECRETCARRY__'; if (w.secret != null) w.secret = '__SECRETCARRY__'; } }
+        return JSON.stringify(o);
+    } catch (ex) { return configJsonText; }
+};
+
+module.exports = { validateConfig, maskWebhookSecrets }

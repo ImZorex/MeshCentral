@@ -50,7 +50,7 @@ module.exports.Create = function (parent, options, transport) {
             type: (['generic', 'slack', 'teams', 'email', 'msg', 'push'].indexOf(src.type) >= 0) ? src.type : 'generic',
             url: null, enabled: (src.enabled === true), disabled: false, failCount: 0,
             events: Array.isArray(src.events) ? src.events : null,   // null = all; entries: 'node', 'user', 'authok', 'authfail', action names, wildcards 'node:*' unsupported in S1
-            secret: (typeof src.secret == 'string' && src.secret.length > 0) ? src.secret : null, auditSent: (src.auditsent === true),
+            secret: (typeof src.secret == 'string' && src.secret.length > 0 && src.secret != '__SECRETCARRY__') ? src.secret : null, auditSent: (src.auditsent === true),
             recipients: Array.isArray(src.recipients) ? src.recipients : null, to: (typeof src.to == 'string') ? src.to : null, subject: (typeof src.subject == 'string') ? src.subject : null, icon: (typeof src.icon == 'number') ? src.icon : 15, ttl: (typeof src.ttl == 'number') ? src.ttl : 300,
             groups: Array.isArray(src.groups) ? src.groups : null,   // null = all; match against storeEvent.ids prefixes
             queue: [], sending: false, queuesize: (typeof src.queuesize == 'number') ? src.queuesize : api.queueMax
@@ -231,6 +231,14 @@ module.exports.Create = function (parent, options, transport) {
     api.signBody = function (hook, data) {
         if (hook.secret == null) return null;
         return 'sha256=' + crypto.createHmac('sha256', hook.secret).update(data).digest('hex');
+    };
+    api.carrySecrets = function (prev) {
+        try {
+            if (prev == null || !Array.isArray(prev.hooks)) return;
+            for (const h of api.hooks) {
+                if (h.secret == null) { const o = prev.hooks.filter(function (x) { return x.name == h.name; })[0]; if (o != null && o.secret != null) h.secret = o.secret; }
+            }
+        } catch (ex) { }
     };
     api.stats = function () { return { hooks: api.hooks.map(h => ({ name: h.name, type: h.type, host: h.host ? h.host : null, enabled: h.enabled && !h.disabled, queued: h.queue.length, signed: h.secret != null, signed: h.secret != null })), sent: api.sent, failed: api.failed, disabled: api.disabled }; };
     return api;

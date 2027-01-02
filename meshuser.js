@@ -6374,6 +6374,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         'serverupdate': serverCommandServerUpdate,
         'serverversion': serverCommandServerVersion,
         'webhooks': serverCommandWebhooks,
+        'webhookadmin': serverCommandWebhookAdmin,
         'setClip': serverCommandSetClip,
         'smsuser': serverCommandSmsUser,
         'msguser': serverCommandMsgUser,
@@ -7746,7 +7747,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         if (command.set === undefined) {
             // Load the server config.json. This is a sensitive file so care must be taken to only send to trusted administrators.
             if (userHasSiteUpdate() && (domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.config === true))) {
-                fs.readFile(configFilePath, 'utf8', function (err, data) { obj.send({ action: 'serverconfig', data: data }); });
+                fs.readFile(configFilePath, 'utf8', function (err, data) {
+                    // P4 admin hygiene: webhook Secrets masked on read; real values stay file-only (sentinel round-trips).
+                    try { if (data != null) data = require(require('path').join(__dirname, 'config-schema.js')).maskWebhookSecrets(data); } catch (ex) { }
+                    obj.send({ action: 'serverconfig', data: data });
+                });
             }
             return;
         }
@@ -7757,7 +7762,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             var parsed = null;
             try { parsed = JSON.parse(command.set); } catch (ex) { ack('Invalid JSON: ' + ex); return; }
             if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) { ack('Invalid configuration'); return; }
-            var writeIt = function (final) { try { fs.writeFileSync(configFilePath, JSON.stringify(final, null, 2)); } catch (ex3) { ack('Write failed: ' + ex3); return; } ack('ok'); };
+            var writeIt = function (final) { try {
+                    try { // carry sentinel never becomes a real secret: restore from on-disk by hook name
+                        const prev = JSON.parse(fs.readFileSync(configFilePath, 'utf8'));
+                        const gs = function (x) { const s = x.Settings || x.settings || {}; return s.Webhooks || s.webhooks || null; };
+                        const fix = function (arr, old) { if (!Array.isArray(arr)) return; for (const h of arr) { if (h != null && (h.Secret == '__SECRETCARRY__' || h.secret == '__SECRETCARRY__')) { const key = (h.Secret != null) ? 'Secret' : 'secret'; const o = (old || []).filter(function (x) { return x != null && (x.Name || x.name) == (h.Name || h.name); })[0]; if (o != null) h[key] = (o.Secret != null) ? o.Secret : o.secret; else delete h[key]; } } };
+                        fix(gs(final), gs(prev));
+                    } catch (ex) { }
+                    fs.writeFileSync(configFilePath, JSON.stringify(final, null, 2)); } catch (ex3) { ack('Write failed: ' + ex3); return; } ack('ok'); };
             fs.readFile(configFilePath, 'utf8', function (err, data) {
                 if (!err && data != null) { try { fs.writeFileSync(common.joinPath(parent.parent.datapath, 'config.json.bak'), data); } catch (ex2) { } }
                 if (command.merge === true) {
@@ -7886,6 +7898,55 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         // Perform server update
         if (userHasSiteUpdate() && domainHasMyServerUpgrade() && !((command.version != null) && (typeof command.version != 'string')))
             parent.parent.performServerUpdate(command.version);
+    }
+
+    function serverCommandWebhookAdmin(command) {
+        // P4 admin CRUD for Settings.Webhooks: file read-modify-write with backup (posture = serverconfig set),
+        // secrets never returned on any read path, hot-reload applies without restart. Full site admin only.
+        var ack = function (r) { if (command.responseid != null) obj.send(Object.assign({ action: 'webhookadmin', responseid: command.responseid }, r)); };
+        if ((user == null) || (user.siteadmin !== SITERIGHT_ADMIN)) { ack({ ok: false, err: 'Insufficient user rights' }); return; }
+        const cpath = common.joinPath(parent.parent.datapath, (parent.parent.args.configfile != null) ? parent.parent.args.configfile : 'config.json');
+        let cfg = null;
+        try { cfg = JSON.parse(fs.readFileSync(cpath, 'utf8')); } catch (ex) { ack({ ok: false, err: 'cannot read config.json: ' + ex }); return; }
+        const section = cfg.Settings || cfg.settings || null;
+        if (section == null) { ack({ ok: false, err: 'no Settings section' }); return; }
+        const wkey = (section.Webhooks != null) ? 'Webhooks' : 'webhooks';
+        if (!Array.isArray(section[wkey])) section[wkey] = [];
+        const list = section[wkey];
+        const getname = function (h) { const n = (h != null) ? (h.Name != null ? h.Name : h.name) : null; return (typeof n == 'string') ? n : null; };
+        const op = command.op;
+        if (op === 'add' || op === 'edit') {
+            if (command.hook == null || typeof command.hook !== 'object' || typeof command.hook.name !== 'string') { ack({ ok: false, err: 'hook object with name required' }); return; }
+            const entry = { Name: command.hook.name }; if (typeof command.hook.type == 'string') entry.Type = command.hook.type; else if (op === 'add') entry.Type = 'generic'; if (command.hook.enabled !== undefined) entry.Enabled = (command.hook.enabled === true);
+            if (typeof command.hook.url == 'string') entry.Url = command.hook.url;
+            if (Array.isArray(command.hook.events)) entry.Events = command.hook.events;
+            if (Array.isArray(command.hook.groups)) entry.Groups = command.hook.groups;
+            if (command.hook.allowInsecureLocal === true) entry.AllowInsecureLocal = true;
+            if (typeof command.hook.secret == 'string' && command.hook.secret.length > 0) entry.Secret = command.hook.secret;
+            if (command.hook.auditSent === true) entry.AuditSent = true;
+            if (Array.isArray(command.hook.recipients)) entry.Recipients = command.hook.recipients;
+            if (typeof command.hook.to == 'string') entry.To = command.hook.to;
+            let idx = -1; for (let i = 0; i < list.length; i++) { if (getname(list[i]) === command.hook.name) { idx = i; break; } }
+            if (op === 'add' && idx >= 0) { ack({ ok: false, err: 'hook exists: ' + command.hook.name }); return; }
+            if (op === 'edit' && idx < 0) { ack({ ok: false, err: 'unknown hook: ' + command.hook.name }); return; }
+            if (idx >= 0) { const merged = Object.assign({}, list[idx], entry); if (entry.Secret == null) { } list[idx] = merged; }
+            else list.push(entry);
+        } else if (op === 'delete') {
+            if (typeof command.hook != 'object' || command.hook == null || typeof command.hook.name !== 'string') { ack({ ok: false, err: 'name required' }); return; }
+            let idx = -1; for (let i = 0; i < list.length; i++) { if (getname(list[i]) === command.hook.name) { idx = i; break; } }
+            if (idx < 0) { ack({ ok: false, err: 'unknown hook: ' + command.hook.name }); return; }
+            list.splice(idx, 1);
+        } else { ack({ ok: false, err: 'unknown op' }); return; }
+        try {
+            const r = require(parent.parent.path.join(__dirname, 'config-schema.js')).validateConfig(cfg);
+            const bad = r.errors.filter(function (e) { return String(e.path).toLowerCase().indexOf('webhooks') >= 0; });
+            if (bad.length > 0) { ack({ ok: false, err: 'schema validation failed: ' + JSON.stringify(bad) }); return; }
+        } catch (ex) { }
+        try { fs.writeFileSync(cpath + '.bak', fs.readFileSync(cpath)); } catch (ex) { }
+        try { fs.writeFileSync(cpath, JSON.stringify(cfg, null, 2)); } catch (ex) { ack({ ok: false, err: 'write failed: ' + ex }); return; }
+        try { parent.parent.reloadWebhooks(); } catch (ex) { }
+        try { parent.parent.DispatchEvent(['*', 'server'], obj, { etype: 'webhook', action: 'configchange', msg: op + ' by ' + ((user != null) ? user.name : '?'), nolog: 1 }); } catch (ex) { }
+        ack({ ok: true, applied: 'hot' });
     }
 
     function serverCommandWebhooks(command) {
