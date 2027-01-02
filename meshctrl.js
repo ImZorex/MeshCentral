@@ -1432,7 +1432,19 @@ function serverConnect() {
         switch (settings.cmd) {
             case 'serverinfo': { break; }
             case 'serverversion': { ws.send(JSON.stringify({ action: 'serverversion', responseid: 'meshctrl' })); break; }
-            case 'webhooks': { ws.send(JSON.stringify({ action: 'webhooks', responseid: 'meshctrl', test: (args.test != null) ? args.test : undefined })); break; }
+            case 'webhooks': {
+                if (args.add != null || args.set != null || args.delete != null) {
+                    const op = (args.delete != null) ? 'delete' : (args.set != null ? 'edit' : 'add');
+                    let hook = { name: (args.delete != null) ? args.delete : (args.add || args.set) };
+                    if (op !== 'delete') {
+                        hook = { name: (args.add || args.set), type: args.type, url: args.hookurl, secret: args.hooksecret, events: (args.events != null) ? String(args.events).split(',') : undefined, recipients: (args.recipients != null) ? String(args.recipients).split(',') : undefined, allowInsecureLocal: (args.insecure != null && String(args.insecure).toLowerCase() != 'false') }; if (args.enabled != null) hook.enabled = (String(args.enabled).toLowerCase() != 'false');
+                    }
+                    ws.send(JSON.stringify({ action: 'webhookadmin', responseid: 'meshctrl', op: op, hook: hook }));
+                } else {
+                    ws.send(JSON.stringify({ action: 'webhooks', responseid: 'meshctrl', test: (args.test != null) ? args.test : undefined }));
+                }
+                break;
+            }
             case 'userinfo': { break; }
             case 'listusers': { ws.send(JSON.stringify({ action: 'users', responseid: 'meshctrl' })); break; }
             case 'listusersessions': { ws.send(JSON.stringify({ action: 'wssessioncount', responseid: 'meshctrl' })); break; }
@@ -2139,6 +2151,11 @@ function serverConnect() {
             return;
         }
         switch (data.action) {
+                    case 'webhookadmin': {
+                        if (data.ok === true) { console.log('Webhook config updated (' + data.applied + ').'); process.exit(0); }
+                        console.log('Webhook config update failed: ' + (data.err || 'error')); process.exit(1);
+                        break;
+                    }
                     case 'webhooks': {
                         if (data.ok === false) { console.log('Webhooks: ' + (data.error || data.err || 'error')); process.exit(1); }
                         console.log('Webhook hooks: ' + data.stats.hooks.length);

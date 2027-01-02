@@ -2197,10 +2197,20 @@ function applyHashPepper() {
                     }
 
                     // Setup P4 notification hooks (server event -> webhook fan-out). Default-off: absent config = never created.
-                    if (Array.isArray(config.settings.webhooks) && config.settings.webhooks.length > 0) {
-                        obj.notifier = require('./notifications.js').Create(obj, { hooks: config.settings.webhooks });
-                        console.log('MeshCentral notification hooks: ' + config.settings.webhooks.length + ' hook(s) configured.'); console.log('NHSTATS', JSON.stringify(obj.notifier.stats()));
-                    }
+                    obj.reloadWebhooks = function () {
+                        let hooks = [];
+                        try {
+                            const cfgFile = (typeof obj.args.configfile == 'string') ? obj.args.configfile : 'config.json';
+                            const cfgp2 = JSON.parse(require('fs').readFileSync(require('path').join(obj.datapath, cfgFile), 'utf8'));
+                            const sect = cfgp2.Settings || cfgp2.settings || {};
+                            if (Array.isArray(sect.Webhooks)) hooks = sect.Webhooks; else if (Array.isArray(sect.webhooks)) hooks = sect.webhooks;
+                        } catch (ex) { console.log('MeshCentral webhook reload: cannot reread config.json (' + ex.message + ')'); }
+                        const prev = obj.notifier;
+                        obj.notifier = (hooks.length > 0) ? require('./notifications.js').Create(obj, { hooks: hooks }) : null;
+                        if (obj.notifier != null && prev != null && typeof prev.carrySecrets == 'function') obj.notifier.carrySecrets(prev);
+                        console.log('MeshCentral notification hooks: ' + hooks.length + ' hook(s) configured.');
+                    };
+                    if (Array.isArray(config.settings.webhooks) && config.settings.webhooks.length > 0) obj.reloadWebhooks();
 
                     // Setup web based push notifications
                     if ((typeof config.settings.webpush == 'object') && (typeof config.settings.webpush.email == 'string')) {
