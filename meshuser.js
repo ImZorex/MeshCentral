@@ -6373,6 +6373,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         'servertimelinestats': serverCommandServerTimelineStats,
         'serverupdate': serverCommandServerUpdate,
         'serverversion': serverCommandServerVersion,
+        'webhooks': serverCommandWebhooks,
         'setClip': serverCommandSetClip,
         'smsuser': serverCommandSmsUser,
         'msguser': serverCommandMsgUser,
@@ -7885,6 +7886,23 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         // Perform server update
         if (userHasSiteUpdate() && domainHasMyServerUpgrade() && !((command.version != null) && (typeof command.version != 'string')))
             parent.parent.performServerUpdate(command.version);
+    }
+
+    function serverCommandWebhooks(command) {
+        // P4 S2: report (and optionally test) notification webhook hooks. Site admin only. Secrets are never returned.
+        if ((user != null) && (user.siteadmin == 4294967295)) {
+            var r = { action: 'webhooks', responseid: command.responseid };
+            if (parent.parent.notifier == null) { r.ok = false; r.error = 'notifier disabled, no Settings.Webhooks configured'; }
+            else {
+                r.ok = true; r.stats = parent.parent.notifier.stats();
+                if (typeof command.test == 'string') {
+                    const hook = parent.parent.notifier.hooks.filter(function (x) { return x.name == command.test; })[0];
+                    r.test = (hook == null) ? ('unknown hook: ' + command.test) : 'queued for hook: ' + command.test;
+                    if (hook != null) parent.parent.notifier.testHook(hook);
+                }
+            }
+            obj.send(r);
+        } else { obj.send({ action: 'webhooks', responseid: command.responseid, ok: false, err: 'Insufficient user rights' }); }
     }
 
     function serverCommandServerVersion(command) {

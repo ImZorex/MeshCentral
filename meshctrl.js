@@ -47,7 +47,7 @@ function loadConfigArgs() {
         return {};
     }
 }
-const possibleCommands = ['edituser', 'listusers', 'listusersessions', 'listdevicegroups', 'listdevices', 'listusersofdevicegroup', 'listevents', 'logintokens', 'serverinfo', 'serverversion', 'userinfo', 'adduser', 'removeuser', 'adddevicegroup', 'removedevicegroup', 'editdevicegroup', 'broadcast', 'showevents', 'addusertodevicegroup', 'removeuserfromdevicegroup', 'addusertodevice', 'removeuserfromdevice', 'sendinviteemail', 'generateinvitelink', 'config', 'movetodevicegroup', 'deviceinfo', 'removedevice', 'editdevice', 'addlocaldevice', 'addamtdevice', 'addusergroup', 'listusergroups', 'removeusergroup', 'runcommand', 'shell', 'upload', 'download', 'deviceopenurl', 'devicemessage', 'devicetoast', 'addtousergroup', 'removefromusergroup', 'removeallusersfromusergroup', 'devicesharing', 'devicepower', 'indexagenterrorlog', 'agentdownload', 'report', 'grouptoast', 'groupmessage', 'webrelay'];
+const possibleCommands = ['webhooks', 'edituser', 'listusers', 'listusersessions', 'listdevicegroups', 'listdevices', 'listusersofdevicegroup', 'listevents', 'logintokens', 'serverinfo', 'serverversion', 'userinfo', 'adduser', 'removeuser', 'adddevicegroup', 'removedevicegroup', 'editdevicegroup', 'broadcast', 'showevents', 'addusertodevicegroup', 'removeuserfromdevicegroup', 'addusertodevice', 'removeuserfromdevice', 'sendinviteemail', 'generateinvitelink', 'config', 'movetodevicegroup', 'deviceinfo', 'removedevice', 'editdevice', 'addlocaldevice', 'addamtdevice', 'addusergroup', 'listusergroups', 'removeusergroup', 'runcommand', 'shell', 'upload', 'download', 'deviceopenurl', 'devicemessage', 'devicetoast', 'addtousergroup', 'removefromusergroup', 'removeallusersfromusergroup', 'devicesharing', 'devicepower', 'indexagenterrorlog', 'agentdownload', 'report', 'grouptoast', 'groupmessage', 'webrelay'];
 if (args.proxy != null) { try { require('https-proxy-agent'); } catch (ex) { console.log('Missing module "https-proxy-agent", type "npm install https-proxy-agent" to install it.'); return; } }
 
 if (args['_'].length == 0) {
@@ -134,6 +134,7 @@ if (args['_'].length == 0) {
         case 'indexagenterrorlog': { indexAgentErrorLog(); return; }
         case 'serverinfo': { ok = true; break; }
         case 'serverversion': { ok = true; break; }
+        case 'webhooks': { ok = true; break; }
         case 'userinfo': { ok = true; break; }
         case 'listusers': { ok = true; break; }
         case 'listusersessions': { ok = true; break; }
@@ -1431,6 +1432,7 @@ function serverConnect() {
         switch (settings.cmd) {
             case 'serverinfo': { break; }
             case 'serverversion': { ws.send(JSON.stringify({ action: 'serverversion', responseid: 'meshctrl' })); break; }
+            case 'webhooks': { ws.send(JSON.stringify({ action: 'webhooks', responseid: 'meshctrl', test: (args.test != null) ? args.test : undefined })); break; }
             case 'userinfo': { break; }
             case 'listusers': { ws.send(JSON.stringify({ action: 'users', responseid: 'meshctrl' })); break; }
             case 'listusersessions': { ws.send(JSON.stringify({ action: 'wssessioncount', responseid: 'meshctrl' })); break; }
@@ -2137,6 +2139,13 @@ function serverConnect() {
             return;
         }
         switch (data.action) {
+                    case 'webhooks': {
+                        if (data.ok === false) { console.log('Webhooks: ' + (data.error || data.err || 'error')); process.exit(1); }
+                        console.log('Webhook hooks: ' + data.stats.hooks.length);
+                        for (const h of data.stats.hooks) console.log('  ' + h.name + ' [' + h.type + '] host=' + (h.host || '?') + ' enabled=' + h.enabled + ' queued=' + h.queued + ' signed=' + h.signed);
+                        console.log('  sent=' + data.stats.sent + ' failed=' + data.stats.failed + ' disabled=' + data.stats.disabled + (data.test ? ('  test: ' + data.test) : ''));
+                        process.exit(0);
+                    }
             case 'serverinfo': { // SERVERINFO
                 settings.currentDomain = data.serverinfo.domain;
                 if (settings.cmd == 'serverinfo') {

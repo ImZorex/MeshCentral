@@ -2656,7 +2656,6 @@ function applyHashPepper() {
             }
             storeEvent.ids = ids;
             obj.db.StoreEvent(storeEvent);
-            if (process.env.NHDBG) console.log('NHDBG dispatch etype=', storeEvent.etype, 'action=', storeEvent.action, 'notifier=', obj.notifier != null);
             if (obj.notifier != null) { try { obj.notifier.emit(storeEvent); } catch (ex) { } }
         }
         const targets = []; // List of targets we dispatched the event to, we don't want to dispatch to the same target twice.
