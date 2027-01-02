@@ -224,7 +224,7 @@ export function UsersPage(props: { portal: Portal; users: McUser[]; groups: any[
             <SortHeader u={su} col="name" label="Display name" />
             <SortHeader u={su} col="email" label="Email" />
             <th class="px-3 font-medium w-36 h-[var(--row-h)]">Role</th>
-            <th class="px-3 font-medium h-[var(--row-h)]">Groups</th>
+            <th class="px-3 font-medium h-[var(--row-h)]">Device Groups</th>
             <th class="px-3 font-medium w-40 text-right h-[var(--row-h)]">Actions</th>
           </tr></thead>
           <tbody>

@@ -6,7 +6,7 @@ const STRINGS: Record<string, Partial<Record<Lang, string>>> = {
   'nav.dashboard': { en: 'Dashboard', 'zh-CN': '仪表板' },
   'nav.devices': { en: 'Devices', 'zh-CN': '设备' },
   'nav.users': { en: 'Users', 'zh-CN': '用户' },
-  'nav.groups': { en: 'Groups', 'zh-CN': '分组' },
+  'nav.groups': { en: 'Device Groups', 'zh-CN': '设备组' },
   'nav.policies': { en: 'Policies', 'zh-CN': '策略' },
   'onboard.title': { en: 'Welcome to MeshCentral Next', 'zh-CN': '欢迎使用 MeshCentral Next' },
   'onboard.subtitle': { en: 'Three steps to get your fleet online.', 'zh-CN': '三步让您的设备集群接入网络' },
