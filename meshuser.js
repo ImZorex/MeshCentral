@@ -1512,7 +1512,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             case 'edituser':
                 {
                     // Must be user administrator or edit self.
-                    if (((user.siteadmin & 2) == 0) && (user._id != command.id)) break;
+                    if (((user.siteadmin & 2) == 0) && (user._id != command.id)) { if (command.responseid != null) obj.send({ action: 'edituser', responseid: command.responseid, result: 'Permission denied' }); break; }
 
                     // User the username as userid if needed
                     if ((typeof command.username == 'string') && (command.userid == null)) { command.userid = command.username; }
@@ -2057,7 +2057,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             }
             case 'activesessions': {
                 // P3c: live user sessions view (admin: MANAGEUSERS or SERVERADMIN)
-                if (((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 10) === 0))) break;
+                if (((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 16) === 0))) { if (command.responseid != null) obj.send({ action: command.action, responseid: command.responseid, result: 'Permission denied' }); break; } // S-A: was decimal 10 (=FILEACCESS|MANAGEUSERS); intent is SERVERUPDATE
                 const sess = []
                 for (const wid in parent.wssessions2) {
                     const ws2 = parent.wssessions2[wid]
@@ -2073,7 +2073,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 obj.send({ action: 'activesessions', sessions: sess })
             } break;
             case 'kicksession': {
-                if (((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 10) === 0))) break;
+                if (((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 16) === 0))) { if (command.responseid != null) obj.send({ action: command.action, responseid: command.responseid, result: 'Permission denied' }); break; } // S-A: was decimal 10 (=FILEACCESS|MANAGEUSERS); intent is SERVERUPDATE
                 if (typeof command.sessionid !== 'string') break;
                 const xs = parent.wssessions2[command.sessionid]
                 if (xs == null || xs.domainid !== domain.id) break;
@@ -2398,6 +2398,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
             // ---- P3d: agent policies (db type 'policy', policytype 2) ----
             case 'getpolicylist': {
+                if ((user.siteadmin !== SITERIGHT_ADMIN) && ((user.siteadmin & 16) === 0)) { if (command.responseid != null) obj.send({ action: 'policylist', responseid: command.responseid, result: 'Permission denied', policies: [] }); break; } // S-A: read parity with policy write gate
                 const pol = []
                 db.GetAllType('policy', function (err, docs) {
                     for (const d of (docs || [])) { if (d.domain === domain.id && d.policytype === 2) pol.push({ _id: d._id, name: d.name, created: d.created, data: d.data }) }
@@ -5502,6 +5503,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
             case 'amtsetupbin': {
+                if (user.siteadmin !== SITERIGHT_ADMIN) { if (command.responseid != null) obj.send({ action: 'amtsetupbin', responseid: command.responseid, result: 'Permission denied' }); break; } // S-A: bin embeds domain AMT secrets
                 if ((command.oldmebxpass != 'admin') && (common.validateString(command.oldmebxpass, 8, 16) == false)) break; // Check password
                 if (common.validateString(command.newmebxpass, 8, 16) == false) break; // Check password
                 if ((command.baremetal) && (parent.parent.amtProvisioningServer != null)) {
@@ -7951,6 +7953,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     function serverCommandWebhooks(command) {
         // P4 S2: report (and optionally test) notification webhook hooks. Site admin only. Secrets are never returned.
+        if ((user == null) || (user.siteadmin != 4294967295)) { if (command.responseid != null) obj.send({ action: 'webhooks', responseid: command.responseid, ok: false, error: 'Permission denied' }); return; } // S-A deny-ack
         if ((user != null) && (user.siteadmin == 4294967295)) {
             var r = { action: 'webhooks', responseid: command.responseid };
             if (parent.parent.notifier == null) { r.ok = false; r.error = 'notifier disabled, no Settings.Webhooks configured'; }
