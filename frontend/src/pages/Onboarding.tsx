@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { tl } from '../i18n'
-import { UsersRound, Link2, RadioTower, PartyPopper, Copy, Check } from 'lucide-preact'
+import { Boxes, Link2, RadioTower, PartyPopper, Copy, Check } from 'lucide-preact'
 import type { Portal } from './Devices'
 import { Card, btn, btnGhost } from '../ui'
 
@@ -103,7 +103,7 @@ export function OnboardingPage(props: { portal: Portal; groups: { id: string; na
         <span class="text-[11px] text-ink-dim ml-2 tabular-nums">{Math.min(step, 4)} / 4</span>
       </div>
 
-      <Card title="1 · Create a device group" icon={<UsersRound size={14} class="text-accent-hi" />}>
+      <Card title="1 · Create a device group" icon={<Boxes size={14} class="text-accent-hi" />}>
         <div class="flex items-center gap-2">
           {badge(0)}
           <input class="flex-1 h-[var(--input-h)] px-3 rounded-md bg-raised border border-line text-[13px] outline-none focus:border-accent" value={gName} disabled={step >= 1} onInput={(e) => setGName((e.target as HTMLInputElement).value)} />

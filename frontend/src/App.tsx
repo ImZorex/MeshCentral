@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useStaleBundle } from './useStaleBundle'
 
 import { PwInput } from './pw'
-import {LayoutDashboard, Monitor, Users, UsersRound, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
+import {LayoutDashboard, Monitor, Users, Boxes, ScrollText, Settings, Download, ServerIcon, UserCircle, LogOut,
   Moon, Sun, Rows3, Rows4, Plug, Unplug, RefreshCw,
   Activity, ShieldCheck, Share2, Sparkles, MessageCircle} from 'lucide-preact'
 import BrandMark from './BrandMark'
@@ -33,7 +33,7 @@ import { messenger } from './messenger/store'
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/devices', label: 'Devices', icon: Monitor },
-  { path: '/groups', label: 'Device groups', icon: UsersRound },
+  { path: '/groups', label: 'Device Groups', icon: Boxes },
   { path: '/users', label: 'Users', icon: Users },
   { path: '/sessions', label: 'Sessions', icon: Activity },
   { path: '/policies', label: 'Policies', icon: ShieldCheck },

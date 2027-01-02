@@ -33,7 +33,7 @@ export function DashboardPage(props: { portal: Portal; groups: McGroup[]; users:
       <div class="grid grid-cols-2 md:grid-cols-4 gap-[var(--gap)]">
         <Stat icon={Activity} label="Online" value={online} tone="text-ok" numTone="text-accent-hi" to="#/devices" />
         <Stat icon={Boxes} label="Devices" value={devices.length} tone="text-accent" numTone="text-accent" to="#/devices" />
-        <Stat icon={Shield} label="Groups" value={props.groups.length} tone="text-accent-hi" numTone="text-accent-hi/80" to="#/groups" />
+        <Stat icon={Shield} label="Device Groups" value={props.groups.length} tone="text-accent-hi" numTone="text-accent-hi/80" to="#/groups" />
         <Stat icon={Server} label="Admins" value={admins} tone="text-accent/75" numTone="text-accent/60" to="#/users" />
       </div>
 
