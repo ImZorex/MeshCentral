@@ -35,7 +35,7 @@ const SETTINGS = {
     logservicename: [isStr, 'Settings.logservicename must be a non-empty string'],
     opentelemetry: [isBool, 'Settings.opentelemetry must be true/false'],
     cookiesecure: [(v) => typeof v === 'boolean' || (typeof v === 'string' && ['auto','true','false'].indexOf(v.toLowerCase()) >= 0), 'Settings.cookiesecure must be true, false, or "auto"'],
-    webhooks: [(v) => Array.isArray(v) && v.every(x => { if (x == null || typeof x !== 'object') return false; const u = (x.url !== undefined) ? x.url : x.Url, t = (x.type !== undefined) ? x.type : x.Type; return typeof u === 'string' && (t === undefined || ['generic','slack','teams'].indexOf(String(t).toLowerCase()) >= 0); }), 'Settings.webhooks must be an array of { Name, Type: generic|slack|teams, Url, Events?, Groups?, Enabled, Secret?, AuditSent? }'],
+    webhooks: [(v) => Array.isArray(v) && v.every(x => { if (x == null || typeof x !== 'object') return false; const u = (x.url !== undefined) ? x.url : x.Url, t = (x.type !== undefined) ? x.type : x.Type; return (typeof u === 'string' || (['email','msg','push'].indexOf(String(t).toLowerCase()) >= 0)) && (t === undefined || ['generic','slack','teams','email','msg','push'].indexOf(String(t).toLowerCase()) >= 0); }), 'Settings.webhooks must be an array of { Name, Type: generic|slack|teams, Url, Events?, Groups?, Enabled, Secret?, AuditSent? }'],
     domain: [isStr, 'Settings.domain must be a string'],
     domainfilter: [isBool, 'Settings.domainfilter must be true/false'],
     mdnsscan: [isBool, 'Settings.mdnsscan must be true/false'],
